@@ -109,8 +109,12 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:CurrentStage = '00-init'
+$script:OutputFileValidated = $false
+
 function Write-D18Step {
     param([string] $Id, [string] $Title)
+    $script:CurrentStage = $Id
     Write-Host ''
     Write-Host "[$Id] $Title" -ForegroundColor Cyan
 }
@@ -215,6 +219,164 @@ function Get-D18FileState {
     }
 }
 
+function Read-D18AllLinesSafe {
+    param([string] $Path)
+    $result = [System.Collections.Generic.List[string]]::new()
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
+        return $result.ToArray()
+    }
+    $fs = $null
+    $sr = $null
+    $readOk = $false
+    try {
+        $fs = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+        while (-not $sr.EndOfStream) {
+            $line = $sr.ReadLine()
+            if ($null -ne $line) {
+                $result.Add($line)
+            }
+        }
+        $readOk = $true
+    } catch {
+        $readOk = $false
+    }
+    if ($null -ne $sr) {
+        try { $sr.Dispose() } catch { }
+    }
+    if ($null -ne $fs) {
+        try { $fs.Dispose() } catch { }
+    }
+    if (-not $readOk) {
+        $fallback = @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue)
+        foreach ($fl in $fallback) {
+            $result.Add([string]$fl)
+        }
+    }
+    return $result.ToArray()
+}
+
+function Get-D18TransportTokenHealth {
+    param([string] $RuntimeRootPath)
+    $raw = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Process')
+    $userRaw = $null
+    $machineRaw = $null
+    try { $userRaw = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'User') } catch { $userRaw = $null }
+    try { $machineRaw = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Machine') } catch { $machineRaw = $null }
+
+    $dpapiTokenPath = ''
+    $dpapiTokenPresent = $false
+    if (-not [string]::IsNullOrWhiteSpace($RuntimeRootPath)) {
+        $dpapiTokenPath = Join-Path (Join-Path $RuntimeRootPath 'secrets') 'market-data-transport-token.dpapi'
+        $dpapiTokenPresent = [bool](Test-Path -LiteralPath $dpapiTokenPath)
+    }
+
+    $processSet = -not [string]::IsNullOrEmpty($raw)
+    $userSet = -not [string]::IsNullOrEmpty($userRaw)
+    $machineSet = -not [string]::IsNullOrEmpty($machineRaw)
+    $validationCode = 'VALID_FORMAT'
+    $hasWhitespace = $false
+    $hasNonAscii = $false
+    $hasLiteralQuotes = $false
+
+    if ([string]::IsNullOrWhiteSpace($raw)) {
+        $validationCode = 'TRANSPORT_TOKEN_MISSING'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($raw)) {
+        if (($raw.StartsWith('"') -and $raw.EndsWith('"')) -or ($raw.StartsWith("'") -and $raw.EndsWith("'"))) {
+            $hasLiteralQuotes = $true
+        }
+        for ($i = 0; $i -lt $raw.Length; $i++) {
+            $code = [int][char]$raw[$i]
+            $isAllowedAscii = ($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -ge 0x20 -and $code -le 0x7E)
+            if (-not $isAllowedAscii) {
+                $hasNonAscii = $true
+            }
+            if (($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -eq 0x20) -or [char]::IsWhiteSpace($raw[$i])) {
+                $hasWhitespace = $true
+            }
+        }
+        if ($hasNonAscii) {
+            $validationCode = 'TRANSPORT_TOKEN_NOT_ASCII'
+        }
+        if (-not $hasNonAscii -and $hasWhitespace) {
+            $validationCode = 'TRANSPORT_TOKEN_WHITESPACE'
+        }
+    }
+
+    return [pscustomobject]@{
+        processScopeSet            = [bool]$processSet
+        userScopeSet               = [bool]$userSet
+        machineScopeSet            = [bool]$machineSet
+        validationCode             = $validationCode
+        formatValid                = ($validationCode -eq 'VALID_FORMAT')
+        hasWhitespace              = [bool]$hasWhitespace
+        hasNonAscii                = [bool]$hasNonAscii
+        hasLiteralWrappingQuotes   = [bool]$hasLiteralQuotes
+        dpapiTransportTokenPath    = $dpapiTokenPath
+        dpapiTransportTokenPresent = [bool]$dpapiTokenPresent
+    }
+}
+
+function Get-D18ListenerSummary {
+    param([int] $Port)
+    $owners = [System.Collections.Generic.List[object]]::new()
+    $seen = [System.Collections.Generic.HashSet[int]]::new()
+    try {
+        $conns = @(Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue)
+        foreach ($c in $conns) {
+            if ($null -eq $c) { continue }
+            $stateVal = Get-D18Prop -Object $c -Name 'State'
+            $stateStr = ''
+            if ($null -ne $stateVal) { $stateStr = [string]$stateVal }
+            if ($stateStr -and $stateStr -ne 'Listen' -and $stateStr -ne 'Bound' -and $stateStr -ne '2') { continue }
+            $pidRaw = Get-D18Prop -Object $c -Name 'OwningProcess'
+            if ($null -eq $pidRaw) { continue }
+            $ownPid = [int]$pidRaw
+            if (-not $seen.Add($ownPid)) { continue }
+            $procName = $null
+            $cmdRedacted = $null
+            $isNodeDaemon = $false
+            try {
+                $cimRows = @(Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $ownPid" -ErrorAction SilentlyContinue)
+                if ($cimRows.Count -gt 0 -and $null -ne $cimRows[0]) {
+                    $procName = [string](Get-D18Prop -Object $cimRows[0] -Name 'Name')
+                    $rawCmd = [string](Get-D18Prop -Object $cimRows[0] -Name 'CommandLine')
+                    $cmdRedacted = Redact-D18Text -Text $rawCmd
+                    $isNodeDaemon = ($procName -match '(?i)^node(\.exe)?$') -and ($rawCmd -match 'dhan_local_daemon')
+                }
+            } catch { }
+            $owners.Add([pscustomobject]@{
+                owningProcess       = $ownPid
+                localAddress        = [string](Get-D18Prop -Object $c -Name 'LocalAddress')
+                processName         = $procName
+                commandLineRedacted = $cmdRedacted
+                isIpdMarketDaemon   = [bool]$isNodeDaemon
+            })
+        }
+    } catch { }
+    return [pscustomobject]@{
+        port      = $Port
+        listening = ($owners.Count -gt 0)
+        owners    = $owners.ToArray()
+    }
+}
+
+function Write-D18CaptureReport {
+    param(
+        [string] $Path,
+        $ReportObject
+    )
+    if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    $outDir = Split-Path -Parent $Path
+    if (-not [string]::IsNullOrWhiteSpace($outDir) -and -not (Test-Path -LiteralPath $outDir)) {
+        New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+    }
+    $jsonText = $ReportObject | ConvertTo-Json -Depth 12
+    [System.IO.File]::WriteAllText($Path, ($jsonText + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    Write-D18Ok "Report written: $Path"
+}
+
 function Invoke-D18HttpJsonClean {
     param(
         [ValidateSet('GET', 'POST')] [string] $Method,
@@ -227,44 +389,104 @@ function Invoke-D18HttpJsonClean {
     $rawBody = ''
     $parsedBody = $null
     $errorKind = $null
+    $contentType = $null
+    $serverHeader = $null
+    $authHeaderSent = $false
 
+    $resp = $null
+    $stream = $null
+    $reader = $null
     try {
-        $params = @{
-            Uri             = $Url
-            Method          = $Method
-            Headers         = $Headers
-            TimeoutSec      = $TimeoutSec
-            UseBasicParsing = $true
+        # Use direct HttpWebRequest with Proxy=$null and AllowAutoRedirect=$false so
+        # loopback traffic never traverses WinINET proxies or strips Authorization headers.
+        $req = [System.Net.HttpWebRequest]([System.Net.WebRequest]::Create($Url))
+        $req.Method = $Method
+        $req.Proxy = $null
+        $req.AllowAutoRedirect = $false
+        $req.KeepAlive = $false
+        $req.Timeout = $TimeoutSec * 1000
+        $req.ReadWriteTimeout = $TimeoutSec * 1000
+        $req.Accept = 'application/json'
+
+        if ($null -ne $Headers) {
+            foreach ($k in $Headers.Keys) {
+                $keyStr = [string]$k
+                $valStr = [string]$Headers[$k]
+                if ($keyStr.Equals('Authorization', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $authHeaderSent = $true
+                }
+                $req.Headers.Add($keyStr, $valStr)
+            }
         }
+
         if ($Method -eq 'POST') {
-            $params['ContentType'] = 'application/json'
-            $params['Body'] = $Body
+            $req.ContentType = 'application/json; charset=utf-8'
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($Body)
+            $req.ContentLength = $bytes.Length
+            $reqStream = $req.GetRequestStream()
+            $reqStream.Write($bytes, 0, $bytes.Length)
+            $reqStream.Dispose()
         }
-        $resp = Invoke-WebRequest @params
+
+        $resp = $req.GetResponse()
         $statusCode = [int]$resp.StatusCode
-        $rawBody = [string]$resp.Content
+        $contentType = [string]$resp.ContentType
+        try { $serverHeader = [string]$resp.Headers['Server'] } catch { $serverHeader = $null }
+        $stream = $resp.GetResponseStream()
+        if ($null -ne $stream) {
+            $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8, $true)
+            $rawBody = $reader.ReadToEnd()
+        }
     } catch {
+        # In PowerShell 5.1, .NET method calls like $req.GetResponse() wrap thrown
+        # System.Net.WebException inside System.Management.Automation.MethodInvocationException.
+        # Walk the InnerException chain to unwrap the real WebException and its HTTP response.
+        $webEx = $null
+        $curEx = $_.Exception
+        while ($null -ne $curEx) {
+            if ($curEx -is [System.Net.WebException]) {
+                $webEx = $curEx
+                break
+            }
+            $curEx = $curEx.InnerException
+        }
         $webResp = $null
-        if ($_.Exception -is [System.Net.WebException]) {
-            $webResp = $_.Exception.Response
+        if ($null -ne $webEx) {
+            $webResp = $webEx.Response
         }
         if ($null -ne $webResp) {
+            $errorKind = 'HTTP_ERROR'
             try { $statusCode = [int]$webResp.StatusCode } catch { $statusCode = -1 }
+            try { $contentType = [string]$webResp.ContentType } catch { $contentType = $null }
+            try { $serverHeader = [string]$webResp.Headers['Server'] } catch { $serverHeader = $null }
+            $errStream = $null
+            $errReader = $null
             try {
-                $stream = $webResp.GetResponseStream()
-                if ($null -ne $stream) {
-                    $reader = New-Object System.IO.StreamReader($stream)
-                    $rawBody = $reader.ReadToEnd()
-                    $reader.Dispose()
+                $errStream = $webResp.GetResponseStream()
+                if ($null -ne $errStream) {
+                    $errReader = New-Object System.IO.StreamReader($errStream, [System.Text.Encoding]::UTF8, $true)
+                    $rawBody = $errReader.ReadToEnd()
                 }
             } catch { $rawBody = '' }
+            if ($null -ne $errReader) { try { $errReader.Dispose() } catch { } }
+            if ($null -ne $errStream) { try { $errStream.Dispose() } catch { } }
+            try { $webResp.Close() } catch { }
         }
         if ($null -eq $webResp) {
-            $errorKind = 'CONNECTION_FAILED'
-            if ($_.Exception -isnot [System.Net.WebException]) { $errorKind = 'REQUEST_ERROR' }
-            $rawBody = Redact-D18Text -Text ([string]$_.Exception.Message)
+            if ($null -ne $webEx) {
+                $errorKind = 'CONNECTION_FAILED'
+                $rawBody = Redact-D18Text -Text ("WebException($($webEx.Status)): $($webEx.Message)")
+            }
+            if ($null -eq $webEx) {
+                $errorKind = 'REQUEST_ERROR'
+                $rawBody = Redact-D18Text -Text ("$($_.Exception.GetType().FullName): $($_.Exception.Message)")
+            }
         }
     }
+
+    if ($null -ne $reader) { try { $reader.Dispose() } catch { } }
+    if ($null -ne $stream) { try { $stream.Dispose() } catch { } }
+    if ($null -ne $resp)   { try { $resp.Close() } catch { } }
 
     $safeBody = Redact-D18Text -Text $rawBody
     if (-not [string]::IsNullOrWhiteSpace($safeBody)) {
@@ -275,12 +497,39 @@ function Invoke-D18HttpJsonClean {
         $fallbackRaw = $safeBody.Substring(0, [Math]::Min(500, $safeBody.Length))
     }
 
+    $errorCode = $null
+    $errorMessage = $null
+    if ($null -ne $parsedBody) {
+        $errObj = Get-D18Prop -Object $parsedBody -Name 'error'
+        if ($null -ne $errObj) {
+            $errorCode = [string](Get-D18Prop -Object $errObj -Name 'code')
+            $errorMessage = [string](Get-D18Prop -Object $errObj -Name 'message')
+        }
+    }
+
+    $isIpdUnauthenticated401 = ($statusCode -eq 401) -and ($errorCode -eq 'UNAUTHENTICATED')
+    $isIpdHealthContract200 = $false
+    if ($statusCode -eq 200 -and $null -ne $parsedBody) {
+        $hasSvc = $null -ne (Get-D18Prop -Object $parsedBody -Name 'service')
+        $hasCfg = $null -ne (Get-D18Prop -Object $parsedBody -Name 'providerConfiguration')
+        $hasLive = $null -ne (Get-D18Prop -Object $parsedBody -Name 'liveProviderConnectivity')
+        $noVaultLeak = ($safeBody -notmatch '(?i)vault://')
+        $isIpdHealthContract200 = ($hasSvc -and $hasCfg -and $hasLive -and $noVaultLeak)
+    }
+
     return [pscustomobject]@{
-        ok          = ($statusCode -eq 200)
-        statusCode  = $statusCode
-        errorKind   = $errorKind
-        body        = $parsedBody
-        rawRedacted = $fallbackRaw
+        ok                      = ($statusCode -eq 200)
+        statusCode              = $statusCode
+        contentType             = $contentType
+        serverHeader            = $serverHeader
+        authHeaderSent          = [bool]$authHeaderSent
+        errorKind               = $errorKind
+        errorCode               = $errorCode
+        errorMessage            = $errorMessage
+        isIpdUnauthenticated401 = [bool]$isIpdUnauthenticated401
+        isIpdHealthContract200  = [bool]$isIpdHealthContract200
+        body                    = $parsedBody
+        rawRedacted             = $fallbackRaw
     }
 }
 
@@ -320,15 +569,20 @@ function Get-D18Snapshot {
         [string] $DaemonErrLogPath
     )
     $healthRes    = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/health" -Headers $Headers
-    $diagRes      = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/diagnostics" -Headers $Headers
-    $freshRes     = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/freshness?$FreshnessQuery" -Headers $Headers
-    $traceRes     = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/trace/ring?limit=50" -Headers $Headers
+    $diagRes      = $null
+    $freshRes     = $null
+    $traceRes     = $null
+    if ($healthRes.ok -and $healthRes.isIpdHealthContract200) {
+        $diagRes  = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/diagnostics" -Headers $Headers
+        $freshRes = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/freshness?$FreshnessQuery" -Headers $Headers
+        $traceRes = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/trace/ring?limit=50" -Headers $Headers
+    }
     $captureState = Get-D18FileState -Path $CaptureFile
     $armState     = Get-D18FileState -Path $ArmMarkerFile
 
     $errLineCount = 0
     if (-not [string]::IsNullOrWhiteSpace($DaemonErrLogPath) -and (Test-Path -LiteralPath $DaemonErrLogPath)) {
-        $allLines = @(Get-Content -LiteralPath $DaemonErrLogPath -ErrorAction SilentlyContinue)
+        $allLines = @(Read-D18AllLinesSafe -Path $DaemonErrLogPath)
         $errLineCount = $allLines.Count
     }
 
@@ -407,17 +661,94 @@ try {
             Write-IipsFinalStatus -Outcome 'FAIL' -Message 'Precondition failed: -OutputFile must be outside both git repositories.' -ExitCode 2 -NoPause:$NoPause | Out-Null
             exit 2
         }
+        $script:OutputFileValidated = $true
     }
 
-    $token = [string]$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN
-    if ([string]::IsNullOrWhiteSpace($token)) {
-        Write-D18Fail 'IIPS_MARKET_DATA_TRANSPORT_TOKEN is not set in this PowerShell session.'
-        Write-IipsFinalStatus -Outcome 'FAIL' -Message 'Set IIPS_MARKET_DATA_TRANSPORT_TOKEN in this window and re-run.' -ExitCode 2 -NoPause:$NoPause | Out-Null
+    $targetObj = [pscustomobject]@{
+        installRoot            = $InstallRoot
+        runtimeRoot            = $RuntimeRoot
+        logRoot                = $LogRoot
+        baseUrl                = $baseUrl
+        companyId              = $CompanyId
+        securityId             = $SecurityId
+        exchangeSegment        = $ExchangeSegment
+        expectedDhanSecurityId = $ExpectedDhanSecurityId
+        capturePath            = $CapturePath
+        armMarkerPath          = $armMarkerPath
+    }
+
+    $tokenHealth = Get-D18TransportTokenHealth -RuntimeRootPath $RuntimeRoot
+    $token = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Process')
+    $daemonErrLog = Find-D18DaemonErrLog -LogsDir $LogRoot
+
+    if (-not $tokenHealth.processScopeSet -or $tokenHealth.validationCode -eq 'TRANSPORT_TOKEN_MISSING') {
+        $diagCode = 'TRANSPORT_TOKEN_MISSING'
+        $diagDetail = 'IIPS_MARKET_DATA_TRANSPORT_TOKEN is not set in this PowerShell session. Set the exact bearer token used to start the IPD market-data daemon and re-run.'
+        if ($tokenHealth.dpapiTransportTokenPresent) {
+            $diagDetail = $diagDetail + " Note: DPAPI token file exists at $($tokenHealth.dpapiTransportTokenPath) (read-only diagnostics never decrypt DPAPI secrets)."
+        }
+        Write-D18Fail $diagDetail
+        $earlyReport = [pscustomobject]@{
+            schemaVersion      = 1
+            diagnostic         = 'D18_CAPTURE_PATH'
+            startedAtUtc       = $startedAtUtc
+            completedAtUtc     = [datetime]::UtcNow.ToString('o')
+            mode               = $modeLabel
+            noVendorRequests   = (-not [bool]$SendSingleQuote)
+            noSecretsEmitted   = $true
+            target             = $targetObj
+            tokenHealth        = $tokenHealth
+            listenerCheck      = (Get-D18ListenerSummary -Port $MarketDataPort)
+            preflightBlockers  = @('TRANSPORT_TOKEN_MISSING')
+            before             = $null
+            quoteAttempt       = $null
+            after              = $null
+            deltas             = $null
+            newDaemonErrLines  = @()
+            capturedDocSummary = $null
+            diagnosis          = [pscustomobject]@{
+                code   = $diagCode
+                detail = $diagDetail
+            }
+        }
+        Write-D18CaptureReport -Path $OutputFile -ReportObject $earlyReport
+        Write-IipsFinalStatus -Outcome 'FAIL' -Message "$diagCode : $diagDetail" -ExitCode 2 -NoPause:$NoPause | Out-Null
+        exit 2
+    }
+
+    if (-not $tokenHealth.formatValid) {
+        $diagCode = 'HEALTH_AUTH_TOKEN_MALFORMED'
+        $diagDetail = "IIPS_MARKET_DATA_TRANSPORT_TOKEN in this PowerShell session fails daemon credential syntax ($($tokenHealth.validationCode): daemon requires printable ASCII with zero whitespace). No HTTP request was sent; fix the session environment variable (check for trailing newlines, spaces, or non-ASCII characters) and re-run."
+        Write-D18Fail $diagDetail
+        $earlyReport = [pscustomobject]@{
+            schemaVersion      = 1
+            diagnostic         = 'D18_CAPTURE_PATH'
+            startedAtUtc       = $startedAtUtc
+            completedAtUtc     = [datetime]::UtcNow.ToString('o')
+            mode               = $modeLabel
+            noVendorRequests   = (-not [bool]$SendSingleQuote)
+            noSecretsEmitted   = $true
+            target             = $targetObj
+            tokenHealth        = $tokenHealth
+            listenerCheck      = (Get-D18ListenerSummary -Port $MarketDataPort)
+            preflightBlockers  = @($diagCode)
+            before             = $null
+            quoteAttempt       = $null
+            after              = $null
+            deltas             = $null
+            newDaemonErrLines  = @()
+            capturedDocSummary = $null
+            diagnosis          = [pscustomobject]@{
+                code   = $diagCode
+                detail = $diagDetail
+            }
+        }
+        Write-D18CaptureReport -Path $OutputFile -ReportObject $earlyReport
+        Write-IipsFinalStatus -Outcome 'FAIL' -Message "$diagCode : $diagDetail" -ExitCode 2 -NoPause:$NoPause | Out-Null
         exit 2
     }
 
     $authHeaders = @{ 'Authorization' = "Bearer $token" }
-    $daemonErrLog = Find-D18DaemonErrLog -LogsDir $LogRoot
 
     # -----------------------------------------------------------------------------------------
     Write-D18Step '01-before-snapshot' 'Capturing BEFORE state (health, diagnostics, freshness, trace ring, files)'
@@ -425,16 +756,103 @@ try {
     $before = Get-D18Snapshot -BaseUrl $baseUrl -Headers $authHeaders -FreshnessQuery $freshnessQuery `
         -CaptureFile $CapturePath -ArmMarkerFile $armMarkerPath -DaemonErrLogPath $daemonErrLog
 
-    if (-not $before.health.ok) {
-        Write-D18Fail "GET /v1/health failed (status=$($before.health.statusCode), error=$($before.health.errorKind))."
-        Write-IipsFinalStatus -Outcome 'FAIL' -Message "Daemon health check failed at $baseUrl/v1/health." -ExitCode 2 -NoPause:$NoPause | Out-Null
+    $listenerCheck = $null
+    if (-not $before.health.ok -or -not $before.health.isIpdHealthContract200) {
+        $listenerCheck = Get-D18ListenerSummary -Port $MarketDataPort
+        $hStatus = $before.health.statusCode
+        $hErrKind = $before.health.errorKind
+        $hErrCode = $before.health.errorCode
+        $hErrMsg = $before.health.errorMessage
+        $hDiagCode = 'HEALTH_NON_200_ERROR'
+        $hDiagDetail = "GET $baseUrl/v1/health failed (status=$hStatus, errorKind=$hErrKind, errorCode=$hErrCode, errorMessage=$hErrMsg)."
+
+        if ($hErrKind -eq 'CONNECTION_FAILED' -or $null -eq $hStatus) {
+            $hDiagCode = 'DAEMON_UNREACHABLE'
+            $hDiagDetail = "Unable to connect to $baseUrl/v1/health (errorKind=$hErrKind, portListening=$($listenerCheck.listening)). Confirm the IPD market-data daemon is running on ${BindAddress}:${MarketDataPort}."
+            if (-not [string]::IsNullOrWhiteSpace([string]$before.health.rawRedacted)) {
+                $hDiagDetail = $hDiagDetail + " Detail: $($before.health.rawRedacted)"
+            }
+        }
+        if ($hStatus -eq 401 -and $before.health.isIpdUnauthenticated401) {
+            $hDiagCode = 'HEALTH_AUTH_REJECTED_401'
+            $hDiagDetail = "IPD daemon at $baseUrl/v1/health is reachable and enforcing bearer authentication, but rejected the session IIPS_MARKET_DATA_TRANSPORT_TOKEN with HTTP 401 UNAUTHENTICATED (message='$hErrMsg'). The daemon validates every request against the exact token captured at daemon startup."
+            if ($tokenHealth.hasLiteralWrappingQuotes) {
+                $hDiagDetail = $hDiagDetail + ' Session token contains literal wrapping quotes.'
+            }
+            if ($tokenHealth.dpapiTransportTokenPresent) {
+                $hDiagDetail = $hDiagDetail + " DPAPI token file exists at $($tokenHealth.dpapiTransportTokenPath): if the daemon was launched via Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1, that wrapper temporarily injects the DPAPI token when starting the daemon and restores the caller's prior session token on exit, causing a session-vs-daemon token mismatch."
+            }
+        }
+        if ($hStatus -eq 401 -and -not $before.health.isIpdUnauthenticated401) {
+            $hDiagCode = 'UNEXPECTED_LISTENER_ON_PORT'
+            $hDiagDetail = "Endpoint $baseUrl/v1/health returned HTTP 401 WITHOUT the IPD daemon UNAUTHENTICATED JSON contract (contentType=$($before.health.contentType), server=$($before.health.serverHeader)). A non-IPD service or proxy may be listening on port $MarketDataPort."
+        }
+        if ($hStatus -eq 200 -and -not $before.health.isIpdHealthContract200) {
+            $hDiagCode = 'UNEXPECTED_LISTENER_ON_PORT'
+            $hDiagDetail = "Endpoint $baseUrl/v1/health returned HTTP 200 WITHOUT the required IPD health fields (service, providerConfiguration, liveProviderConnectivity). A different process is listening on port $MarketDataPort."
+        }
+
+        Write-D18Fail "$hDiagCode : $hDiagDetail"
+        $healthFailReport = [pscustomobject]@{
+            schemaVersion      = 1
+            diagnostic         = 'D18_CAPTURE_PATH'
+            startedAtUtc       = $startedAtUtc
+            completedAtUtc     = [datetime]::UtcNow.ToString('o')
+            mode               = $modeLabel
+            noVendorRequests   = (-not [bool]$SendSingleQuote)
+            noSecretsEmitted   = $true
+            target             = $targetObj
+            tokenHealth        = $tokenHealth
+            listenerCheck      = $listenerCheck
+            preflightBlockers  = @($hDiagCode)
+            before             = $before
+            quoteAttempt       = $null
+            after              = $null
+            deltas             = $null
+            newDaemonErrLines  = @()
+            capturedDocSummary = $null
+            diagnosis          = [pscustomobject]@{
+                code   = $hDiagCode
+                detail = $hDiagDetail
+            }
+        }
+        Write-D18CaptureReport -Path $OutputFile -ReportObject $healthFailReport
+        Write-IipsFinalStatus -Outcome 'FAIL' -Message "$hDiagCode : $hDiagDetail" -ExitCode 2 -NoPause:$NoPause | Out-Null
         exit 2
     }
-    Write-D18Ok "GET /v1/health -> 200"
+    Write-D18Ok "GET /v1/health -> 200 (IPD contract verified)"
 
-    if (-not $before.diagnostics.ok) {
-        Write-D18Fail "GET /v1/diagnostics failed (status=$($before.diagnostics.statusCode))."
-        Write-IipsFinalStatus -Outcome 'FAIL' -Message 'Authenticated /v1/diagnostics failed.' -ExitCode 2 -NoPause:$NoPause | Out-Null
+    if ($null -eq $before.diagnostics -or -not $before.diagnostics.ok) {
+        $dStatus = $null
+        if ($null -ne $before.diagnostics) { $dStatus = $before.diagnostics.statusCode }
+        $dDiagCode = 'DIAGNOSTICS_ENDPOINT_FAILED'
+        $dDiagDetail = "GET $baseUrl/v1/diagnostics failed (status=$dStatus) after /v1/health succeeded."
+        Write-D18Fail $dDiagDetail
+        $diagFailReport = [pscustomobject]@{
+            schemaVersion      = 1
+            diagnostic         = 'D18_CAPTURE_PATH'
+            startedAtUtc       = $startedAtUtc
+            completedAtUtc     = [datetime]::UtcNow.ToString('o')
+            mode               = $modeLabel
+            noVendorRequests   = (-not [bool]$SendSingleQuote)
+            noSecretsEmitted   = $true
+            target             = $targetObj
+            tokenHealth        = $tokenHealth
+            listenerCheck      = (Get-D18ListenerSummary -Port $MarketDataPort)
+            preflightBlockers  = @($dDiagCode)
+            before             = $before
+            quoteAttempt       = $null
+            after              = $null
+            deltas             = $null
+            newDaemonErrLines  = @()
+            capturedDocSummary = $null
+            diagnosis          = [pscustomobject]@{
+                code   = $dDiagCode
+                detail = $dDiagDetail
+            }
+        }
+        Write-D18CaptureReport -Path $OutputFile -ReportObject $diagFailReport
+        Write-IipsFinalStatus -Outcome 'FAIL' -Message "$dDiagCode : $dDiagDetail" -ExitCode 2 -NoPause:$NoPause | Out-Null
         exit 2
     }
 
@@ -470,7 +888,7 @@ try {
     # -----------------------------------------------------------------------------------------
     Write-D18Step '02-preflight-analysis' 'Evaluating preflight blockers before any quote request'
 
-    $preflightBlockers = New-Object System.Collections.Generic.List[string]
+    $preflightBlockers = [System.Collections.Generic.List[string]]::new()
     if ($vendorEgressMode -eq 'DISABLED_PRE_ACCESS') {
         $preflightBlockers.Add('VENDOR_EGRESS_DISABLED_PRE_ACCESS')
         Write-D18Fail 'vendorEgressMode is DISABLED_PRE_ACCESS (daemon cannot contact Dhan).'
@@ -506,7 +924,7 @@ try {
     if (-not $SendSingleQuote) {
         if ($preflightBlockers.Count -gt 0) {
             $diagnosisCode = 'READ_ONLY_PREFLIGHT_BLOCKERS_DETECTED'
-            $diagnosisDetail = 'Read-only preflight detected blocker(s): ' + ($preflightBlockers -join ', ')
+            $diagnosisDetail = 'Read-only preflight detected blocker(s): ' + [string]::Join(', ', $preflightBlockers.ToArray())
         }
     }
 
@@ -592,7 +1010,7 @@ try {
             Write-D18Info "FILES : captureCreated=$captureCreated captureHashChanged=$captureUpdated armConsumed=$armConsumed"
 
             if (-not [string]::IsNullOrWhiteSpace($daemonErrLog) -and (Test-Path -LiteralPath $daemonErrLog)) {
-                $allErrAfter = @(Get-Content -LiteralPath $daemonErrLog -ErrorAction SilentlyContinue)
+                $allErrAfter = @(Read-D18AllLinesSafe -Path $daemonErrLog)
                 if ($allErrAfter.Count -gt $before.errLogLineCount) {
                     $newSlice = @($allErrAfter[$before.errLogLineCount..($allErrAfter.Count - 1)])
                     $newErrLogLines = @($newSlice | ForEach-Object { Redact-D18Text -Text ([string]$_) })
@@ -665,20 +1083,12 @@ try {
         startedAtUtc       = $startedAtUtc
         completedAtUtc     = [datetime]::UtcNow.ToString('o')
         mode               = $modeLabel
+        noVendorRequests   = (-not [bool]$SendSingleQuote)
         noSecretsEmitted   = $true
-        target             = [pscustomobject]@{
-            installRoot            = $InstallRoot
-            runtimeRoot            = $RuntimeRoot
-            logRoot                = $LogRoot
-            baseUrl                = $baseUrl
-            companyId              = $CompanyId
-            securityId             = $SecurityId
-            exchangeSegment        = $ExchangeSegment
-            expectedDhanSecurityId = $ExpectedDhanSecurityId
-            capturePath            = $CapturePath
-            armMarkerPath          = $armMarkerPath
-        }
-        preflightBlockers  = @($preflightBlockers)
+        target             = $targetObj
+        tokenHealth        = $tokenHealth
+        listenerCheck      = $listenerCheck
+        preflightBlockers  = $preflightBlockers.ToArray()
         before             = $before
         quoteAttempt       = $quoteAttempt
         after              = $after
@@ -691,15 +1101,7 @@ try {
         }
     }
 
-    if (-not [string]::IsNullOrWhiteSpace($OutputFile)) {
-        $outDir = Split-Path -Parent $OutputFile
-        if (-not [string]::IsNullOrWhiteSpace($outDir) -and -not (Test-Path -LiteralPath $outDir)) {
-            New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-        }
-        $jsonText = $report | ConvertTo-Json -Depth 12
-        [System.IO.File]::WriteAllText($OutputFile, ($jsonText + "`n"), (New-Object System.Text.UTF8Encoding($false)))
-        Write-D18Ok "Report written: $OutputFile"
-    }
+    Write-D18CaptureReport -Path $OutputFile -ReportObject $report
 
     $isPass = ($diagnosisCode -eq 'CAPTURE_SUCCEEDED') -or ($diagnosisCode -eq 'READ_ONLY_PREFLIGHT_READY')
     if ($isPass) {
@@ -709,8 +1111,32 @@ try {
     Write-IipsFinalStatus -Outcome 'FAIL' -Message "$diagnosisCode : $diagnosisDetail" -ExitCode 3 -NoPause:$NoPause | Out-Null
     exit 3
 } catch {
+    $errType = $_.Exception.GetType().FullName
+    $errLine = $_.InvocationInfo.ScriptLineNumber
     $safeErr = Redact-D18Text -Text ([string]$_.Exception.Message)
-    Write-D18Fail "Unhandled diagnostic error: $safeErr"
-    Write-IipsFinalStatus -Outcome 'FAIL' -Message "D-18 capture-path diagnostic failed unexpectedly: $safeErr" -ExitCode 1 -NoPause:$NoPause | Out-Null
+    Write-D18Fail "Unhandled diagnostic error in stage [$script:CurrentStage] ($errType at line $errLine): $safeErr"
+    if ($script:OutputFileValidated -and -not [string]::IsNullOrWhiteSpace($OutputFile)) {
+        try {
+            $errReport = [pscustomobject]@{
+                schemaVersion    = 1
+                diagnostic       = 'D18_CAPTURE_PATH'
+                completedAtUtc   = [datetime]::UtcNow.ToString('o')
+                noVendorRequests = (-not [bool]$SendSingleQuote)
+                noSecretsEmitted = $true
+                error            = [pscustomobject]@{
+                    stage           = $script:CurrentStage
+                    exceptionType   = $errType
+                    scriptLine      = $errLine
+                    messageRedacted = $safeErr
+                }
+                diagnosis        = [pscustomobject]@{
+                    code   = 'UNHANDLED_DIAGNOSTIC_ERROR'
+                    detail = "Stage [$script:CurrentStage] ($errType at line $errLine): $safeErr"
+                }
+            }
+            Write-D18CaptureReport -Path $OutputFile -ReportObject $errReport
+        } catch { }
+    }
+    Write-IipsFinalStatus -Outcome 'FAIL' -Message "D-18 capture-path diagnostic failed in stage [$script:CurrentStage] ($errType at line $errLine): $safeErr" -ExitCode 1 -NoPause:$NoPause | Out-Null
     exit 1
 }

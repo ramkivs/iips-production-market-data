@@ -1,0 +1,68 @@
+name: D-18 diagnostics (Windows PowerShell 5.1)
+
+# Executes the D-18 read-only diagnostic scripts (Diagnostic A, B, and C) under genuine
+# Windows PowerShell 5.1 (`powershell.exe`) against synthetic listener/process mocks and a real
+# local offline loopback market-data daemon (zero vendor requests). This catches PS 5.1-specific
+# runtime defects such as `Argument types do not match` on `@($genericList)` and verifies the
+# `/v1/health` bearer authentication contract and collector resilience before merge.
+
+on:
+  pull_request:
+    paths:
+      - scripts/Test-D18EnvironmentAndProcess.ps1
+      - scripts/Test-D18CapturePath.ps1
+      - scripts/Collect-D18DiagnosticEvidence.ps1
+      - windows-setup/.validate-scripts.py
+      - tests/dhan_d18_ps51_diagnostics.test.ts
+      - tests/dhan_d18_agi_end_to_end_capture.test.ts
+      - .github/workflows/d18-diagnostics-ps51.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ps51-diagnostics:
+    name: Windows PowerShell 5.1 D-18 diagnostic tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install (locked)
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: Compile TypeScript
+        run: npm run build:tsc
+
+      - name: Run D-18 native Windows PowerShell 5.1 diagnostic tests
+        shell: powershell
+        run: |
+          $Log = Join-Path $env:RUNNER_TEMP 'd18-ps51-diagnostics.log'
+          & node --test dist/tests/dhan_d18_ps51_diagnostics.test.js *> $Log
+          $Code = $LASTEXITCODE
+          Get-Content -LiteralPath $Log
+          if ($Code -ne 0) {
+            $Lines = @(Get-Content -LiteralPath $Log)
+            $NotOk = @($Lines | Where-Object { $_ -match 'not ok|error:|AssertionError|FAIL|Argument types|status:' })
+            $Summary = [string]::Join("`n", $NotOk)
+            $Raw = Get-Content -LiteralPath $Log -Raw
+            $TailStart = [Math]::Max(0, $Raw.Length - 3500)
+            $Tail = $Raw.Substring($TailStart)
+            $Detail = "FAIL_LINES:`n$Summary`n---TAIL---`n$Tail"
+            $Detail = $Detail.Substring(0, [Math]::Min(3800, $Detail.Length))
+            $Detail = $Detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::error title=D-18 PowerShell 5.1 test failure::$Detail"
+            exit $Code
+          }
+
+      - name: Run D-18 AGI E2E capture tests on Windows
+        shell: powershell
+        run: |
+          & node --test dist/tests/dhan_d18_agi_end_to_end_capture.test.js
+          exit $LASTEXITCODE
