@@ -83,10 +83,13 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$script:Findings = New-Object System.Collections.Generic.List[object]
+$script:Findings = [System.Collections.Generic.List[object]]::new()
+$script:CurrentStage = '00-init'
+$script:OutputFileValidated = $false
 
 function Write-D18Step {
     param([string] $Id, [string] $Title)
+    $script:CurrentStage = $Id
     Write-Host ''
     Write-Host "[$Id] $Title" -ForegroundColor Cyan
 }
@@ -251,93 +254,241 @@ function Get-D18FileMetadataSafe {
     }
 }
 
+function Read-D18TailLinesSafe {
+    param(
+        [string] $Path,
+        [int] $MaxLines = 80
+    )
+    $result = [System.Collections.Generic.List[string]]::new()
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
+        return $result.ToArray()
+    }
+    $fs = $null
+    $sr = $null
+    $readOk = $false
+    try {
+        $fs = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+        while (-not $sr.EndOfStream) {
+            $line = $sr.ReadLine()
+            if ($null -ne $line) {
+                $result.Add($line)
+            }
+        }
+        $readOk = $true
+    } catch {
+        $readOk = $false
+    }
+    if ($null -ne $sr) {
+        try { $sr.Dispose() } catch { }
+    }
+    if ($null -ne $fs) {
+        try { $fs.Dispose() } catch { }
+    }
+    if (-not $readOk) {
+        $fallback = @(Get-Content -LiteralPath $Path -Tail $MaxLines -ErrorAction SilentlyContinue)
+        foreach ($fl in $fallback) {
+            $result.Add([string]$fl)
+        }
+        return $result.ToArray()
+    }
+    $arr = $result.ToArray()
+    if ($arr.Length -le $MaxLines) {
+        return $arr
+    }
+    $startIdx = $arr.Length - $MaxLines
+    $slice = [System.Collections.Generic.List[string]]::new()
+    for ($i = $startIdx; $i -lt $arr.Length; $i++) {
+        $slice.Add($arr[$i])
+    }
+    return $slice.ToArray()
+}
+
+function Get-D18TransportTokenHealth {
+    param([string] $RuntimeRootPath)
+    $raw = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Process')
+    $userRaw = $null
+    $machineRaw = $null
+    try { $userRaw = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'User') } catch { $userRaw = $null }
+    try { $machineRaw = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Machine') } catch { $machineRaw = $null }
+
+    $dpapiTokenPath = ''
+    $dpapiTokenPresent = $false
+    if (-not [string]::IsNullOrWhiteSpace($RuntimeRootPath)) {
+        $dpapiTokenPath = Join-Path (Join-Path $RuntimeRootPath 'secrets') 'market-data-transport-token.dpapi'
+        $dpapiTokenPresent = [bool](Test-Path -LiteralPath $dpapiTokenPath)
+    }
+
+    $processSet = -not [string]::IsNullOrEmpty($raw)
+    $userSet = -not [string]::IsNullOrEmpty($userRaw)
+    $machineSet = -not [string]::IsNullOrEmpty($machineRaw)
+    $validationCode = 'VALID_FORMAT'
+    $hasWhitespace = $false
+    $hasNonAscii = $false
+    $hasLiteralQuotes = $false
+
+    if ([string]::IsNullOrWhiteSpace($raw)) {
+        $validationCode = 'TRANSPORT_TOKEN_MISSING'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($raw)) {
+        if (($raw.StartsWith('"') -and $raw.EndsWith('"')) -or ($raw.StartsWith("'") -and $raw.EndsWith("'"))) {
+            $hasLiteralQuotes = $true
+        }
+        for ($i = 0; $i -lt $raw.Length; $i++) {
+            $code = [int][char]$raw[$i]
+            $isAllowedAscii = ($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -ge 0x20 -and $code -le 0x7E)
+            if (-not $isAllowedAscii) {
+                $hasNonAscii = $true
+            }
+            if (($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -eq 0x20) -or [char]::IsWhiteSpace($raw[$i])) {
+                $hasWhitespace = $true
+            }
+        }
+        if ($hasNonAscii) {
+            $validationCode = 'TRANSPORT_TOKEN_NOT_ASCII'
+        }
+        if (-not $hasNonAscii -and $hasWhitespace) {
+            $validationCode = 'TRANSPORT_TOKEN_WHITESPACE'
+        }
+    }
+
+    return [pscustomobject]@{
+        processScopeSet              = [bool]$processSet
+        userScopeSet                 = [bool]$userSet
+        machineScopeSet              = [bool]$machineSet
+        validationCode               = $validationCode
+        formatValid                  = ($validationCode -eq 'VALID_FORMAT')
+        hasWhitespace                = [bool]$hasWhitespace
+        hasNonAscii                  = [bool]$hasNonAscii
+        hasLiteralWrappingQuotes     = [bool]$hasLiteralQuotes
+        dpapiTransportTokenFilePath  = $dpapiTokenPath
+        dpapiTransportTokenPresent   = [bool]$dpapiTokenPresent
+    }
+}
+
 function Get-D18PortOwners {
     param([int] $Port)
-    $owners = New-Object System.Collections.Generic.List[object]
-    $seen = New-Object System.Collections.Generic.HashSet[string]
+    $owners = [System.Collections.Generic.List[object]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new()
+    $netTcpErr = $null
+    $netstatErr = $null
 
     try {
         $conns = @(Get-NetTCPConnection -LocalPort $Port -ErrorAction SilentlyContinue)
         foreach ($c in $conns) {
-            $stateStr = [string]$c.State
+            if ($null -eq $c) { continue }
+            $stateVal = Get-D18PropertyValue -Object $c -Name 'State'
+            $stateStr = ''
+            if ($null -ne $stateVal) { $stateStr = [string]$stateVal }
             if ($stateStr -and $stateStr -ne 'Listen' -and $stateStr -ne 'Bound' -and $stateStr -ne '2') { continue }
-            $k = "$($c.OwningProcess)|$($c.LocalAddress)|$($c.LocalPort)"
+            $ownPidVal = Get-D18PropertyValue -Object $c -Name 'OwningProcess'
+            if ($null -eq $ownPidVal) { continue }
+            $ownPid = [int]$ownPidVal
+            $localAddr = [string](Get-D18PropertyValue -Object $c -Name 'LocalAddress')
+            $localPortVal = Get-D18PropertyValue -Object $c -Name 'LocalPort'
+            $localPort = $Port
+            if ($null -ne $localPortVal) { $localPort = [int]$localPortVal }
+            $k = "$ownPid|$localAddr|$localPort"
             if ($seen.Add($k)) {
                 $owners.Add([pscustomobject]@{
                     source        = 'Get-NetTCPConnection'
-                    owningProcess = [int]$c.OwningProcess
-                    localAddress  = [string]$c.LocalAddress
-                    localPort     = [int]$c.LocalPort
+                    owningProcess = $ownPid
+                    localAddress  = $localAddr
+                    localPort     = $localPort
                     state         = $stateStr
                 })
             }
         }
-    } catch { }
+    } catch {
+        $netTcpErr = Redact-D18Text -Text ([string]$_.Exception.Message)
+    }
 
     if ($owners.Count -eq 0) {
         $netstatExe = Join-Path $env:SystemRoot 'System32\netstat.exe'
         if (Test-Path -LiteralPath $netstatExe) {
-            $ns = Invoke-D18BoundedCommand -Executable $netstatExe -Arguments @('-ano', '-p', 'TCP') -WorkingDirectory $env:SystemRoot -TimeoutMs 10000
-            if ($ns.ok) {
-                $lines = @($ns.stdout -split "`r?`n")
-                $pat = "^\s*TCP\s+(\S+):$Port\s+\S+\s+LISTENING\s+(\d+)\s*$"
-                foreach ($line in $lines) {
-                    if ($line -match $pat) {
-                        $addr = $Matches[1]
-                        $pidVal = [int]$Matches[2]
-                        $k = "$pidVal|$addr|$Port"
-                        if ($seen.Add($k)) {
-                            $owners.Add([pscustomobject]@{
-                                source        = 'netstat'
-                                owningProcess = $pidVal
-                                localAddress  = $addr
-                                localPort     = $Port
-                                state         = 'LISTENING'
-                            })
+            try {
+                $ns = Invoke-D18BoundedCommand -Executable $netstatExe -Arguments @('-ano', '-p', 'TCP') -WorkingDirectory $env:SystemRoot -TimeoutMs 10000
+                if ($ns.ok) {
+                    $lines = @($ns.stdout -split "`r?`n")
+                    $pat = "^\s*TCP\s+(\S+):$Port\s+\S+\s+LISTENING\s+(\d+)\s*$"
+                    foreach ($line in $lines) {
+                        if ($line -match $pat) {
+                            $addr = $Matches[1]
+                            $pidVal = [int]$Matches[2]
+                            $k = "$pidVal|$addr|$Port"
+                            if ($seen.Add($k)) {
+                                $owners.Add([pscustomobject]@{
+                                    source        = 'netstat'
+                                    owningProcess = $pidVal
+                                    localAddress  = $addr
+                                    localPort     = $Port
+                                    state         = 'LISTENING'
+                                })
+                            }
                         }
                     }
                 }
+                if (-not $ns.ok) {
+                    $netstatErr = "netstat exit=$($ns.exitCode)"
+                }
+            } catch {
+                $netstatErr = Redact-D18Text -Text ([string]$_.Exception.Message)
             }
         }
     }
-    return @($owners)
+
+    if ($owners.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($netTcpErr) -and -not [string]::IsNullOrWhiteSpace($netstatErr)) {
+        throw "Both Get-NetTCPConnection ($netTcpErr) and netstat ($netstatErr) failed while inspecting TCP port $Port."
+    }
+
+    # Explicit ToArray() avoids Windows PowerShell 5.1 'Argument types do not match' on @($list).
+    return $owners.ToArray()
 }
 
 function Get-D18ProcessDetail {
     param([int] $ProcessId)
     $cim = $null
-    try { $cim = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction SilentlyContinue } catch { $cim = $null }
+    try {
+        $cimRows = @(Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction SilentlyContinue)
+        if ($cimRows.Count -gt 0) { $cim = $cimRows[0] }
+    } catch { $cim = $null }
     if ($null -eq $cim) { return $null }
 
     $createdUtc = $null
-    if ($null -ne $cim.CreationDate) {
-        try { $createdUtc = ([datetime]$cim.CreationDate).ToUniversalTime().ToString('o') } catch { $createdUtc = [string]$cim.CreationDate }
+    $creationRaw = Get-D18PropertyValue -Object $cim -Name 'CreationDate'
+    if ($null -ne $creationRaw) {
+        try { $createdUtc = ([datetime]$creationRaw).ToUniversalTime().ToString('o') } catch { $createdUtc = [string]$creationRaw }
     }
+    $parentPidRaw = Get-D18PropertyValue -Object $cim -Name 'ParentProcessId'
+    $parentPidVal = 0
+    if ($null -ne $parentPidRaw) { $parentPidVal = [int]$parentPidRaw }
     $parentInfo = $null
-    if ($null -ne $cim.ParentProcessId -and [int]$cim.ParentProcessId -gt 0) {
+    if ($parentPidVal -gt 0) {
         try {
-            $pCim = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $([int]$cim.ParentProcessId)" -ErrorAction SilentlyContinue
-            if ($null -ne $pCim) {
+            $pCimRows = @(Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $parentPidVal" -ErrorAction SilentlyContinue)
+            if ($pCimRows.Count -gt 0 -and $null -ne $pCimRows[0]) {
+                $pCim = $pCimRows[0]
                 $pCreatedUtc = $null
-                if ($null -ne $pCim.CreationDate) {
-                    try { $pCreatedUtc = ([datetime]$pCim.CreationDate).ToUniversalTime().ToString('o') } catch { $pCreatedUtc = [string]$pCim.CreationDate }
+                $pCreationRaw = Get-D18PropertyValue -Object $pCim -Name 'CreationDate'
+                if ($null -ne $pCreationRaw) {
+                    try { $pCreatedUtc = ([datetime]$pCreationRaw).ToUniversalTime().ToString('o') } catch { $pCreatedUtc = [string]$pCreationRaw }
                 }
                 $parentInfo = [pscustomobject]@{
-                    processId       = [int]$pCim.ProcessId
-                    name            = [string]$pCim.Name
-                    executablePath  = [string]$pCim.ExecutablePath
+                    processId       = [int](Get-D18PropertyValue -Object $pCim -Name 'ProcessId')
+                    name            = [string](Get-D18PropertyValue -Object $pCim -Name 'Name')
+                    executablePath  = [string](Get-D18PropertyValue -Object $pCim -Name 'ExecutablePath')
                     creationDateUtc = $pCreatedUtc
                 }
             }
         } catch { }
     }
-    $rawCmd = [string]$cim.CommandLine
+    $rawCmd = [string](Get-D18PropertyValue -Object $cim -Name 'CommandLine')
     $hasCaptureOnCmdLine = ($rawCmd -match 'IIPS_DHAN_DEPTH_CAPTURE')
     return [pscustomobject]@{
-        processId           = [int]$cim.ProcessId
-        parentProcessId     = [int]$cim.ParentProcessId
-        name                = [string]$cim.Name
-        executablePath      = [string]$cim.ExecutablePath
+        processId           = [int](Get-D18PropertyValue -Object $cim -Name 'ProcessId')
+        parentProcessId     = $parentPidVal
+        name                = [string](Get-D18PropertyValue -Object $cim -Name 'Name')
+        executablePath      = [string](Get-D18PropertyValue -Object $cim -Name 'ExecutablePath')
         creationDateUtc     = $createdUtc
         commandLineRedacted = (Redact-D18Text -Text $rawCmd)
         hasCaptureOnCmdLine = [bool]$hasCaptureOnCmdLine
@@ -420,6 +571,7 @@ try {
             Write-IipsFinalStatus -Outcome 'FAIL' -Message 'Precondition failed: -OutputFile must be outside both git repositories.' -ExitCode 2 -NoPause:$NoPause | Out-Null
             exit 2
         }
+        $script:OutputFileValidated = $true
     }
 
     # -----------------------------------------------------------------------------------------
@@ -439,7 +591,8 @@ try {
     $envNodeEnv = [string]$env:NODE_ENV
     $envDeploy  = [string]$env:IIPS_DEPLOYMENT_ENV
 
-    $tokenSet = -not [string]::IsNullOrWhiteSpace([string]$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN)
+    $tokenHealth = Get-D18TransportTokenHealth -RuntimeRootPath $RuntimeRoot
+    $tokenSet = [bool]$tokenHealth.processScopeSet
     $clientRefSet = -not [string]::IsNullOrWhiteSpace([string]$env:IIPS_DHAN_CLIENT_ID_SECRET_PATH)
     $accessRefSet = -not [string]::IsNullOrWhiteSpace([string]$env:IIPS_DHAN_ACCESS_TOKEN_SECRET_PATH)
     $rawTokenEnvSet = -not [string]::IsNullOrWhiteSpace([string]$env:IIPS_DHAN_ACCESS_TOKEN)
@@ -475,6 +628,7 @@ try {
             IIPS_DHAN_ACCESS_TOKEN_UNEXPECTED   = $rawTokenEnvSet
             IIPS_DHAN_CLIENT_ID_UNEXPECTED      = $rawClientEnvSet
         }
+        transportTokenHealth = $tokenHealth
         note = 'Values reflect THIS PowerShell process only. Windows does not expose another running process environment block via Win32_Process; daemon inheritance must match launch-time session.'
     }
 
@@ -511,8 +665,17 @@ try {
     if (-not $tokenSet) {
         Add-D18Finding -Severity 'WARN' -Code 'SESSION_TRANSPORT_TOKEN_UNSET' -Message 'IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset in this session (authenticated HTTP probes cannot run from this window).'
     }
-    if ($tokenSet) {
-        Add-D18Finding -Severity 'PASS' -Code 'SESSION_TRANSPORT_TOKEN_SET' -Message 'IIPS_MARKET_DATA_TRANSPORT_TOKEN is present in this session (value redacted).'
+    if ($tokenSet -and -not $tokenHealth.formatValid) {
+        Add-D18Finding -Severity 'FAIL' -Code 'SESSION_TRANSPORT_TOKEN_MALFORMED' -Message "IIPS_MARKET_DATA_TRANSPORT_TOKEN in this session failed daemon format validation ($($tokenHealth.validationCode): must be printable ASCII with zero whitespace)."
+    }
+    if ($tokenSet -and $tokenHealth.formatValid) {
+        Add-D18Finding -Severity 'PASS' -Code 'SESSION_TRANSPORT_TOKEN_SET' -Message 'IIPS_MARKET_DATA_TRANSPORT_TOKEN is present in this session with valid daemon token syntax (value redacted).'
+        if ($tokenHealth.hasLiteralWrappingQuotes) {
+            Add-D18Finding -Severity 'WARN' -Code 'SESSION_TRANSPORT_TOKEN_QUOTED' -Message 'IIPS_MARKET_DATA_TRANSPORT_TOKEN begins and ends with literal quote characters; verify the running daemon was started with the exact same unquoted/quoted value.'
+        }
+    }
+    if ($tokenHealth.dpapiTransportTokenPresent) {
+        Add-D18Finding -Severity 'INFO' -Code 'DPAPI_TRANSPORT_TOKEN_FILE_PRESENT' -Message "DPAPI transport token file exists at $($tokenHealth.dpapiTransportTokenFilePath) (not read by read-only diagnostics). If the daemon was started via Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1, that wrapper injects the DPAPI token for the daemon and restores the caller's prior session token on exit; a different session token will receive HTTP 401 from /v1/health."
     }
 
     if (-not [string]::IsNullOrWhiteSpace($envDataDir) -or -not [string]::IsNullOrWhiteSpace($envState)) {
@@ -525,43 +688,88 @@ try {
     # -----------------------------------------------------------------------------------------
     Write-D18Step '02-port-and-process' "Inspecting port $MarketDataPort listener and daemon processes"
 
-    $portOwners = @(Get-D18PortOwners -Port $MarketDataPort)
-    $ownerProcessDetails = New-Object System.Collections.Generic.List[object]
+    $portOwners = @()
+    $portInspectionError = $null
+    try {
+        $portOwners = @(Get-D18PortOwners -Port $MarketDataPort)
+    } catch {
+        $errType = $_.Exception.GetType().FullName
+        $errLine = $_.InvocationInfo.ScriptLineNumber
+        $portInspectionError = Redact-D18Text -Text ([string]$_.Exception.Message)
+        Add-D18Finding -Severity 'FAIL' -Code 'PORT_INSPECTION_ERROR' -Message "Stage [$script:CurrentStage] failed while inspecting port $MarketDataPort ($errType at line $errLine): $portInspectionError"
+    }
+
+    $ownerProcessDetails = [System.Collections.Generic.List[object]]::new()
+    $distinctOwnerPids = [System.Collections.Generic.HashSet[int]]::new()
     foreach ($o in $portOwners) {
-        $detail = Get-D18ProcessDetail -ProcessId $o.owningProcess
+        $detail = $null
+        try {
+            $detail = Get-D18ProcessDetail -ProcessId ([int]$o.owningProcess)
+        } catch {
+            $pErr = Redact-D18Text -Text ([string]$_.Exception.Message)
+            Add-D18Finding -Severity 'WARN' -Code 'PROCESS_INSPECTION_ERROR' -Message "Failed inspecting PID $($o.owningProcess) on port ${MarketDataPort}: $pErr"
+        }
+        $null = $distinctOwnerPids.Add([int]$o.owningProcess)
         $ownerProcessDetails.Add([pscustomobject]@{
             listener = $o
             process  = $detail
         })
     }
 
-    $allDaemonProcs = New-Object System.Collections.Generic.List[object]
+    $allDaemonProcs = [System.Collections.Generic.List[object]]::new()
     try {
         $candidates = @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue)
         foreach ($p in $candidates) {
-            $cmd = [string]$p.CommandLine
+            if ($null -eq $p) { continue }
+            $cmd = [string](Get-D18PropertyValue -Object $p -Name 'CommandLine')
             if ($cmd -match 'dhan_local_daemon') {
-                $d = Get-D18ProcessDetail -ProcessId ([int]$p.ProcessId)
-                if ($null -ne $d) { $allDaemonProcs.Add($d) }
+                $pidVal = Get-D18PropertyValue -Object $p -Name 'ProcessId'
+                if ($null -ne $pidVal) {
+                    $d = Get-D18ProcessDetail -ProcessId ([int]$pidVal)
+                    if ($null -ne $d) { $allDaemonProcs.Add($d) }
+                }
             }
         }
-    } catch { }
+    } catch {
+        $dErr = Redact-D18Text -Text ([string]$_.Exception.Message)
+        Add-D18Finding -Severity 'WARN' -Code 'DAEMON_ENUMERATION_ERROR' -Message "Failed enumerating node.exe processes in [$script:CurrentStage]: $dErr"
+    }
 
     $primaryOwnerPid = $null
     $primaryOwnerCreatedUtc = $null
-    if ($portOwners.Count -eq 0) {
+    if ($portOwners.Count -eq 0 -and [string]::IsNullOrWhiteSpace($portInspectionError)) {
         Add-D18Finding -Severity 'FAIL' -Code 'DAEMON_PORT_NOT_LISTENING' -Message "No listener found on port $MarketDataPort."
     }
-    if ($portOwners.Count -gt 0) {
-        $primaryOwnerPid = [int]$portOwners[0].owningProcess
-        $primaryDetail = $ownerProcessDetails[0].process
+    if ($distinctOwnerPids.Count -gt 1) {
+        Add-D18Finding -Severity 'WARN' -Code 'MULTIPLE_PORT_OWNER_PIDS' -Message "Port $MarketDataPort has $($distinctOwnerPids.Count) distinct owning PIDs across $($portOwners.Count) listener binding(s)."
+    }
+    if ($ownerProcessDetails.Count -gt 0) {
+        $primaryEntry = $ownerProcessDetails[0]
+        foreach ($entry in $ownerProcessDetails) {
+            $la = [string]$entry.listener.localAddress
+            if ($la -eq '127.0.0.1' -or $la -eq '0.0.0.0' -or $la -eq '::1') {
+                $primaryEntry = $entry
+                break
+            }
+        }
+        $primaryOwnerPid = [int]$primaryEntry.listener.owningProcess
+        $primaryDetail = $primaryEntry.process
+        if ($null -eq $primaryDetail) {
+            Add-D18Finding -Severity 'WARN' -Code 'DAEMON_PORT_OWNER_PROCESS_UNRESOLVED' -Message "Port $MarketDataPort is owned by PID $primaryOwnerPid ($($primaryEntry.listener.localAddress)), but Win32_Process metadata could not be resolved (check process permissions or transient exit)."
+        }
         if ($null -ne $primaryDetail) {
             $primaryOwnerCreatedUtc = $primaryDetail.creationDateUtc
-            Add-D18Finding -Severity 'PASS' -Code 'DAEMON_PORT_LISTENING' -Message "Port $MarketDataPort owned by PID $primaryOwnerPid ($($primaryDetail.name)), started UTC $primaryOwnerCreatedUtc, parent PID $($primaryDetail.parentProcessId)."
+            $isNodeDaemon = ($primaryDetail.name -match '(?i)^node(\.exe)?$') -and ($primaryDetail.commandLineRedacted -match 'dhan_local_daemon')
+            if (-not $isNodeDaemon) {
+                Add-D18Finding -Severity 'FAIL' -Code 'PORT_OWNED_BY_NON_DAEMON_PROCESS' -Message "Port $MarketDataPort is owned by PID $primaryOwnerPid ($($primaryDetail.name)), NOT IPD dhan_local_daemon: $($primaryDetail.commandLineRedacted)"
+            }
+            if ($isNodeDaemon) {
+                Add-D18Finding -Severity 'PASS' -Code 'DAEMON_PORT_LISTENING' -Message "Port $MarketDataPort owned by PID $primaryOwnerPid ($($primaryDetail.name)), started UTC $primaryOwnerCreatedUtc, parent PID $($primaryDetail.parentProcessId)."
+            }
             if ($primaryDetail.hasCaptureOnCmdLine) {
                 Add-D18Finding -Severity 'FAIL' -Code 'CAPTURE_ENV_ON_COMMAND_LINE' -Message 'IIPS_DHAN_DEPTH_CAPTURE_* appeared on the daemon command line (must be environment only).'
             }
-            if ($primaryDetail.commandLineRedacted -notmatch [regex]::Escape($ipdRoot)) {
+            if ($isNodeDaemon -and ($primaryDetail.commandLineRedacted -notmatch [regex]::Escape($ipdRoot))) {
                 Add-D18Finding -Severity 'WARN' -Code 'DAEMON_CMDLINE_CHECKOUT_MISMATCH' -Message "Daemon command line does not reference $ipdRoot : $($primaryDetail.commandLineRedacted)"
             }
         }
@@ -640,7 +848,7 @@ try {
     $d18OutcomeLines = @()
 
     if (-not [string]::IsNullOrWhiteSpace($newestErrLogPath) -and (Test-Path -LiteralPath $newestErrLogPath)) {
-        $rawErrLines = @(Get-Content -LiteralPath $newestErrLogPath -Tail 80 -ErrorAction SilentlyContinue)
+        $rawErrLines = @(Read-D18TailLinesSafe -Path $newestErrLogPath -MaxLines 80)
         $errTailLines = @($rawErrLines | ForEach-Object { Redact-D18Text -Text ([string]$_) })
         $d18StartupLines = @($errTailLines | Where-Object { $_ -match '\[dhan-depth-capture\] startup' })
         $d18OutcomeLines = @($errTailLines | Where-Object { $_ -match '\[dhan-depth-capture\] outcome=' })
@@ -656,7 +864,7 @@ try {
         }
     }
     if (-not [string]::IsNullOrWhiteSpace($newestOutLogPath) -and (Test-Path -LiteralPath $newestOutLogPath)) {
-        $rawOutLines = @(Get-Content -LiteralPath $newestOutLogPath -Tail 40 -ErrorAction SilentlyContinue)
+        $rawOutLines = @(Read-D18TailLinesSafe -Path $newestOutLogPath -MaxLines 40)
         $outTailLines = @($rawOutLines | ForEach-Object { Redact-D18Text -Text ([string]$_) })
     }
 
@@ -787,7 +995,7 @@ try {
         Add-D18Finding -Severity 'INFO' -Code 'IRR_CHECKOUT_ABSENT' -Message "Companion IRR checkout not present at $irrRoot."
     }
 
-    $trackedSetupScripts = New-Object System.Collections.Generic.List[object]
+    $trackedSetupScripts = [System.Collections.Generic.List[object]]::new()
     $setupScriptNames = @('03-Start-IipsServers.ps1', '06-Stop-IipsServers.ps1', '07-Prepare-DepthCapture.ps1', 'Iips-Common.ps1')
     foreach ($sName in $setupScriptNames) {
         $sMeta = Get-D18FileMetadataSafe -Path (Join-Path $repoSetupDir $sName)
@@ -804,7 +1012,7 @@ try {
         }
     }
 
-    $scriptDrift = New-Object System.Collections.Generic.List[object]
+    $scriptDrift = [System.Collections.Generic.List[object]]::new()
     if (-not [string]::IsNullOrWhiteSpace($ScriptsRoot)) {
         if (-not (Test-Path -LiteralPath $ScriptsRoot)) {
             Add-D18Finding -Severity 'WARN' -Code 'EXPLICIT_SCRIPTS_ROOT_MISSING' -Message "Explicitly supplied -ScriptsRoot does not exist: $ScriptsRoot (tracked setup scripts live under $repoSetupDir)."
@@ -835,7 +1043,7 @@ try {
     Write-D18Step '05-capture-directory' "Inspecting capture directory $captureDir"
 
     $captureDirExists = Test-Path -LiteralPath $captureDir
-    $captureFiles = New-Object System.Collections.Generic.List[object]
+    $captureFiles = [System.Collections.Generic.List[object]]::new()
     $aclSummary = $null
     $writeProbeResult = 'SKIPPED_READ_ONLY'
 
@@ -904,13 +1112,13 @@ try {
     # -----------------------------------------------------------------------------------------
     Write-D18Step '06-w23-state-file' 'Inspecting W-23 persisted market-data state file (cache-restore check)'
 
-    $stateCandidates = New-Object System.Collections.Generic.List[string]
+    $stateCandidates = [System.Collections.Generic.List[string]]::new()
     $defaultStatePath = Join-Path (Join-Path (Join-Path $RuntimeRoot 'iips-data') 'dhan') 'market-data-state.json'
     $stateCandidates.Add($defaultStatePath)
     if (-not [string]::IsNullOrWhiteSpace($envState) -and $envState.Trim() -ne $defaultStatePath) {
         $stateCandidates.Add($envState.Trim())
     }
-    $stateReports = New-Object System.Collections.Generic.List[object]
+    $stateReports = [System.Collections.Generic.List[object]]::new()
     foreach ($sp in $stateCandidates) {
         $meta = Get-D18FileMetadataSafe -Path $sp
         $agiEntry = $null
@@ -953,14 +1161,21 @@ try {
     # -----------------------------------------------------------------------------------------
     Write-D18Step '07-summary' 'Compiling structured diagnostic report'
 
-    $failCount = @($script:Findings | Where-Object { $_.severity -eq 'FAIL' }).Count
-    $warnCount = @($script:Findings | Where-Object { $_.severity -eq 'WARN' }).Count
+    $failCount = 0
+    $warnCount = 0
+    foreach ($f in $script:Findings) {
+        if ($null -eq $f) { continue }
+        if ($f.severity -eq 'FAIL') { $failCount++ }
+        if ($f.severity -eq 'WARN') { $warnCount++ }
+    }
 
     $newestManifestPathValue = $null
     if ($null -ne $newestManifest) { $newestManifestPathValue = $newestManifest.FullName }
     $summaryOutcome = 'NO_FAIL_BLOCKERS_DETECTED'
     if ($failCount -gt 0) { $summaryOutcome = 'FAIL_BLOCKERS_DETECTED' }
 
+    # Materialize every generic List via .ToArray() to avoid Windows PowerShell 5.1
+    # 'Argument types do not match' when @($list) wraps a PSObject-wrapped List[object].
     $report = [pscustomobject]@{
         schemaVersion    = 1
         diagnostic       = 'D18_ENVIRONMENT_AND_PROCESS'
@@ -979,8 +1194,8 @@ try {
             expectedSecurityId = $ExpectedSecurityId
         }
         sessionEnvironment = $sessionEnvReport
-        portOwnership      = @($ownerProcessDetails)
-        allDaemonProcesses = @($allDaemonProcs)
+        portOwnership      = $ownerProcessDetails.ToArray()
+        allDaemonProcesses = $allDaemonProcs.ToArray()
         manifest           = [pscustomobject]@{
             newestManifestPath   = $newestManifestPathValue
             manifestDaemonPid    = $manifestDaemonPid
@@ -1002,7 +1217,7 @@ try {
             irrGitHead          = $irrGitHead
             irrGitBranch        = $irrGitBranch
             windowsSetupDir     = $repoSetupDir
-            windowsSetupScripts = @($trackedSetupScripts)
+            windowsSetupScripts = $trackedSetupScripts.ToArray()
             gitHead             = $gitHead
             gitBranch           = $gitBranch
             gitStatusShort      = @($gitStatusShort)
@@ -1010,7 +1225,7 @@ try {
             hasCommit452c0302   = $has452c03
             modules             = $moduleInventory
             depthCaptureModule  = $dcFingerprint
-            scriptsRootDrift    = @($scriptDrift)
+            scriptsRootDrift    = $scriptDrift.ToArray()
         }
         captureDirectory   = [pscustomobject]@{
             directoryPath    = $captureDir
@@ -1020,11 +1235,11 @@ try {
             targetArmMarker  = $targetArmMeta
             defaultJson      = $defaultJsonMeta
             defaultArmMarker = $defaultArmMeta
-            files            = @($captureFiles)
+            files            = $captureFiles.ToArray()
             aclSummary       = $aclSummary
         }
-        w23StateFiles      = @($stateReports)
-        findings           = @($script:Findings)
+        w23StateFiles      = $stateReports.ToArray()
+        findings           = $script:Findings.ToArray()
         summary            = [pscustomobject]@{
             failCount = $failCount
             warnCount = $warnCount
@@ -1049,8 +1264,41 @@ try {
     Write-IipsFinalStatus -Outcome 'PASS' -Message "D-18 environment/process audit completed with 0 FAIL blockers ($warnCount WARN item(s))." -ExitCode 0 -NoPause:$NoPause | Out-Null
     exit 0
 } catch {
+    $errType = $_.Exception.GetType().FullName
+    $errLine = $_.InvocationInfo.ScriptLineNumber
     $safeErr = Redact-D18Text -Text ([string]$_.Exception.Message)
-    Write-D18Fail "Unhandled diagnostic error: $safeErr"
-    Write-IipsFinalStatus -Outcome 'FAIL' -Message "D-18 environment/process audit failed unexpectedly: $safeErr" -ExitCode 1 -NoPause:$NoPause | Out-Null
+    Write-D18Fail "Unhandled diagnostic error in stage [$script:CurrentStage] ($errType at line $errLine): $safeErr"
+    if ($script:OutputFileValidated -and -not [string]::IsNullOrWhiteSpace($OutputFile)) {
+        try {
+            $outDir = Split-Path -Parent $OutputFile
+            if (-not [string]::IsNullOrWhiteSpace($outDir) -and -not (Test-Path -LiteralPath $outDir)) {
+                New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+            }
+            $errReport = [pscustomobject]@{
+                schemaVersion    = 1
+                diagnostic       = 'D18_ENVIRONMENT_AND_PROCESS'
+                collectedAtUtc   = [datetime]::UtcNow.ToString('o')
+                readOnlyMode     = (-not [bool]$TestDirectoryWrite)
+                noVendorRequests = $true
+                noSecretsEmitted = $true
+                error            = [pscustomobject]@{
+                    stage           = $script:CurrentStage
+                    exceptionType   = $errType
+                    scriptLine      = $errLine
+                    messageRedacted = $safeErr
+                }
+                findings         = $script:Findings.ToArray()
+                summary          = [pscustomobject]@{
+                    failCount = 1
+                    warnCount = 0
+                    outcome   = 'UNHANDLED_DIAGNOSTIC_ERROR'
+                }
+            }
+            $errJson = $errReport | ConvertTo-Json -Depth 10
+            [System.IO.File]::WriteAllText($OutputFile, ($errJson + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+            Write-D18Info "Failure report written: $OutputFile"
+        } catch { }
+    }
+    Write-IipsFinalStatus -Outcome 'FAIL' -Message "D-18 environment/process audit failed in stage [$script:CurrentStage] ($errType at line $errLine): $safeErr" -ExitCode 1 -NoPause:$NoPause | Out-Null
     exit 1
 }

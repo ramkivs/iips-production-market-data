@@ -273,6 +273,24 @@ for path in TARGET_SCRIPTS:
     check("2>&1 | Out-String" not in code,
           "no native stderr piped into the pipeline (`2>&1 | Out-String` terminates under Stop)")
 
+    # (H) Windows PowerShell 5.1 DLR binder defect: wrapping a Generic.List<T> created via
+    # New-Object (or any Generic.List variable) directly inside @($list) throws
+    # `System.ArgumentException: Argument types do not match`. Materialize with `.ToArray()`.
+    generic_list_vars = set()
+    for m in re.finditer(
+        r"\$(?:script:)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:New-Object\s+(?:-\w+\s+)?['\"]?System\.Collections\.Generic\.List\[|\[System\.Collections\.Generic\.List\[)",
+        code,
+    ):
+        generic_list_vars.add(m.group(1))
+    bad_list_wraps = []
+    for var_name in sorted(generic_list_vars):
+        for m in re.finditer(rf"@\(\s*\$(?:script:)?{re.escape(var_name)}\s*\)", code):
+            line = code.count("\n", 0, m.start()) + 1
+            bad_list_wraps.append(f"@(${var_name})@L{line}")
+    check(not bad_list_wraps,
+          "generic List[T] variables are materialized via .ToArray() rather than @($list) (PS 5.1 safety)",
+          ",".join(bad_list_wraps[:6]))
+
     # (E) scalar-versus-array: collection-returning calls must be normalised with @( )
     # Only calls that can return zero/one/many objects are in scope. `Get-Content -Raw` returns a
     # single string by design, and `Get-Process -Id` / `Get-CimInstance -Filter ProcessId=` return
