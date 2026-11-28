@@ -150,7 +150,7 @@ function Show-StartupEnvironmentPlan {
 
   Show-EnvironmentMap 'Effective application environment at managed daemon launch (inherited + startup overrides)' $effective
   if (-not $effective.ContainsKey('IIPS_MARKET_DATA_TRANSPORT_URL')) {
-    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET — not defined by the supplied startup/common scripts]' -ForegroundColor DarkYellow
+    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET — managed startup will require and forward it]' -ForegroundColor DarkYellow
   }
   Write-Host '    MARKET_DATA_HEALTH_PROBE_URL = http://127.0.0.1:8791/v1/health [constructed by startup; not an environment variable]' -ForegroundColor DarkYellow
   Write-Host '    Iips-Common.ps1 applies each hashtable key to Env:\ and Start-Process inherits the resulting process environment.' -ForegroundColor DarkGray
