@@ -884,25 +884,30 @@ try {
     if (-not [string]::IsNullOrWhiteSpace($gitExe)) {
         $rHead = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('rev-parse', 'HEAD') -WorkingDirectory $ipdRoot
         if ($rHead.ok) { $gitHead = $rHead.stdout.Trim() }
-        $rBranch = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('rev-parse', '--abbrev-ref', 'HEAD') -WorkingDirectory $ipdRoot
-        if ($rBranch.ok) { $gitBranch = $rBranch.stdout.Trim() }
-        $rStatus = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('status', '--short') -WorkingDirectory $ipdRoot
-        if ($rStatus.ok -and -not [string]::IsNullOrWhiteSpace($rStatus.stdout)) {
-            $gitStatusShort = @($rStatus.stdout -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if (-not [string]::IsNullOrWhiteSpace($gitHead)) {
+            $rBranch = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('rev-parse', '--abbrev-ref', 'HEAD') -WorkingDirectory $ipdRoot
+            if ($rBranch.ok) { $gitBranch = $rBranch.stdout.Trim() }
+            $rStatus = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('status', '--short') -WorkingDirectory $ipdRoot
+            if ($rStatus.ok -and -not [string]::IsNullOrWhiteSpace($rStatus.stdout)) {
+                $gitStatusShort = @($rStatus.stdout -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+            }
+            $rAnc1 = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('merge-base', '--is-ancestor', '036374cf', 'HEAD') -WorkingDirectory $ipdRoot
+            $has036374 = [bool]$rAnc1.ok
+            $rAnc2 = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('merge-base', '--is-ancestor', '452c0302', 'HEAD') -WorkingDirectory $ipdRoot
+            $has452c03 = [bool]$rAnc2.ok
+            Write-D18Info "Git HEAD   : $gitHead ($gitBranch)"
+            if ($has036374 -eq $false) {
+                Add-D18Finding -Severity 'FAIL' -Code 'GIT_PRE_036374CF' -Message 'IPD checkout does NOT contain commit 036374cf (configurable depth-capture target); AGI capture cannot match.'
+            }
+            if ($has036374 -eq $true) {
+                Add-D18Finding -Severity 'PASS' -Code 'GIT_HAS_036374CF' -Message 'IPD checkout includes commit 036374cf (configurable depth-capture target).'
+            }
+            if ($has452c03 -eq $false) {
+                Add-D18Finding -Severity 'WARN' -Code 'GIT_PRE_452C0302' -Message 'IPD checkout does not include commit 452c0302 (detached-stdin Start-IipsService launcher update).'
+            }
         }
-        $rAnc1 = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('merge-base', '--is-ancestor', '036374cf', 'HEAD') -WorkingDirectory $ipdRoot
-        $has036374 = [bool]$rAnc1.ok
-        $rAnc2 = Invoke-D18BoundedCommand -Executable $gitExe -Arguments @('merge-base', '--is-ancestor', '452c0302', 'HEAD') -WorkingDirectory $ipdRoot
-        $has452c03 = [bool]$rAnc2.ok
-        Write-D18Info "Git HEAD   : $gitHead ($gitBranch)"
-        if ($has036374 -eq $false) {
-            Add-D18Finding -Severity 'FAIL' -Code 'GIT_PRE_036374CF' -Message 'IPD checkout does NOT contain commit 036374cf (configurable depth-capture target); AGI capture cannot match.'
-        }
-        if ($has036374 -eq $true) {
-            Add-D18Finding -Severity 'PASS' -Code 'GIT_HAS_036374CF' -Message 'IPD checkout includes commit 036374cf (configurable depth-capture target).'
-        }
-        if ($has452c03 -eq $false) {
-            Add-D18Finding -Severity 'WARN' -Code 'GIT_PRE_452C0302' -Message 'IPD checkout does not include commit 452c0302 (detached-stdin Start-IipsService launcher update).'
+        if ([string]::IsNullOrWhiteSpace($gitHead)) {
+            Add-D18Finding -Severity 'WARN' -Code 'GIT_METADATA_UNAVAILABLE' -Message "Could not resolve git HEAD inside $ipdRoot (missing .git metadata or non-git directory)."
         }
     }
 

@@ -438,9 +438,21 @@ function Invoke-D18HttpJsonClean {
             $rawBody = $reader.ReadToEnd()
         }
     } catch {
+        # In PowerShell 5.1, .NET method calls like $req.GetResponse() wrap thrown
+        # System.Net.WebException inside System.Management.Automation.MethodInvocationException.
+        # Walk the InnerException chain to unwrap the real WebException and its HTTP response.
+        $webEx = $null
+        $curEx = $_.Exception
+        while ($null -ne $curEx) {
+            if ($curEx -is [System.Net.WebException]) {
+                $webEx = $curEx
+                break
+            }
+            $curEx = $curEx.InnerException
+        }
         $webResp = $null
-        if ($_.Exception -is [System.Net.WebException]) {
-            $webResp = $_.Exception.Response
+        if ($null -ne $webEx) {
+            $webResp = $webEx.Response
         }
         if ($null -ne $webResp) {
             $errorKind = 'HTTP_ERROR'
@@ -461,9 +473,14 @@ function Invoke-D18HttpJsonClean {
             try { $webResp.Close() } catch { }
         }
         if ($null -eq $webResp) {
-            $errorKind = 'CONNECTION_FAILED'
-            if ($_.Exception -isnot [System.Net.WebException]) { $errorKind = 'REQUEST_ERROR' }
-            $rawBody = Redact-D18Text -Text ([string]$_.Exception.Message)
+            if ($null -ne $webEx) {
+                $errorKind = 'CONNECTION_FAILED'
+                $rawBody = Redact-D18Text -Text ("WebException($($webEx.Status)): $($webEx.Message)")
+            }
+            if ($null -eq $webEx) {
+                $errorKind = 'REQUEST_ERROR'
+                $rawBody = Redact-D18Text -Text ("$($_.Exception.GetType().FullName): $($_.Exception.Message)")
+            }
         }
     }
 
@@ -752,6 +769,9 @@ try {
         if ($hErrKind -eq 'CONNECTION_FAILED' -or $null -eq $hStatus) {
             $hDiagCode = 'DAEMON_UNREACHABLE'
             $hDiagDetail = "Unable to connect to $baseUrl/v1/health (errorKind=$hErrKind, portListening=$($listenerCheck.listening)). Confirm the IPD market-data daemon is running on ${BindAddress}:${MarketDataPort}."
+            if (-not [string]::IsNullOrWhiteSpace([string]$before.health.rawRedacted)) {
+                $hDiagDetail = $hDiagDetail + " Detail: $($before.health.rawRedacted)"
+            }
         }
         if ($hStatus -eq 401 -and $before.health.isIpdUnauthenticated401) {
             $hDiagCode = 'HEALTH_AUTH_REJECTED_401'

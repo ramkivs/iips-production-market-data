@@ -21,7 +21,7 @@
  * run automatically on Windows (`windows-latest` CI via `powershell.exe`).
  */
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -136,6 +136,53 @@ function runPs51(args: string[], envOverrides: Record<string, string | undefined
     encoding: 'utf8',
     env,
     timeout: 60_000,
+  });
+}
+
+async function runPs51Async(
+  args: string[],
+  envOverrides: Record<string, string | undefined> = {},
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  for (const [k, v] of Object.entries(envOverrides)) {
+    if (v === undefined) {
+      delete env[k];
+    } else {
+      env[k] = v;
+    }
+  }
+  return await new Promise((resolveRun, rejectRun) => {
+    const child = spawn(
+      PS51_EXE,
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', ...args],
+      { env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+    });
+    child.stderr.on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // ignore
+      }
+      rejectRun(new Error(`runPs51Async timed out after 60s\nSTDOUT:\n${stdout}\nSTDERR:\n${stderr}`));
+    }, 60_000);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      rejectRun(err);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolveRun({ status: code, stdout, stderr });
+    });
   });
 }
 
@@ -591,7 +638,7 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
 
       // 1. Matching Bearer token -> HTTP 200 -> READ_ONLY_PREFLIGHT_READY, exit 0
       const outOk = join(layout.diagnosticsRoot, 'b-ok.json');
-      const rOk = runPs51(commonArgs(daemonPort, outOk), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
+      const rOk = await runPs51Async(commonArgs(daemonPort, outOk), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
       assert.equal(rOk.status, 0, `Expected exit 0 with matching token:\n${rOk.stdout}\n${rOk.stderr}`);
       const okRaw = readFileSync(outOk, 'utf8');
       assert.equal(okRaw.includes(daemonToken), false, 'Output JSON must never leak transport token');
@@ -603,7 +650,7 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
 
       // 2. Mismatched Bearer token -> IPD 401 -> HEALTH_AUTH_REJECTED_401, report STILL written, exit 2
       const out401 = join(layout.diagnosticsRoot, 'b-401.json');
-      const r401 = runPs51(commonArgs(daemonPort, out401), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: wrongToken });
+      const r401 = await runPs51Async(commonArgs(daemonPort, out401), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: wrongToken });
       assert.equal(r401.status, 2, `Expected exit 2 on HTTP 401:\n${r401.stdout}\n${r401.stderr}`);
       assert.equal(existsSync(out401), true, 'Diagnostic B MUST write -OutputFile even on HTTP 401');
       const raw401 = readFileSync(out401, 'utf8');
@@ -622,7 +669,7 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
 
       // 3. Malformed session token (whitespace) -> HEALTH_AUTH_TOKEN_MALFORMED before HTTP send, exit 2
       const outBadTok = join(layout.diagnosticsRoot, 'b-malformed.json');
-      const rBadTok = runPs51(commonArgs(daemonPort, outBadTok), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: 'bad token with space' });
+      const rBadTok = await runPs51Async(commonArgs(daemonPort, outBadTok), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: 'bad token with space' });
       assert.equal(rBadTok.status, 2);
       const jBadTok = JSON.parse(readFileSync(outBadTok, 'utf8')) as {
         diagnosis: { code: string };
@@ -635,21 +682,21 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
 
       // 4. Closed port -> DAEMON_UNREACHABLE, exit 2
       const outDown = join(layout.diagnosticsRoot, 'b-down.json');
-      const rDown = runPs51(commonArgs(closedPort, outDown), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
+      const rDown = await runPs51Async(commonArgs(closedPort, outDown), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
       assert.equal(rDown.status, 2);
       const jDown = JSON.parse(readFileSync(outDown, 'utf8')) as { diagnosis: { code: string } };
       assert.equal(jDown.diagnosis.code, 'DAEMON_UNREACHABLE');
 
       // 5a. Foreign HTTP 401 -> UNEXPECTED_LISTENER_ON_PORT, exit 2
       const outF401 = join(layout.diagnosticsRoot, 'b-foreign-401.json');
-      const rF401 = runPs51(commonArgs(foreign401Port, outF401), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
+      const rF401 = await runPs51Async(commonArgs(foreign401Port, outF401), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
       assert.equal(rF401.status, 2);
       const jF401 = JSON.parse(readFileSync(outF401, 'utf8')) as { diagnosis: { code: string } };
       assert.equal(jF401.diagnosis.code, 'UNEXPECTED_LISTENER_ON_PORT');
 
       // 5b. Foreign HTTP 200 without IPD health fields -> UNEXPECTED_LISTENER_ON_PORT, exit 2
       const outF200 = join(layout.diagnosticsRoot, 'b-foreign-200.json');
-      const rF200 = runPs51(commonArgs(foreign200Port, outF200), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
+      const rF200 = await runPs51Async(commonArgs(foreign200Port, outF200), { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonToken });
       assert.equal(rF200.status, 2);
       const jF200 = JSON.parse(readFileSync(outF200, 'utf8')) as { diagnosis: { code: string } };
       assert.equal(jF200.diagnosis.code, 'UNEXPECTED_LISTENER_ON_PORT');
@@ -697,7 +744,7 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
         includePidManifest: false,
         includeDaemonLogs: false,
       });
-      const rDeg = runPs51(
+      const rDeg = await runPs51Async(
         [
           '-File',
           SCRIPT_C,
@@ -757,7 +804,7 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
         ].join('\n'),
         'utf8',
       );
-      const rFb = runPs51(
+      const rFb = await runPs51Async(
         [
           '-File',
           join(fakeScriptsDir, 'Collect-D18DiagnosticEvidence.ps1'),
@@ -828,7 +875,7 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
         ].join('\n'),
         'utf8',
       );
-      const rOk = runPs51(
+      const rOk = await runPs51Async(
         [
           '-File',
           join(healthyScriptsDir, 'Collect-D18DiagnosticEvidence.ps1'),
