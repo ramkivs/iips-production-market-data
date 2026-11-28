@@ -15,3 +15,9 @@ Run `node --test --experimental-strip-types tests/windows_startup_paths.test.ts`
 ```
 
 Confirm the manifest under `H:\IIPS\logs` records the configured install root and four managed service labels. Inspect process command lines/working directories: IRR transport and frontend must use `C:\tmp\iips-review-recovered\frontend`; IPD IPC and daemon must use `H:\IIPS\iips-production-market-data`. Verify HTTP health at `http://127.0.0.1:8787/api/health`, Vite at `http://127.0.0.1:5176/` and proxied `/api/health`, authenticated daemon health on 8791, and the manifest's named-pipe provider. This repository-level test cannot substitute for execution on the native Windows host.
+
+## Follow-up startup hardening review
+
+Review against IRR commit `b9a71318b1b56a148dbca6c28d1978e353f11bc8` confirmed that IRR consumes `IIPS_MARKET_DATA_TRANSPORT_URL` for identity routes, `IIPS_MARKET_DATA_BASE_URL` for quote/history/health/freshness routes, and `IIPS_MARKET_DATA_TRANSPORT_TOKEN` for the server-side bearer credential. Both endpoint variables must be set separately even when they point at the same loopback daemon. Startup now requires the token and forwards all three values to the IRR transport child while preserving existing environment entries and the daemon's own token configuration.
+
+IPC readiness now polls the named-pipe namespace every two seconds within the original 60-second deadline. It narrowly catches errors reading redirected stderr but detects the verified provider messages (`[g3] startup refused at phase ...` and `[g3] startup refused: ...`) with `\[g3\]\s+startup refused\b`; the refusal throw is outside the read catch and cannot be swallowed. Market-data readiness now waits on the listener for up to 120 seconds, then retains the authenticated health request and listener-PID ownership check. Failure log tails are wrapped so locked files do not mask the original exception.
