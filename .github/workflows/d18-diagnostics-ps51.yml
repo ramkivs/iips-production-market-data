@@ -40,17 +40,29 @@ jobs:
       - name: Compile TypeScript
         run: npm run build:tsc
 
-      - name: Run D-18 PowerShell 5.1 & E2E offline diagnostic tests
+      - name: Run D-18 native Windows PowerShell 5.1 diagnostic tests
         shell: powershell
         run: |
           $Log = Join-Path $env:RUNNER_TEMP 'd18-ps51-diagnostics.log'
-          & node --test dist/tests/dhan_d18_ps51_diagnostics.test.js dist/tests/dhan_d18_agi_end_to_end_capture.test.js *> $Log
+          & node --test dist/tests/dhan_d18_ps51_diagnostics.test.js *> $Log
           $Code = $LASTEXITCODE
           Get-Content -LiteralPath $Log
           if ($Code -ne 0) {
-            $Detail = Get-Content -LiteralPath $Log -Raw
-            $Detail = $Detail.Substring(0, [Math]::Min(16000, $Detail.Length))
+            $Lines = @(Get-Content -LiteralPath $Log)
+            $NotOk = @($Lines | Where-Object { $_ -match 'not ok|error:|AssertionError|FAIL|Argument types|status:' })
+            $Summary = [string]::Join("`n", $NotOk)
+            $Raw = Get-Content -LiteralPath $Log -Raw
+            $TailStart = [Math]::Max(0, $Raw.Length - 3500)
+            $Tail = $Raw.Substring($TailStart)
+            $Detail = "FAIL_LINES:`n$Summary`n---TAIL---`n$Tail"
+            $Detail = $Detail.Substring(0, [Math]::Min(3800, $Detail.Length))
             $Detail = $Detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
             Write-Output "::error title=D-18 PowerShell 5.1 test failure::$Detail"
             exit $Code
           }
+
+      - name: Run D-18 AGI E2E capture tests on Windows
+        shell: powershell
+        run: |
+          & node --test dist/tests/dhan_d18_agi_end_to_end_capture.test.js
+          exit $LASTEXITCODE
