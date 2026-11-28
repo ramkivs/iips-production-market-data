@@ -28,10 +28,10 @@
 Set-StrictMode -Version Latest
 
 # ----------------------------------------------------------------------------------------------
-# Pinned commits - the authoritative state these scripts were prepared against.
-# Verified 2026-11-05 from the live repositories.
+# Pinned authoritative repository commits. IRR pin refreshed after merged PR #660 (2026-11-28);
+# IPD pin remains the reviewed baseline recorded by the setup bundle.
 # ----------------------------------------------------------------------------------------------
-$script:IipsExpectedIrrCommit = '9e0a0415b76571fc4db1747b2da63c73fa0447d3'
+$script:IipsExpectedIrrCommit = 'b9a71318b1b56a148dbca6c28d1978e353f11bc8'
 $script:IipsExpectedIpdCommit = 'b605a61458a655bb555c6f340332fcf77a85c870'
 $script:IipsMinimumNodeMajor = 22
 $script:IipsMinimumNodeMinor = 13
@@ -1193,6 +1193,21 @@ function Wait-IipsPipeAbsent {
 .OUTPUTS
     [pscustomobject] Drifted, Head, Expected, AheadBehind, LogRange
 #>
+function Assert-IipsRepositoryRoot {
+    param(
+        [Parameter(Mandatory = $true)][string] $RepoDir,
+        [Parameter(Mandatory = $true)][string] $Label
+    )
+    if (-not (Test-Path -LiteralPath $RepoDir -PathType Container)) {
+        throw "$Label repository directory is missing: $RepoDir"
+    }
+    $gitMarker = Join-Path $RepoDir '.git'
+    if (-not (Test-Path -LiteralPath $gitMarker)) {
+        throw "$Label repository root is not a Git checkout: $RepoDir"
+    }
+    return [System.IO.Path]::GetFullPath($RepoDir).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+}
+
 function Test-IipsCommitPin {
     param(
         [Parameter(Mandatory = $true)][string] $RepoDir,
