@@ -58,6 +58,16 @@ param(
     [ValidateNotNullOrEmpty()]
     [string] $InstallRoot = 'H:\IIPS',
 
+    # Repository roots are independent of the runtime/install root. IRR may be on a
+    # different volume while IPD, runtime state and logs remain under InstallRoot.
+    [Parameter(Mandatory = $false)]
+    [ValidateNotNullOrEmpty()]
+    [string] $IrrRepoRoot = '',
+
+    [Parameter(Mandatory = $false)]
+    [ValidateNotNullOrEmpty()]
+    [string] $IpdRepoRoot = '',
+
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
     [string] $RuntimeRoot = '',
@@ -123,6 +133,8 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'Iips-Common.ps1')
 
+if ([string]::IsNullOrWhiteSpace($IrrRepoRoot)) { $IrrRepoRoot = Join-Path $InstallRoot 'iips-review-recovered' }
+if ([string]::IsNullOrWhiteSpace($IpdRepoRoot)) { $IpdRepoRoot = Join-Path $InstallRoot 'iips-production-market-data' }
 if ([string]::IsNullOrWhiteSpace($RuntimeRoot)) { $RuntimeRoot = Join-Path $InstallRoot 'runtime' }
 if ([string]::IsNullOrWhiteSpace($LogRoot)) { $LogRoot = Join-Path $InstallRoot 'logs' }
 if ([string]::IsNullOrWhiteSpace($DatabasePath)) { $DatabasePath = $script:IipsDirectP1DatabasePath }
@@ -219,6 +231,8 @@ try {
     Write-Host ' IIPS Windows Setup - Service Startup ' -ForegroundColor White
     Write-Host '=============================================================' -ForegroundColor White
     Write-IipsInfo "InstallRoot : $InstallRoot"
+    Write-IipsInfo "IRR repository: $IrrRepoRoot"
+    Write-IipsInfo "IPD repository: $IpdRepoRoot"
     Write-IipsInfo "RuntimeRoot : $RuntimeRoot"
     Write-IipsInfo "Bind address: $BindAddress (localhost only - personal single-user application)"
     Write-IipsInfo "Run stamp   : $($script:RunStamp)"
@@ -226,11 +240,12 @@ try {
     # -----------------------------------------------------------------------------------------
     Write-IipsStep '01-preconditions' 'Verifying checkouts, tools, Node.js and carriers'
 
-    $irrFrontend = Join-Path $InstallRoot 'iips-review-recovered\frontend'
-    $ipdRoot = Join-Path $InstallRoot 'iips-production-market-data'
-    if (-not (Test-Path -LiteralPath $irrFrontend)) { throw "IRR frontend missing at $irrFrontend - run step 01." }
-    if (-not (Test-Path -LiteralPath $ipdRoot)) { throw "IPD checkout missing at $ipdRoot - run step 01." }
-    Write-IipsOk 'both checkouts present'
+    $IrrRepoRoot = Assert-IipsRepositoryRoot -RepoDir $IrrRepoRoot -Label 'IRR'
+    $IpdRepoRoot = Assert-IipsRepositoryRoot -RepoDir $IpdRepoRoot -Label 'IPD'
+    $irrFrontend = Join-Path $IrrRepoRoot 'frontend'
+    $ipdRoot = $IpdRepoRoot
+    if (-not (Test-Path -LiteralPath $irrFrontend -PathType Container)) { throw "IRR frontend missing at $irrFrontend." }
+    Write-IipsOk "independent Git checkouts present: IRR=$IrrRepoRoot; IPD=$IpdRepoRoot"
 
     $brokerCache = Join-Path $irrFrontend '.cache\broker-import'
     if (-not (Test-Path -LiteralPath $brokerCache)) { throw "$brokerCache is missing. Run 'npm.cmd run build:broker-import' in the IRR frontend (step 01 does this). Vite and the test suite both require it." }

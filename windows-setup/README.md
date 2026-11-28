@@ -3,11 +3,12 @@
 Personal, local, single-user application. PA/PO: **Ramki**. No production environment, no
 multi-tenant infrastructure, no cloud or container dependency.
 
-**IRR** `ramkivs/iips-review-recovered` @ `9e0a0415b76571fc4db1747b2da63c73fa0447d3`
+**IRR** `ramkivs/iips-review-recovered` @ `b9a71318b1b56a148dbca6c28d1978e353f11bc8`
 **IPD** `ramkivs/iips-production-market-data` @ `b605a61458a655bb555c6f340332fcf77a85c870`
 
-Every path, port, environment variable, endpoint and expected value here was read from the
-repositories at those commits, or executed against them.
+The IRR pin is the authoritative merged PR #660 commit; the IPD pin is its recorded authoritative
+baseline. On the split-root Windows host, `03-Start-IipsServers.ps1` accepts separate IRR and IPD
+repository roots; runtime state and logs remain under `InstallRoot`.
 
 ---
 
@@ -110,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File .\02-Provision-OwnerContext.ps1
 
 # 3. EACH SESSION - start the services (-StartIpdIpc uses the already-provisioned Direct P1 DB)
 #    add -StartMarketDataDaemon to also start and record the market-data daemon on 127.0.0.1:8791
-powershell -ExecutionPolicy Bypass -File .\03-Start-IipsServers.ps1 -StartIpdIpc
+powershell -ExecutionPolicy Bypass -File .\03-Start-IipsServers.ps1 -InstallRoot 'H:\IIPS' -IrrRepoRoot 'C:\tmp\iips-review-recovered' -IpdRepoRoot 'H:\IIPS\iips-production-market-data' -StartIpdIpc -StartMarketDataDaemon
 
 # 4. NOW - verify every screen by hand in the browser (the actual objective)
 start http://127.0.0.1:5176/

@@ -1,0 +1,548 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Guarded Dhan/W06 operator workflow for AGI Greenpac.
+.DESCRIPTION
+  Reuses the existing IPD credential CLI, managed Windows startup scripts,
+  D-18 preparation helper and IRR W06 measurement script. Default is preflight.
+  No live quote without -AuthorizeLiveQuote. No automatic retries.
+#>
+[CmdletBinding()]
+param(
+  [string]$InstallRoot='H:\IIPS',
+  [string]$IrrRepoRoot='C:\tmp\iips-review-recovered',
+  [string]$IPDRepoRoot='H:\IIPS\iips-production-market-data',
+  [string]$W06MeasurementPath='D:\W04\stl-w10-fix\tools\windows\snapshot-to-live\04-w06-quote-freshness-measure.ps1',
+  [string]$LogRoot='H:\IIPS\logs',
+  [string]$EvidenceRoot='G:\IIPS-Evidence\Dhan-W06',
+  [string]$CalendarPath='C:\iips-data\market-data\calendar\ipd-equity-2026.v2026-11-27.4.json',
+  [string]$CapturePath='H:\IIPS\runtime\dhan-d18-depth-capture\agi-depth.json',
+  [string]$AsOf=(Get-Date).ToString('yyyy-MM-dd'),
+  [string]$NodeExecutable='C:\Program Files\nodejs\node.exe',
+  [switch]$RotateAccessToken,
+  [string]$ActualTokenExpiryUtc,
+  [switch]$StartServices,
+  [switch]$ArmCapture,
+  [switch]$AuthorizeLiveQuote
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$runId='DHW06-'+[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
+$runDir=Join-Path $EvidenceRoot $runId
+$WindowsSetupRoot=Join-Path $IPDRepoRoot 'windows-setup'
+$results=New-Object System.Collections.Generic.List[object]
+$stage='initialization'
+$transportToken=$null
+$priorTransportToken=$null
+$operatorInjectedTransportToken=$false
+
+function Restore-OperatorTransportTokenEnvironment {
+  if ($script:operatorInjectedTransportToken) {
+    if ([string]::IsNullOrEmpty([string]$script:priorTransportToken)) {
+      Remove-Item Env:\IIPS_MARKET_DATA_TRANSPORT_TOKEN -ErrorAction SilentlyContinue
+    } else {
+      $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN = $script:priorTransportToken
+    }
+    $script:operatorInjectedTransportToken = $false
+    $script:priorTransportToken = $null
+  }
+}
+
+function Stage([string]$id,[string]$text) { $script:stage=$id; Write-Host "`n[$id] $text" -ForegroundColor Cyan }
+function Record([string]$id,[string]$status,[string]$detail) {
+  $script:results.Add([pscustomobject]@{stage=$id;status=$status;detail=$detail;atUtc=[DateTimeOffset]::UtcNow.ToString('o')})|Out-Null
+  Write-Host "  $status — $detail"
+}
+function Need([string]$path,[string]$label,[string]$kind='Leaf') {
+  if (-not (Test-Path -LiteralPath $path -PathType $kind)) { throw "$label missing: $path" }
+}
+function Show-EnvironmentSnapshot([string]$Section) {
+  Write-Host "  Environment snapshot — $Section" -ForegroundColor Yellow
+  $rows = @(Get-ChildItem Env: | Where-Object {
+    $_.Name -match '^(IIPS_|DHAN_)' -or $_.Name -in @('NODE_ENV','EXEC_TRANSPORT_PORT')
+  } | Sort-Object Name)
+  foreach ($row in $rows) {
+    $value = [string]$row.Value
+    if ($row.Name -match '(?i)(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)') {
+      $shown = '[REDACTED]'
+      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED — PRESENT]' }
+    }
+    else {
+      $shown = $value
+      if ([string]::IsNullOrEmpty($shown)) { $shown = '[EMPTY]' }
+    }
+    Write-Host ("    {0} = {1}" -f $row.Name, $shown)
+  }
+  if (-not ($rows | Where-Object { $_.Name -ceq 'IIPS_MARKET_DATA_TRANSPORT_URL' })) {
+    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET in the supplied startup/common scripts or current process]' -ForegroundColor DarkYellow
+  }
+  if (-not ($rows | Where-Object { $_.Name -ceq 'IIPS_MARKET_DATA_BASE_URL' })) {
+    Write-Host '    IIPS_MARKET_DATA_BASE_URL = [NOT SET in the operator process]' -ForegroundColor DarkYellow
+  }
+  if (-not ($rows | Where-Object { $_.Name -ceq 'IIPS_MARKET_DATA_TRANSPORT_TOKEN' })) {
+    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_TOKEN = [NOT PRESENT]' -ForegroundColor DarkYellow
+  }
+}
+function Show-EnvironmentMap([string]$Title, [System.Collections.IDictionary]$Values) {
+  Write-Host "  $Title" -ForegroundColor Yellow
+  foreach ($name in ($Values.Keys | Sort-Object)) {
+    $value = [string]$Values[$name]
+    if ($name -match '(?i)(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)') {
+      $shown = '[REDACTED]'
+      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED — PRESENT]' }
+    }
+    else {
+      $shown = $value
+      if ([string]::IsNullOrEmpty($shown)) { $shown = '[EMPTY]' }
+    }
+    Write-Host ("    {0} = {1}" -f $name, $shown)
+  }
+}
+function Show-StartupEnvironmentPlan {
+  # Mirrors the environment hashtables in the supplied 03-Start-IipsServers.ps1
+  # and the Set-Item/process-launch inheritance behaviour in Iips-Common.ps1.
+  $runtimeRoot = Join-Path $InstallRoot 'runtime'
+  $dataDir = Join-Path $runtimeRoot 'iips-data'
+  $ownerContextPath = Join-Path $runtimeRoot 'owner-context\owner-context.json'
+  $reportsOwnerPath = Join-Path $runtimeRoot 'reports-owner\reports-owner-context.json'
+  $np04Db = Join-Path (Join-Path $runtimeRoot 'np04') 'reports.sqlite'
+  $stateDir = Join-Path $runtimeRoot 'ipd-state'
+  $pipePath = '\\.\pipe\iips-user-portfolio-v1'
+  $databasePath = 'C:\iips-data\iips\user-portfolio.sqlite'
+
+  $effective = @{}
+  Get-ChildItem Env: | Where-Object {
+    $_.Name -match '^(IIPS_|DHAN_)' -or $_.Name -in @('NODE_ENV','EXEC_TRANSPORT_PORT')
+  } | ForEach-Object { $effective[$_.Name] = [string]$_.Value }
+
+  $ipcEnv = @{
+    IIPS_G2_IPC_ENDPOINT = $pipePath
+    IIPS_G3_DATABASE_PATH = $databasePath
+    IIPS_G3_LOCAL_STATE_DIR = $stateDir
+  }
+  foreach ($name in $ipcEnv.Keys) { $effective[$name] = $ipcEnv[$name] }
+
+  $transportEnv = @{
+    EXEC_TRANSPORT_PORT = '8787'
+    IIPS_DATA_DIR = $dataDir
+    IIPS_OWNER_CONTEXT_PATH = $ownerContextPath
+    NODE_ENV = 'development'
+    IIPS_MARKET_DATA_TRANSPORT_URL = [string]$env:IIPS_MARKET_DATA_TRANSPORT_URL
+    IIPS_MARKET_DATA_BASE_URL = [string]$env:IIPS_MARKET_DATA_BASE_URL
+    IIPS_MARKET_DATA_TRANSPORT_TOKEN = [string]$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN
+  }
+  if (Test-Path -LiteralPath $reportsOwnerPath) { $transportEnv['IIPS_REPORTS_OWNER_PATH'] = $reportsOwnerPath }
+  if (Test-Path -LiteralPath $np04Db) { $transportEnv['IIPS_NP04_DATABASE_PATH'] = $np04Db }
+  $transportEnv['IIPS_G3_IPC_BINDING_PROVISIONED'] = 'true'
+  $transportEnv['IIPS_G2_IPC_ENDPOINT'] = $pipePath
+  foreach ($name in $transportEnv.Keys) { $effective[$name] = $transportEnv[$name] }
+
+  $daemonEnv = @{
+    NODE_ENV = 'development'
+    IIPS_MARKET_DATA_DAEMON_HOST = '127.0.0.1'
+    IIPS_MARKET_DATA_DAEMON_PORT = '8791'
+    IIPS_MARKET_DATA_TRANSPORT_TOKEN = [string]$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN
+  }
+  foreach ($name in $daemonEnv.Keys) { $effective[$name] = $daemonEnv[$name] }
+
+  $viteEnv = @{ EXEC_TRANSPORT_PORT = '8787'; IIPS_DATA_DIR = $dataDir }
+  foreach ($name in $viteEnv.Keys) { $effective[$name] = $viteEnv[$name] }
+
+  Show-EnvironmentMap 'Effective application environment at managed daemon launch (inherited + startup overrides)' $effective
+  if (-not $effective.ContainsKey('IIPS_MARKET_DATA_TRANSPORT_URL')) {
+    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET — not defined by the supplied startup/common scripts]' -ForegroundColor DarkYellow
+  }
+  Write-Host '    MARKET_DATA_HEALTH_PROBE_URL = http://127.0.0.1:8791/v1/health [constructed by startup; not an environment variable]' -ForegroundColor DarkYellow
+  Write-Host '    Iips-Common.ps1 applies each hashtable key to Env:\ and Start-Process inherits the resulting process environment.' -ForegroundColor DarkGray
+}
+function RunPs([string]$path,[string[]]$ChildArgs) {
+  Need $path 'Required PowerShell helper'
+  $ps=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  & $ps -NoProfile -ExecutionPolicy Bypass -File $path @ChildArgs
+  if ($LASTEXITCODE -ne 0) { throw "$([IO.Path]::GetFileName($path)) failed with exit $LASTEXITCODE" }
+}
+
+function Run-ManagedStartupWithIpcReadinessCorrection {
+  # Keep the user's established startup script untouched. Create a same-directory,
+  # per-run temporary copy so its $PSScriptRoot-relative Iips-Common.ps1 import remains valid.
+  $source = Join-Path $WindowsSetupRoot '03-Start-IipsServers.ps1'
+  Need $source 'Authoritative managed startup script'
+  $raw = [IO.File]::ReadAllText($source)
+  $needle = '$deadline = (Get-Date).AddSeconds(60)'
+  $occurrences = [regex]::Matches($raw, [regex]::Escape($needle)).Count
+  if ($occurrences -ne 1) {
+    throw "Expected exactly one IPC 60-second readiness deadline in the managed startup script; found $occurrences. No startup script was changed."
+  }
+
+  # The observed run emitted the provider's bind message about 64 seconds after
+  # the startup logs began. Extend only this IPC log-readiness deadline to 120s.
+  $raw = $raw.Replace($needle, '$deadline = (Get-Date).AddSeconds(120)')
+  $tempStartup = Join-Path $WindowsSetupRoot ('.03-Start-IipsServers-Operator-' + $runId + '.ps1')
+  try {
+    [IO.File]::WriteAllText($tempStartup, $raw, (New-Object System.Text.UTF8Encoding($true)))
+    RunPs $tempStartup @('-InstallRoot',$InstallRoot,'-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-RuntimeRoot',(Join-Path $InstallRoot 'runtime'),'-LogRoot',$LogRoot,'-StartIpdIpc','-StartMarketDataDaemon','-NoPause')
+  }
+  finally {
+    if (Test-Path -LiteralPath $tempStartup) {
+      Remove-Item -LiteralPath $tempStartup -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+function Verify-Credentials {
+  $cli=Join-Path $IPDRepoRoot 'dist\src\providers\dhan\dhan_credential_store_cli.js'
+  Need $NodeExecutable 'Node executable'; Need $cli 'Compiled credential CLI'
+  $lines=& $NodeExecutable $cli verify --json 2>&1
+  $verifyExitCode=$LASTEXITCODE
+  $raw=($lines|ForEach-Object{[string]$_}) -join "`n"
+
+  # The CLI can return a non-zero exit code for an expired token while still
+  # providing useful JSON/status output. Inspect that output BEFORE treating
+  # every non-zero exit as an undifferentiated credential failure.
+  $r=$null
+  try{$r=$raw|ConvertFrom-Json -ErrorAction Stop}catch{
+    if($raw -match '(?i)CREDENTIALS_EXPIRED|providerState\s*=\s*EXPIRED|access[\s_-]*token.{0,80}expired'){
+      throw 'TOKEN_EXPIRED: the credential CLI reports that the Dhan access token is expired.'
+    }
+    throw "Credential verification failed (exit $verifyExitCode); credential CLI status metadata was not parseable. No services were stopped."
+  }
+
+  $entries=@($r.entries)
+  $accessRows=@($entries|Where-Object{$_.role -ceq 'accessToken' -and $_.version -ceq 'v1'})
+  $m=[regex]::Matches($raw,'"expiresAtUtc"\s*:\s*"(?<expiry>[^"]+)"')
+  $expiryText=$null
+  $expiryDto=[DateTimeOffset]::MinValue
+  $hasValidExpiry=($m.Count -eq 1)
+  if($hasValidExpiry){
+    $expiryText=$m[0].Groups['expiry'].Value
+    $hasValidExpiry=[DateTimeOffset]::TryParse($expiryText,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$expiryDto)
+  }
+
+  $reportedExpired=($raw -match '(?i)CREDENTIALS_EXPIRED|providerState\s*=\s*EXPIRED') -or
+    (@($accessRows|Where-Object{$_.status -match '(?i)EXPIRED'}).Count -gt 0)
+  if($reportedExpired -or ($hasValidExpiry -and $expiryDto -le [DateTimeOffset]::UtcNow)){
+    $expiryDetail='expiry not supplied'
+    if($hasValidExpiry){$expiryDetail=$expiryDto.ToUniversalTime().ToString('o')}
+    throw "TOKEN_EXPIRED: Dhan access token expired ($expiryDetail)."
+  }
+
+  if($verifyExitCode -ne 0){throw "Credential verification failed (exit $verifyExitCode); no services were stopped."}
+  $c=@($entries|Where-Object{$_.role -ceq 'clientId' -and $_.status -ceq 'PRESENT_OK' -and $_.version -ceq 'v1'})
+  $t=@($entries|Where-Object{$_.role -ceq 'accessToken' -and $_.status -ceq 'PRESENT_OK' -and $_.version -ceq 'v1'})
+  if($r.platformAdmissible -ne $true -or $r.locationAdmissible -ne $true -or $entries.Count -ne 2 -or $c.Count -ne 1 -or $t.Count -ne 1 -or -not $hasValidExpiry){
+    throw 'Both v1 credentials must be PRESENT_OK and exactly one valid token expiry must be reported.'
+  }
+  return $expiryText
+}
+function Get-ExistingMarketDataTransportToken {
+  # Decrypt only the already-provisioned Windows DPAPI token. Never create,
+  # rotate, overwrite, print, or persist a replacement.
+  if ($env:OS -ne 'Windows_NT') {
+    throw 'Reading the local market-data transport credential requires Windows DPAPI.'
+  }
+
+  $runtimeRoot = Join-Path $InstallRoot 'runtime'
+  $secretFile = Join-Path $runtimeRoot 'secrets\market-data-transport-token.dpapi'
+  Need $secretFile 'Existing DPAPI-protected market-data transport credential'
+
+  $protectedText = $null
+  $secureToken = $null
+  $tokenPointer = [IntPtr]::Zero
+  try {
+    $protectedText = (Get-Content -LiteralPath $secretFile -Raw -ErrorAction Stop).Trim()
+    if ([string]::IsNullOrWhiteSpace($protectedText)) {
+      throw 'The existing DPAPI-protected market-data transport credential is empty.'
+    }
+
+    # Match the existing managed Windows DPAPI credential format.
+    $secureToken = ConvertTo-SecureString -String $protectedText -ErrorAction Stop
+    $tokenPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+    $plainToken = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($tokenPointer)
+    if ([string]::IsNullOrWhiteSpace($plainToken)) {
+      throw 'The existing DPAPI-protected transport credential decrypted to an empty value.'
+    }
+    return $plainToken
+  }
+  catch {
+    throw "Unable to read the existing DPAPI-protected market-data transport credential at '$secretFile'. No replacement or regeneration was attempted. Details: $($_.Exception.Message)"
+  }
+  finally {
+    if ($tokenPointer -ne [IntPtr]::Zero) {
+      [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer)
+    }
+    if ($null -ne $secureToken) { $secureToken.Dispose() }
+    $protectedText = $null
+  }
+}
+
+function Assert-StartupForwardsCapture {
+  # The supplied startup design intentionally inherits D-18 variables from the caller's
+  # environment. It does NOT enumerate those names in the startup source or copy them
+  # into $daemonEnv. Verify that exact inheritance chain instead of searching for the
+  # four variable names (which would falsely fail on the supplied, correct scripts).
+  $a=Join-Path $WindowsSetupRoot '03-Start-IipsServers.ps1'
+  $b=Join-Path $WindowsSetupRoot 'Iips-Common.ps1'
+  Need $a 'Managed startup script';Need $b 'Matching startup helper'
+  $startSrc=Get-Content -LiteralPath $a -Raw
+  $commonSrc=Get-Content -LiteralPath $b -Raw
+
+  $daemonBlock=[regex]::Match($startSrc,'(?s)\$daemonEnv\s*=\s*@\{(?<body>.*?)\}')
+  if(-not $daemonBlock.Success){throw 'Could not identify the managed daemon environment block in 03-Start-IipsServers.ps1.'}
+  if($daemonBlock.Groups['body'].Value -match 'IIPS_DHAN_DEPTH_CAPTURE_|IIPS_DHAN_.*CAPTURE'){
+    throw 'Managed startup explicitly overrides D-18 capture variables in $daemonEnv; review before restarting.'
+  }
+  if($startSrc -notmatch '(?s)Start-IipsService\s+-Label\s+''ipd-market-data-daemon''.*?-Environment\s+\$daemonEnv'){
+    throw 'Managed startup does not pass its daemon environment through Start-IipsService.'
+  }
+  $hasEnvironmentLoop = $commonSrc.Contains('foreach ($k in $Environment.Keys)')
+  $hasEnvironmentSet = $commonSrc.Contains('Set-Item -Path "Env:\$k" -Value $Environment[$k]')
+  if(-not $hasEnvironmentLoop -or -not $hasEnvironmentSet){
+    throw 'Iips-Common.ps1 does not apply the explicit daemon environment entries as expected.'
+  }
+  # Do not bind this check to one parameter spelling such as
+  # `Start-Process -FilePath $Executable`. The managed helper may use a
+  # differently named executable variable or another .NET process-launch API.
+  # Validate the launcher inside Start-IipsService itself, after confirming
+  # that the helper applies the supplied Environment hashtable to Env:.
+  $serviceFunction = [regex]::Match(
+    $commonSrc,
+    '(?ms)^\s*function\s+Start-IipsService\b[^\r\n]*\r?\n(?<body>.*?)(?=^\s*function\s+|\z)'
+  )
+  if(-not $serviceFunction.Success){
+    throw 'Could not identify Start-IipsService in Iips-Common.ps1; managed process launch cannot be verified.'
+  }
+  $serviceBody = $serviceFunction.Groups['body'].Value
+  $hasProcessLauncher = $serviceBody -match '(?is)\bStart-Process\b|\[System\.Diagnostics\.Process\]::Start\s*\(|\bProcessStartInfo\b'
+  if(-not $hasProcessLauncher){
+    throw 'Start-IipsService contains no recognized process-launch mechanism; environment inheritance cannot be verified.'
+  }
+  if($serviceBody -match '(?i)-UseNewEnvironment|UseNewEnvironment\s*=\s*\$true'){
+    throw 'Start-IipsService requests a clean child environment; D-18 inheritance cannot be assumed.'
+  }
+}
+function Save-Evidence {
+  # Materialize the generic List explicitly. PowerShell 5.1 can throw
+  # "Argument types do not match" when a generic List is embedded via @()
+  # during object construction / JSON serialization.
+  if (-not (Test-Path -LiteralPath $runDir -PathType Container)) {
+    New-Item -ItemType Directory -Path $runDir -Force | Out-Null
+  }
+
+  [object[]]$resultRows = $results.ToArray()
+  $obj = [ordered]@{
+    runId = $runId
+    createdAtUtc = [DateTimeOffset]::UtcNow.ToString('o')
+    asOf = $AsOf
+    quoteIdentity = [ordered]@{
+      companyId = 'EQ_AGI_IN'
+      securityId = 'ISIN:INE415A01038:EQ'
+      exchangeSegment = 'NSE_EQ'
+    }
+    depthCaptureIdentity = [ordered]@{
+      segment = 'NSE_EQ'
+      securityId = '1412'
+      path = $CapturePath
+    }
+    results = $resultRows
+    workstreamStatus = 'IN_PROGRESS_NOT_ACCEPTED'
+    secretsRecorded = $false
+  }
+
+  $summaryPath = Join-Path $runDir 'operator-run-summary.json'
+  $hashPath = Join-Path $runDir 'operator-run-summary.sha256'
+  $json = ConvertTo-Json -InputObject $obj -Depth 8
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($summaryPath, $json, $utf8NoBom)
+
+  $digest = (Get-FileHash -LiteralPath $summaryPath -Algorithm SHA256).Hash
+  [System.IO.File]::WriteAllText($hashPath, ($digest + [Environment]::NewLine), $utf8NoBom)
+}
+function Assert-DaemonCredentialReadiness {
+  # Use the exact stderr log recorded for the daemon in the newest managed PID manifest.
+  # The supplied startup script reads the daemon's bind diagnostic from stderr, not stdout.
+  $manifests = @(Get-ChildItem -LiteralPath $LogRoot -Filter 'iips-pids-*.json' -File -ErrorAction Stop |
+    Sort-Object LastWriteTime -Descending)
+  if($manifests.Count -eq 0) { throw 'No managed PID manifest found; daemon startup readiness is unverified.' }
+  $manifest = Get-Content -LiteralPath $manifests[0].FullName -Raw | ConvertFrom-Json
+  $row = @($manifest.processes | Where-Object { $_.label -eq 'ipd-market-data-daemon' }) | Select-Object -First 1
+  if($null -eq $row) { throw 'Newest managed PID manifest has no market-data daemon row.' }
+  $found = [string]$row.errLog
+  if([string]::IsNullOrWhiteSpace($found) -or -not (Test-Path -LiteralPath $found -PathType Leaf)) {
+    throw 'The daemon stderr log recorded in the newest PID manifest is missing; readiness is unverified.'
+  }
+  $line = Get-Content -LiteralPath $found -Tail 100 |
+    Where-Object { $_ -match '\[ipd-market-data-daemon\] listening on' } |
+    Select-Object -Last 1
+  if($null -eq $line) { throw 'The daemon bind/readiness diagnostic is absent from its managed stderr log.' }
+  if($line -match 'CREDENTIALS_EXPIRED|providerState=EXPIRED') {
+    throw 'Daemon still reports expired credentials. Do not arm or quote.'
+  }
+  if($line -notmatch 'credentialReadiness=CONFIGURED' -or $line -notmatch 'providerState=CREDENTIALS_RESOLVED') {
+    throw 'Daemon credential readiness is not CONFIGURED/CREDENTIALS_RESOLVED. Do not arm or quote.'
+  }
+}
+try {
+  Write-Host "IIPS Dhan/W06 workflow — $runId" -ForegroundColor White
+  Stage '01' 'Verify both credentials and actual token expiry'
+  Need $IPDRepoRoot 'IPD repository' 'Container'
+  try{$expiry=Verify-Credentials}catch{
+    $verifyMessage=$_.Exception.Message
+    if($verifyMessage -notlike 'TOKEN_EXPIRED:*'){throw}
+
+    # Expiry is the only condition that enters token renewal. Other credential,
+    # DPAPI, platform or location failures remain hard stops.
+    $rotationApproved=[bool]$RotateAccessToken
+    if(-not $rotationApproved){
+      $answer=Read-Host 'Dhan access token is expired. Start the existing interactive token-renewal flow now? Type Y to continue'
+      $rotationApproved=($answer -match '^(?i:y|yes)$')
+    }
+    if(-not $rotationApproved){throw 'Expired token was not renewed; no services were stopped.'}
+
+    $rotationExpiry=$ActualTokenExpiryUtc
+    if([string]::IsNullOrWhiteSpace($rotationExpiry)){
+      $rotationExpiry=Read-Host 'Enter the exact future expiresAtUtc value returned by Dhan (include Z or UTC offset)'
+    }
+    $dto=[DateTimeOffset]::MinValue
+    if([string]::IsNullOrWhiteSpace($rotationExpiry) -or -not [DateTimeOffset]::TryParse($rotationExpiry,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$dto) -or $dto -le [DateTimeOffset]::UtcNow){
+      throw 'Rotation requires the actual future expiry returned by Dhan; no 24-hour assumption is made.'
+    }
+
+    Write-Host 'Starting the existing interactive credential renewal command. Enter the new Dhan access token only in its secure prompt; do not paste it into this PowerShell command.' -ForegroundColor Yellow
+    $npm=(Get-Command npm.cmd -ErrorAction Stop).Source
+    & $npm run dhan:credential -- rotate access-token --expires-at $rotationExpiry
+    if($LASTEXITCODE -ne 0){throw 'Interactive credential rotation failed. No services were stopped.'}
+    $expiry=Verify-Credentials
+    Record '01R' 'PASS' "Expired access token renewed and independently verified; new expiry $expiry"
+  }
+  Record '01' 'PASS' "Both v1 entries PRESENT_OK; token expiry $expiry"
+
+  Stage '02' 'Set approved non-secret environment parameters'
+  $env:IIPS_DHAN_VAULT_BACKEND='windows-dpapi';$env:IIPS_DHAN_VAULT_PROVIDER='WINDOWS_DPAPI'
+  $env:IIPS_MARKET_DATA_TRANSPORT_URL='http://127.0.0.1:8791'
+  $env:IIPS_MARKET_DATA_BASE_URL='http://127.0.0.1:8791'
+  $env:IIPS_DHAN_CLIENT_ID_SECRET_PATH='vault://dhan/client-id';$env:IIPS_DHAN_ACCESS_TOKEN_SECRET_PATH='vault://dhan/access-token'
+  $env:IIPS_DHAN_SECRET_VERSION='v1';$env:IIPS_DHAN_SECRET_STATUS='ACTIVE';$env:IIPS_DHAN_ACCESS_TOKEN_EXPIRES_AT=$expiry
+  $env:IIPS_DHAN_DEPTH_CAPTURE_PATH=$CapturePath;$env:IIPS_DHAN_DEPTH_CAPTURE_LABEL='D-18 AGI Greenpac NSE_EQ 1412, one live quote'
+  $env:IIPS_DHAN_DEPTH_CAPTURE_SEGMENT='NSE_EQ';$env:IIPS_DHAN_DEPTH_CAPTURE_SECURITY_ID='1412'
+
+  # The managed startup script requires the token in its launching process.
+  # Load the existing DPAPI-protected value only when this invocation will start
+  # services or make the explicitly authorized measurement call. Read-only
+  # preflight must not fail merely because the operator shell lacks the variable.
+  $transportTokenFile = Join-Path (Join-Path $InstallRoot 'runtime') 'secrets\market-data-transport-token.dpapi'
+  $transportTokenPresent = Test-Path -LiteralPath $transportTokenFile -PathType Leaf
+  if($StartServices -or $AuthorizeLiveQuote){
+    if(-not $transportTokenPresent){
+      throw 'Existing DPAPI-protected loopback transport credential is missing; refusing service start or live measurement. No token was created or replaced.'
+    }
+    $transportToken = Get-ExistingMarketDataTransportToken
+    $priorTransportToken = [string]$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN
+    $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN = $transportToken
+    $operatorInjectedTransportToken = $true
+  }
+
+  Show-EnvironmentSnapshot 'operator process after Dhan/D-18 configuration'
+  Show-StartupEnvironmentPlan
+  if($transportTokenPresent){
+    Record '02' 'PASS' 'Non-secret parameters configured; existing DPAPI transport credential file verified. Decrypted token remains redacted and is used only for this explicitly requested workflow.'
+  }else{
+    Record '02' 'READY' 'Non-secret parameters configured. Existing DPAPI transport credential is absent; read-only preflight may continue, but service start/live measurement are blocked.'
+  }
+
+  Stage '03' 'Verify repository and compiled entrypoints'
+  Need $W06MeasurementPath 'Authoritative W06 measurement script'
+  Need (Join-Path $IPDRepoRoot 'dist\src\providers\dhan\dhan_local_daemon.js') 'Compiled daemon'
+  Need (Join-Path $IPDRepoRoot 'dist\src\providers\dhan\dhan_depth_capture.js') 'Compiled D-18 capture module'
+  Record '03' 'PASS' 'Required repositories and compiled entrypoints present'
+
+  Stage '04' 'Verify calendar file and digest'
+  Need $CalendarPath 'Trading calendar'
+  $calendarHash=(Get-FileHash $CalendarPath -Algorithm SHA256).Hash
+  Record '04' 'PASS' "Calendar present; SHA-256 $calendarHash"
+
+  Stage '05' 'Configure AGI depth-capture target'
+  $captureDir=Split-Path -Parent $CapturePath
+  if([IO.Path]::GetFullPath($CapturePath).StartsWith([IO.Path]::GetFullPath($IPDRepoRoot),[StringComparison]::OrdinalIgnoreCase)){throw 'Capture destination must remain outside the IPD checkout.'}
+  if(Test-Path -LiteralPath $captureDir -PathType Container){
+    Record '05' 'PASS' 'Configurable D-18 selector set to NSE_EQ / 1412; capture directory already exists outside repository'
+  }else{
+    Record '05' 'READY' 'D-18 selector set to NSE_EQ / 1412; capture directory will be created by the existing preparation helper during an explicitly requested service workflow'
+  }
+
+  Stage '06' 'Verify managed startup and inherited D-18 environment path'
+  Assert-StartupForwardsCapture
+  Record '06' 'PASS' 'Verified caller environment inheritance through managed startup and Start-IipsService; D-18 selectors are not overwritten'
+
+  Stage '07-08' 'Stop/start services only through managed scripts'
+  if($StartServices){
+    RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1') @('-NoPause')
+    # W-06 identity resolution requires the IPD user-portfolio IPC provider; D-18 also requires the market-data daemon.
+    Run-ManagedStartupWithIpcReadinessCorrection
+    Record '07-08' 'PASS' 'Managed stop/start scripts completed'
+  }else{Record '07-08' 'BLOCKED' 'Not requested; no service was changed'}
+
+  Stage '09-10' 'Verify daemon ownership and D-18 handoff'
+  $prep=Join-Path $WindowsSetupRoot '07-Prepare-DepthCapture.ps1';Need $prep 'Existing D-18 helper'
+  if($StartServices){
+    RunPs $prep @('-Verify','-CapturePath',$CapturePath,'-CaptureSegment','NSE_EQ','-CaptureSecurityId','1412','-Label','D-18 AGI Greenpac NSE_EQ 1412, one live quote','-MarketDataPort','8791','-LogRoot',$LogRoot,'-NoPause')
+    Assert-DaemonCredentialReadiness
+    Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership and latest daemon startup log reports CONFIGURED/CREDENTIALS_RESOLVED'
+  }else{Record '09-10' 'BLOCKED' 'Daemon ownership not verified because service start was not requested'}
+
+  Stage '11' 'Arm one-shot capture only when explicitly requested'
+  if($ArmCapture){
+    if(-not $StartServices){throw 'Arming requires -StartServices in the same invocation.'}
+    RunPs $prep @('-Arm','-Verify','-CapturePath',$CapturePath,'-CaptureSegment','NSE_EQ','-CaptureSecurityId','1412','-Label','D-18 AGI Greenpac NSE_EQ 1412, one live quote','-MarketDataPort','8791','-LogRoot',$LogRoot,'-NoPause')
+    Record '11' 'PASS' 'One-shot capture marker armed through existing helper'
+  }else{Record '11' 'BLOCKED' 'Not armed; pass -ArmCapture only after reviewing preflight'}
+
+  Stage '12' 'Final credential, marker, calendar and session gate'
+  $expiry=Verify-Credentials
+  if($AuthorizeLiveQuote){
+    if(-not $StartServices -or -not $ArmCapture -or -not(Test-Path "$CapturePath.arm")){throw 'Live quote requires managed services and an armed one-shot marker.'}
+    if((Get-Date).ToString('yyyy-MM-dd') -ne $AsOf){throw "AsOf $AsOf is not today's local date."}
+    Record '12' 'PASS' "Final gate passed; token expiry $expiry; no NSE time-of-day restriction"
+  }else{Record '12' 'BLOCKED' 'Live quote not authorized; no request sent'}
+
+  Stage '13-15' 'Run the existing W06 quote/freshness measurement exactly once'
+  if($AuthorizeLiveQuote){
+    # Path is independently configurable because the authoritative W06 script may
+    # live in the separate STL worktree rather than inside the IRR repository root.
+    Need $W06MeasurementPath 'Authoritative W06 measurement script'
+    RunPs $W06MeasurementPath @('-AsOf',$AsOf)
+    Need $CapturePath 'D-18 capture output'
+    $captureHash=(Get-FileHash $CapturePath -Algorithm SHA256).Hash
+    Record '13-15' 'PASS' "W06 measurement returned; D-18 capture SHA-256 $captureHash. No retry."
+  }else{Record '13-15' 'BLOCKED' 'No quote/freshness call made; -AuthorizeLiveQuote is required'}
+
+  Restore-OperatorTransportTokenEnvironment
+  $transportToken = $null
+  Stage '16' 'Preserve run evidence and integrity digest'
+  Save-Evidence
+  Record '16' 'PASS' "Operator summary and SHA-256 saved: $runDir"
+
+  Stage '17' 'Report W06 progress without changing acceptance'
+  Record '17' 'PASS' 'W06 remains IN PROGRESS / NOT COMPLETE / NOT ACCEPTED. Standalone AGI evidence is not portfolio-wide coverage.'
+  Save-Evidence
+  Write-Host "`nRun evidence: $runDir" -ForegroundColor Green
+  exit 0
+}catch{
+  Restore-OperatorTransportTokenEnvironment
+  $transportToken = $null
+  $failure = $_
+  Record $stage 'BLOCKED' $failure.Exception.Message
+  try {
+    Save-Evidence
+  }
+  catch {
+    Write-Host "  EVIDENCE SAVE ALSO FAILED — $($_.Exception.Message)" -ForegroundColor Red
+  }
+  Write-Host "`nSTOPPED at $stage — $($failure.Exception.Message)" -ForegroundColor Red
+  if ($failure.InvocationInfo.ScriptLineNumber -gt 0) {
+    Write-Host ("Failure location: line {0}" -f $failure.InvocationInfo.ScriptLineNumber) -ForegroundColor DarkYellow
+  }
+  if (-not [string]::IsNullOrWhiteSpace($failure.ScriptStackTrace)) {
+    Write-Host $failure.ScriptStackTrace -ForegroundColor DarkGray
+  }
+  Write-Host 'No automatic retry or second quote was attempted.' -ForegroundColor Yellow
+  exit 2
+}
