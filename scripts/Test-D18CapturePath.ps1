@@ -30,8 +30,13 @@
         - PREFLIGHT_ABORT_CACHE_CURRENT (refused before quote because cache already CURRENT)
 
     SECURITY:
-      - Reads $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN only to build the loopback Authorization header.
-      - Never prints, logs, or writes tokens, client IDs, access tokens, or vault references.
+      - Prefers read-only in-memory decryption of the existing DPAPI transport token file
+        (<RuntimeRoot>\secrets\market-data-transport-token.dpapi) when present, matching the
+        established daemon launcher (Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1), with fallback
+        to $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN when DPAPI is absent, unreadable, or rejected
+        while a differing valid session token is set.
+      - Never creates, modifies, rotates, prints, logs, or writes tokens, client IDs, access
+        tokens, or vault references.
 
     EXIT CODES
       0  completed cleanly (read-only preflight done, OR -SendSingleQuote captured successfully)
@@ -166,6 +171,17 @@ function Write-IipsFinalStatus {
     return $ExitCode
 }
 
+$script:ExtraRedactedTokens = [System.Collections.Generic.List[string]]::new()
+
+function Register-D18RedactedSecret {
+    param([string] $SecretValue)
+    if ([string]::IsNullOrWhiteSpace($SecretValue) -or $SecretValue.Length -lt 4) { return }
+    foreach ($existing in $script:ExtraRedactedTokens) {
+        if ([string]::CompareOrdinal($existing, $SecretValue) -eq 0) { return }
+    }
+    $script:ExtraRedactedTokens.Add($SecretValue)
+}
+
 function Redact-D18Text {
     param([string] $Text)
     if ([string]::IsNullOrEmpty($Text)) { return '' }
@@ -173,6 +189,11 @@ function Redact-D18Text {
     $sessionToken = [string]$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN
     if (-not [string]::IsNullOrWhiteSpace($sessionToken) -and $sessionToken.Length -ge 4) {
         $out = $out.Replace($sessionToken, '[REDACTED_SESSION_TOKEN]')
+    }
+    foreach ($extraSecret in $script:ExtraRedactedTokens) {
+        if (-not [string]::IsNullOrWhiteSpace($extraSecret) -and $extraSecret.Length -ge 4) {
+            $out = $out.Replace($extraSecret, '[REDACTED_TRANSPORT_TOKEN]')
+        }
     }
     $out = [regex]::Replace($out, '(?i)(Bearer\s+)[^\s''"`]+', '$1[REDACTED]')
     $out = [regex]::Replace($out, '(?i)(access-token|client-id|authorization)\s*[:=]\s*[^\s,;''"`]+', '$1=[REDACTED]')
@@ -256,6 +277,175 @@ function Read-D18AllLinesSafe {
     return $result.ToArray()
 }
 
+function Test-D18TransportTokenSyntax {
+    param([string] $Candidate)
+    $validationCode = 'VALID_FORMAT'
+    $hasWhitespace = $false
+    $hasNonAscii = $false
+    $hasLiteralQuotes = $false
+
+    if ([string]::IsNullOrWhiteSpace($Candidate)) {
+        $validationCode = 'TRANSPORT_TOKEN_MISSING'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($Candidate)) {
+        if (($Candidate.StartsWith('"') -and $Candidate.EndsWith('"')) -or ($Candidate.StartsWith("'") -and $Candidate.EndsWith("'"))) {
+            $hasLiteralQuotes = $true
+        }
+        for ($i = 0; $i -lt $Candidate.Length; $i++) {
+            $code = [int][char]$Candidate[$i]
+            $isAllowedAscii = ($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -ge 0x20 -and $code -le 0x7E)
+            if (-not $isAllowedAscii) {
+                $hasNonAscii = $true
+            }
+            if (($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -eq 0x20) -or [char]::IsWhiteSpace($Candidate[$i])) {
+                $hasWhitespace = $true
+            }
+        }
+        if ($hasNonAscii) {
+            $validationCode = 'TRANSPORT_TOKEN_NOT_ASCII'
+        }
+        if (-not $hasNonAscii -and $hasWhitespace) {
+            $validationCode = 'TRANSPORT_TOKEN_WHITESPACE'
+        }
+    }
+
+    return [pscustomobject]@{
+        validationCode           = $validationCode
+        formatValid              = ($validationCode -eq 'VALID_FORMAT')
+        hasWhitespace            = [bool]$hasWhitespace
+        hasNonAscii              = [bool]$hasNonAscii
+        hasLiteralWrappingQuotes = [bool]$hasLiteralQuotes
+    }
+}
+
+function Read-D18ExistingDpapiTransportToken {
+    param([string] $SecretFilePath)
+    if ([string]::IsNullOrWhiteSpace($SecretFilePath) -or -not (Test-Path -LiteralPath $SecretFilePath)) {
+        return [pscustomobject]@{
+            ok                       = $false
+            status                   = 'FILE_ABSENT'
+            validationCode           = 'TRANSPORT_TOKEN_MISSING'
+            hasWhitespace            = $false
+            hasNonAscii              = $false
+            hasLiteralWrappingQuotes = $false
+            errorRedacted            = $null
+            token                    = $null
+        }
+    }
+    if ($env:OS -ne 'Windows_NT') {
+        return [pscustomobject]@{
+            ok                       = $false
+            status                   = 'NON_WINDOWS_HOST'
+            validationCode           = 'DPAPI_UNSUPPORTED_PLATFORM'
+            hasWhitespace            = $false
+            hasNonAscii              = $false
+            hasLiteralWrappingQuotes = $false
+            errorRedacted            = 'DPAPI decryption requires Windows_NT.'
+            token                    = $null
+        }
+    }
+
+    $protectedText = $null
+    $secureToken = $null
+    $tokenPointer = [IntPtr]::Zero
+    $plainToken = $null
+    $decryptError = $null
+
+    try {
+        $rawContent = Get-Content -LiteralPath $SecretFilePath -Raw -ErrorAction Stop
+        if ($null -ne $rawContent) {
+            $protectedText = ([string]$rawContent).Trim()
+        }
+        $rawContent = $null
+        if (-not [string]::IsNullOrWhiteSpace($protectedText)) {
+            $secureToken = ConvertTo-SecureString -String $protectedText -ErrorAction Stop
+            $tokenPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+            $plainToken = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($tokenPointer)
+        }
+    } catch {
+        $decryptError = Redact-D18Text -Text ([string]$_.Exception.Message)
+    }
+
+    if ($tokenPointer -ne [IntPtr]::Zero) {
+        try { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenPointer) } catch { }
+        $tokenPointer = [IntPtr]::Zero
+    }
+    if ($null -ne $secureToken) {
+        try { $secureToken.Dispose() } catch { }
+        $secureToken = $null
+    }
+
+    $protectedWasEmpty = [string]::IsNullOrWhiteSpace($protectedText)
+    $protectedText = $null
+
+    if ($null -ne $decryptError) {
+        $plainToken = $null
+        return [pscustomobject]@{
+            ok                       = $false
+            status                   = 'DECRYPT_FAILED'
+            validationCode           = 'DPAPI_CREDENTIAL_DECRYPT_FAILED'
+            hasWhitespace            = $false
+            hasNonAscii              = $false
+            hasLiteralWrappingQuotes = $false
+            errorRedacted            = $decryptError
+            token                    = $null
+        }
+    }
+    if ($protectedWasEmpty) {
+        $plainToken = $null
+        return [pscustomobject]@{
+            ok                       = $false
+            status                   = 'EMPTY_FILE'
+            validationCode           = 'DPAPI_CREDENTIAL_DECRYPT_FAILED'
+            hasWhitespace            = $false
+            hasNonAscii              = $false
+            hasLiteralWrappingQuotes = $false
+            errorRedacted            = 'DPAPI transport token file is empty.'
+            token                    = $null
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($plainToken)) {
+        $plainToken = $null
+        return [pscustomobject]@{
+            ok                       = $false
+            status                   = 'DECRYPTED_EMPTY'
+            validationCode           = 'DPAPI_CREDENTIAL_DECRYPT_FAILED'
+            hasWhitespace            = $false
+            hasNonAscii              = $false
+            hasLiteralWrappingQuotes = $false
+            errorRedacted            = 'DPAPI transport token decrypted to an empty value.'
+            token                    = $null
+        }
+    }
+
+    Register-D18RedactedSecret -SecretValue $plainToken
+    $syntax = Test-D18TransportTokenSyntax -Candidate $plainToken
+    if (-not $syntax.formatValid) {
+        $plainToken = $null
+        return [pscustomobject]@{
+            ok                       = $false
+            status                   = 'DECRYPTED_MALFORMED'
+            validationCode           = $syntax.validationCode
+            hasWhitespace            = $syntax.hasWhitespace
+            hasNonAscii              = $syntax.hasNonAscii
+            hasLiteralWrappingQuotes = $syntax.hasLiteralWrappingQuotes
+            errorRedacted            = "Decrypted DPAPI transport token failed syntax validation ($($syntax.validationCode))."
+            token                    = $null
+        }
+    }
+
+    return [pscustomobject]@{
+        ok                       = $true
+        status                   = 'DECRYPTED_OK'
+        validationCode           = 'VALID_FORMAT'
+        hasWhitespace            = $false
+        hasNonAscii              = $false
+        hasLiteralWrappingQuotes = $syntax.hasLiteralWrappingQuotes
+        errorRedacted            = $null
+        token                    = $plainToken
+    }
+}
+
 function Get-D18TransportTokenHealth {
     param([string] $RuntimeRootPath)
     $raw = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Process')
@@ -274,45 +464,20 @@ function Get-D18TransportTokenHealth {
     $processSet = -not [string]::IsNullOrEmpty($raw)
     $userSet = -not [string]::IsNullOrEmpty($userRaw)
     $machineSet = -not [string]::IsNullOrEmpty($machineRaw)
-    $validationCode = 'VALID_FORMAT'
-    $hasWhitespace = $false
-    $hasNonAscii = $false
-    $hasLiteralQuotes = $false
-
-    if ([string]::IsNullOrWhiteSpace($raw)) {
-        $validationCode = 'TRANSPORT_TOKEN_MISSING'
-    }
-    if (-not [string]::IsNullOrWhiteSpace($raw)) {
-        if (($raw.StartsWith('"') -and $raw.EndsWith('"')) -or ($raw.StartsWith("'") -and $raw.EndsWith("'"))) {
-            $hasLiteralQuotes = $true
-        }
-        for ($i = 0; $i -lt $raw.Length; $i++) {
-            $code = [int][char]$raw[$i]
-            $isAllowedAscii = ($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -ge 0x20 -and $code -le 0x7E)
-            if (-not $isAllowedAscii) {
-                $hasNonAscii = $true
-            }
-            if (($code -eq 0x09) -or ($code -eq 0x0A) -or ($code -eq 0x0D) -or ($code -eq 0x20) -or [char]::IsWhiteSpace($raw[$i])) {
-                $hasWhitespace = $true
-            }
-        }
-        if ($hasNonAscii) {
-            $validationCode = 'TRANSPORT_TOKEN_NOT_ASCII'
-        }
-        if (-not $hasNonAscii -and $hasWhitespace) {
-            $validationCode = 'TRANSPORT_TOKEN_WHITESPACE'
-        }
-    }
+    $syntax = Test-D18TransportTokenSyntax -Candidate $raw
+    $raw = $null
+    $userRaw = $null
+    $machineRaw = $null
 
     return [pscustomobject]@{
         processScopeSet            = [bool]$processSet
         userScopeSet               = [bool]$userSet
         machineScopeSet            = [bool]$machineSet
-        validationCode             = $validationCode
-        formatValid                = ($validationCode -eq 'VALID_FORMAT')
-        hasWhitespace              = [bool]$hasWhitespace
-        hasNonAscii                = [bool]$hasNonAscii
-        hasLiteralWrappingQuotes   = [bool]$hasLiteralQuotes
+        validationCode             = $syntax.validationCode
+        formatValid                = [bool]$syntax.formatValid
+        hasWhitespace              = [bool]$syntax.hasWhitespace
+        hasNonAscii                = [bool]$syntax.hasNonAscii
+        hasLiteralWrappingQuotes   = [bool]$syntax.hasLiteralWrappingQuotes
         dpapiTransportTokenPath    = $dpapiTokenPath
         dpapiTransportTokenPresent = [bool]$dpapiTokenPresent
     }
@@ -678,35 +843,106 @@ try {
     }
 
     $tokenHealth = Get-D18TransportTokenHealth -RuntimeRootPath $RuntimeRoot
-    $token = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Process')
+    $sessionToken = [Environment]::GetEnvironmentVariable('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'Process')
+    if (-not [string]::IsNullOrWhiteSpace($sessionToken)) {
+        Register-D18RedactedSecret -SecretValue $sessionToken
+    }
+
+    $dpapiResult = Read-D18ExistingDpapiTransportToken -SecretFilePath $tokenHealth.dpapiTransportTokenPath
+    $dpapiValid = [bool]$dpapiResult.ok
+    $dpapiStatus = [string]$dpapiResult.status
+    $dpapiValidationCode = [string]$dpapiResult.validationCode
+    $dpapiErrorRedacted = $dpapiResult.errorRedacted
+    $dpapiToken = $dpapiResult.token
+    $dpapiResult = $null
+
+    $sessionValid = [bool]($tokenHealth.processScopeSet -and $tokenHealth.formatValid)
+    $sessionDiffersFromDpapi = $null
+    if ($sessionValid -and $dpapiValid) {
+        $sessionDiffersFromDpapi = ([string]::CompareOrdinal($sessionToken, $dpapiToken) -ne 0)
+    }
+
+    $selectedSource = 'NONE'
+    $fallbackCandidateSource = $null
+    $fallbackCandidateToken = $null
+    $fallbackUsed = $false
+    $dpapiRejectedWith401 = $false
+    $token = $null
+
+    if ($dpapiValid) {
+        $selectedSource = 'DPAPI_SECRET_FILE'
+        $token = $dpapiToken
+        if ($sessionValid -and $sessionDiffersFromDpapi) {
+            $fallbackCandidateSource = 'SESSION_ENV_FALLBACK_AFTER_DPAPI_401'
+            $fallbackCandidateToken = $sessionToken
+        }
+    }
+    if (-not $dpapiValid -and $sessionValid) {
+        $selectedSource = 'SESSION_ENV'
+        if ($tokenHealth.dpapiTransportTokenPresent) {
+            $selectedSource = 'SESSION_ENV_AFTER_DPAPI_ERROR'
+        }
+        $token = $sessionToken
+    }
+
+    $dpapiToken = $null
+    $sessionToken = $null
     $daemonErrLog = Find-D18DaemonErrLog -LogsDir $LogRoot
 
-    if (-not $tokenHealth.processScopeSet -or $tokenHealth.validationCode -eq 'TRANSPORT_TOKEN_MISSING') {
+    $credentialSelection = [pscustomobject]@{
+        selectedSource          = $selectedSource
+        dpapiTokenPresent       = [bool]$tokenHealth.dpapiTransportTokenPresent
+        dpapiTokenPath          = $tokenHealth.dpapiTransportTokenPath
+        dpapiDecryptionStatus   = $dpapiStatus
+        dpapiDecryptionError    = $dpapiErrorRedacted
+        sessionEnvSet           = [bool]$tokenHealth.processScopeSet
+        sessionEnvFormatValid   = [bool]$tokenHealth.formatValid
+        sessionDiffersFromDpapi = $sessionDiffersFromDpapi
+        fallbackUsed            = [bool]$fallbackUsed
+        dpapiRejectedWith401    = [bool]$dpapiRejectedWith401
+    }
+
+    if ($null -eq $token) {
         $diagCode = 'TRANSPORT_TOKEN_MISSING'
-        $diagDetail = 'IIPS_MARKET_DATA_TRANSPORT_TOKEN is not set in this PowerShell session. Set the exact bearer token used to start the IPD market-data daemon and re-run.'
-        if ($tokenHealth.dpapiTransportTokenPresent) {
-            $diagDetail = $diagDetail + " Note: DPAPI token file exists at $($tokenHealth.dpapiTransportTokenPath) (read-only diagnostics never decrypt DPAPI secrets)."
+        $diagDetail = 'No usable transport credential found: IIPS_MARKET_DATA_TRANSPORT_TOKEN is not set in this PowerShell session and no DPAPI transport token file exists.'
+
+        if ($tokenHealth.dpapiTransportTokenPresent -and (-not $tokenHealth.processScopeSet) -and ($dpapiStatus -ne 'DECRYPTED_MALFORMED')) {
+            $diagCode = 'DPAPI_CREDENTIAL_DECRYPT_FAILED'
+            $diagDetail = "DPAPI transport token file exists at $($tokenHealth.dpapiTransportTokenPath) but read-only decryption failed (status=$dpapiStatus) and session IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset. Error: $dpapiErrorRedacted"
         }
+        if ($dpapiStatus -eq 'DECRYPTED_MALFORMED' -and (-not $tokenHealth.processScopeSet)) {
+            $diagCode = 'HEALTH_AUTH_TOKEN_MALFORMED'
+            $diagDetail = "Decrypted DPAPI transport token at $($tokenHealth.dpapiTransportTokenPath) fails daemon credential syntax (${dpapiValidationCode}: daemon requires printable ASCII with zero whitespace) and session IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset. No HTTP request was sent."
+        }
+        if ($tokenHealth.processScopeSet -and (-not $tokenHealth.formatValid)) {
+            $diagCode = 'HEALTH_AUTH_TOKEN_MALFORMED'
+            $diagDetail = "IIPS_MARKET_DATA_TRANSPORT_TOKEN in this PowerShell session fails daemon credential syntax ($($tokenHealth.validationCode): daemon requires printable ASCII with zero whitespace). No HTTP request was sent; fix the session environment variable (check for trailing newlines, spaces, or non-ASCII characters) and re-run."
+            if ($tokenHealth.dpapiTransportTokenPresent) {
+                $diagDetail = $diagDetail + " DPAPI transport token file at $($tokenHealth.dpapiTransportTokenPath) was also unusable (status=$dpapiStatus)."
+            }
+        }
+
         Write-D18Fail $diagDetail
         $earlyReport = [pscustomobject]@{
-            schemaVersion      = 1
-            diagnostic         = 'D18_CAPTURE_PATH'
-            startedAtUtc       = $startedAtUtc
-            completedAtUtc     = [datetime]::UtcNow.ToString('o')
-            mode               = $modeLabel
-            noVendorRequests   = (-not [bool]$SendSingleQuote)
-            noSecretsEmitted   = $true
-            target             = $targetObj
-            tokenHealth        = $tokenHealth
-            listenerCheck      = (Get-D18ListenerSummary -Port $MarketDataPort)
-            preflightBlockers  = @('TRANSPORT_TOKEN_MISSING')
-            before             = $null
-            quoteAttempt       = $null
-            after              = $null
-            deltas             = $null
-            newDaemonErrLines  = @()
-            capturedDocSummary = $null
-            diagnosis          = [pscustomobject]@{
+            schemaVersion       = 1
+            diagnostic          = 'D18_CAPTURE_PATH'
+            startedAtUtc        = $startedAtUtc
+            completedAtUtc      = [datetime]::UtcNow.ToString('o')
+            mode                = $modeLabel
+            noVendorRequests    = (-not [bool]$SendSingleQuote)
+            noSecretsEmitted    = $true
+            target              = $targetObj
+            tokenHealth         = $tokenHealth
+            credentialSelection = $credentialSelection
+            listenerCheck       = (Get-D18ListenerSummary -Port $MarketDataPort)
+            preflightBlockers   = @($diagCode)
+            before              = $null
+            quoteAttempt        = $null
+            after               = $null
+            deltas              = $null
+            newDaemonErrLines   = @()
+            capturedDocSummary  = $null
+            diagnosis           = [pscustomobject]@{
                 code   = $diagCode
                 detail = $diagDetail
             }
@@ -716,38 +952,7 @@ try {
         exit 2
     }
 
-    if (-not $tokenHealth.formatValid) {
-        $diagCode = 'HEALTH_AUTH_TOKEN_MALFORMED'
-        $diagDetail = "IIPS_MARKET_DATA_TRANSPORT_TOKEN in this PowerShell session fails daemon credential syntax ($($tokenHealth.validationCode): daemon requires printable ASCII with zero whitespace). No HTTP request was sent; fix the session environment variable (check for trailing newlines, spaces, or non-ASCII characters) and re-run."
-        Write-D18Fail $diagDetail
-        $earlyReport = [pscustomobject]@{
-            schemaVersion      = 1
-            diagnostic         = 'D18_CAPTURE_PATH'
-            startedAtUtc       = $startedAtUtc
-            completedAtUtc     = [datetime]::UtcNow.ToString('o')
-            mode               = $modeLabel
-            noVendorRequests   = (-not [bool]$SendSingleQuote)
-            noSecretsEmitted   = $true
-            target             = $targetObj
-            tokenHealth        = $tokenHealth
-            listenerCheck      = (Get-D18ListenerSummary -Port $MarketDataPort)
-            preflightBlockers  = @($diagCode)
-            before             = $null
-            quoteAttempt       = $null
-            after              = $null
-            deltas             = $null
-            newDaemonErrLines  = @()
-            capturedDocSummary = $null
-            diagnosis          = [pscustomobject]@{
-                code   = $diagCode
-                detail = $diagDetail
-            }
-        }
-        Write-D18CaptureReport -Path $OutputFile -ReportObject $earlyReport
-        Write-IipsFinalStatus -Outcome 'FAIL' -Message "$diagCode : $diagDetail" -ExitCode 2 -NoPause:$NoPause | Out-Null
-        exit 2
-    }
-
+    Write-D18Info "Auth credential : source=$selectedSource (dpapiPresent=$($tokenHealth.dpapiTransportTokenPresent), dpapiStatus=$dpapiStatus, sessionSet=$($tokenHealth.processScopeSet), sessionDiffersFromDpapi=$sessionDiffersFromDpapi)"
     $authHeaders = @{ 'Authorization' = "Bearer $token" }
 
     # -----------------------------------------------------------------------------------------
@@ -756,8 +961,34 @@ try {
     $before = Get-D18Snapshot -BaseUrl $baseUrl -Headers $authHeaders -FreshnessQuery $freshnessQuery `
         -CaptureFile $CapturePath -ArmMarkerFile $armMarkerPath -DaemonErrLogPath $daemonErrLog
 
+    if ((-not $before.health.ok) -and ($before.health.statusCode -eq 401) -and $before.health.isIpdUnauthenticated401 -and ($null -ne $fallbackCandidateToken)) {
+        $dpapiRejectedWith401 = $true
+        $fallbackUsed = $true
+        $selectedSource = $fallbackCandidateSource
+        $token = $fallbackCandidateToken
+        $authHeaders = @{ 'Authorization' = "Bearer $token" }
+        $credentialSelection = [pscustomobject]@{
+            selectedSource          = $selectedSource
+            dpapiTokenPresent       = [bool]$tokenHealth.dpapiTransportTokenPresent
+            dpapiTokenPath          = $tokenHealth.dpapiTransportTokenPath
+            dpapiDecryptionStatus   = $dpapiStatus
+            dpapiDecryptionError    = $dpapiErrorRedacted
+            sessionEnvSet           = [bool]$tokenHealth.processScopeSet
+            sessionEnvFormatValid   = [bool]$tokenHealth.formatValid
+            sessionDiffersFromDpapi = $sessionDiffersFromDpapi
+            fallbackUsed            = [bool]$fallbackUsed
+            dpapiRejectedWith401    = [bool]$dpapiRejectedWith401
+        }
+        Write-D18Warn 'GET /v1/health rejected DPAPI transport token with HTTP 401 UNAUTHENTICATED; retrying read-only /v1/health once with differing session IIPS_MARKET_DATA_TRANSPORT_TOKEN.'
+        $before = Get-D18Snapshot -BaseUrl $baseUrl -Headers $authHeaders -FreshnessQuery $freshnessQuery `
+            -CaptureFile $CapturePath -ArmMarkerFile $armMarkerPath -DaemonErrLogPath $daemonErrLog
+    }
+    $fallbackCandidateToken = $null
+
     $listenerCheck = $null
     if (-not $before.health.ok -or -not $before.health.isIpdHealthContract200) {
+        $token = $null
+        $authHeaders = $null
         $listenerCheck = Get-D18ListenerSummary -Port $MarketDataPort
         $hStatus = $before.health.statusCode
         $hErrKind = $before.health.errorKind
@@ -775,12 +1006,28 @@ try {
         }
         if ($hStatus -eq 401 -and $before.health.isIpdUnauthenticated401) {
             $hDiagCode = 'HEALTH_AUTH_REJECTED_401'
-            $hDiagDetail = "IPD daemon at $baseUrl/v1/health is reachable and enforcing bearer authentication, but rejected the session IIPS_MARKET_DATA_TRANSPORT_TOKEN with HTTP 401 UNAUTHENTICATED (message='$hErrMsg'). The daemon validates every request against the exact token captured at daemon startup."
-            if ($tokenHealth.hasLiteralWrappingQuotes) {
-                $hDiagDetail = $hDiagDetail + ' Session token contains literal wrapping quotes.'
+            if ($fallbackUsed) {
+                $hDiagDetail = "IPD daemon at $baseUrl/v1/health is reachable and enforcing bearer authentication, but rejected BOTH the DPAPI transport credential ($($tokenHealth.dpapiTransportTokenPath)) AND the differing session IIPS_MARKET_DATA_TRANSPORT_TOKEN with HTTP 401 UNAUTHENTICATED (message='$hErrMsg'). The daemon validates every request against the exact token captured at daemon startup."
             }
-            if ($tokenHealth.dpapiTransportTokenPresent) {
-                $hDiagDetail = $hDiagDetail + " DPAPI token file exists at $($tokenHealth.dpapiTransportTokenPath): if the daemon was launched via Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1, that wrapper temporarily injects the DPAPI token when starting the daemon and restores the caller's prior session token on exit, causing a session-vs-daemon token mismatch."
+            if (-not $fallbackUsed -and $selectedSource -eq 'DPAPI_SECRET_FILE') {
+                $dpapiRejectedWith401 = $true
+                $credentialSelection.dpapiRejectedWith401 = $true
+                $hDiagDetail = "IPD daemon at $baseUrl/v1/health is reachable and enforcing bearer authentication, but rejected the DPAPI transport credential ($($tokenHealth.dpapiTransportTokenPath)) with HTTP 401 UNAUTHENTICATED (message='$hErrMsg'). The daemon validates every request against the exact token captured at daemon startup."
+                if (-not $tokenHealth.processScopeSet) {
+                    $hDiagDetail = $hDiagDetail + ' Session IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset.'
+                }
+                if ($sessionValid -and ($sessionDiffersFromDpapi -eq $false)) {
+                    $hDiagDetail = $hDiagDetail + ' Session IIPS_MARKET_DATA_TRANSPORT_TOKEN matches the DPAPI credential.'
+                }
+            }
+            if (-not $fallbackUsed -and $selectedSource -ne 'DPAPI_SECRET_FILE') {
+                $hDiagDetail = "IPD daemon at $baseUrl/v1/health is reachable and enforcing bearer authentication, but rejected the session IIPS_MARKET_DATA_TRANSPORT_TOKEN with HTTP 401 UNAUTHENTICATED (message='$hErrMsg'). The daemon validates every request against the exact token captured at daemon startup."
+                if ($tokenHealth.hasLiteralWrappingQuotes) {
+                    $hDiagDetail = $hDiagDetail + ' Session token contains literal wrapping quotes.'
+                }
+                if ($selectedSource -eq 'SESSION_ENV_AFTER_DPAPI_ERROR') {
+                    $hDiagDetail = $hDiagDetail + " DPAPI token file at $($tokenHealth.dpapiTransportTokenPath) could not be decrypted (status=$dpapiStatus)."
+                }
             }
         }
         if ($hStatus -eq 401 -and -not $before.health.isIpdUnauthenticated401) {
@@ -794,24 +1041,25 @@ try {
 
         Write-D18Fail "$hDiagCode : $hDiagDetail"
         $healthFailReport = [pscustomobject]@{
-            schemaVersion      = 1
-            diagnostic         = 'D18_CAPTURE_PATH'
-            startedAtUtc       = $startedAtUtc
-            completedAtUtc     = [datetime]::UtcNow.ToString('o')
-            mode               = $modeLabel
-            noVendorRequests   = (-not [bool]$SendSingleQuote)
-            noSecretsEmitted   = $true
-            target             = $targetObj
-            tokenHealth        = $tokenHealth
-            listenerCheck      = $listenerCheck
-            preflightBlockers  = @($hDiagCode)
-            before             = $before
-            quoteAttempt       = $null
-            after              = $null
-            deltas             = $null
-            newDaemonErrLines  = @()
-            capturedDocSummary = $null
-            diagnosis          = [pscustomobject]@{
+            schemaVersion       = 1
+            diagnostic          = 'D18_CAPTURE_PATH'
+            startedAtUtc        = $startedAtUtc
+            completedAtUtc      = [datetime]::UtcNow.ToString('o')
+            mode                = $modeLabel
+            noVendorRequests    = (-not [bool]$SendSingleQuote)
+            noSecretsEmitted    = $true
+            target              = $targetObj
+            tokenHealth         = $tokenHealth
+            credentialSelection = $credentialSelection
+            listenerCheck       = $listenerCheck
+            preflightBlockers   = @($hDiagCode)
+            before              = $before
+            quoteAttempt        = $null
+            after               = $null
+            deltas              = $null
+            newDaemonErrLines   = @()
+            capturedDocSummary  = $null
+            diagnosis           = [pscustomobject]@{
                 code   = $hDiagCode
                 detail = $hDiagDetail
             }
@@ -820,33 +1068,36 @@ try {
         Write-IipsFinalStatus -Outcome 'FAIL' -Message "$hDiagCode : $hDiagDetail" -ExitCode 2 -NoPause:$NoPause | Out-Null
         exit 2
     }
-    Write-D18Ok "GET /v1/health -> 200 (IPD contract verified)"
+    Write-D18Ok "GET /v1/health -> 200 (IPD contract verified; credentialSource=$selectedSource)"
 
     if ($null -eq $before.diagnostics -or -not $before.diagnostics.ok) {
+        $token = $null
+        $authHeaders = $null
         $dStatus = $null
         if ($null -ne $before.diagnostics) { $dStatus = $before.diagnostics.statusCode }
         $dDiagCode = 'DIAGNOSTICS_ENDPOINT_FAILED'
         $dDiagDetail = "GET $baseUrl/v1/diagnostics failed (status=$dStatus) after /v1/health succeeded."
         Write-D18Fail $dDiagDetail
         $diagFailReport = [pscustomobject]@{
-            schemaVersion      = 1
-            diagnostic         = 'D18_CAPTURE_PATH'
-            startedAtUtc       = $startedAtUtc
-            completedAtUtc     = [datetime]::UtcNow.ToString('o')
-            mode               = $modeLabel
-            noVendorRequests   = (-not [bool]$SendSingleQuote)
-            noSecretsEmitted   = $true
-            target             = $targetObj
-            tokenHealth        = $tokenHealth
-            listenerCheck      = (Get-D18ListenerSummary -Port $MarketDataPort)
-            preflightBlockers  = @($dDiagCode)
-            before             = $before
-            quoteAttempt       = $null
-            after              = $null
-            deltas             = $null
-            newDaemonErrLines  = @()
-            capturedDocSummary = $null
-            diagnosis          = [pscustomobject]@{
+            schemaVersion       = 1
+            diagnostic          = 'D18_CAPTURE_PATH'
+            startedAtUtc        = $startedAtUtc
+            completedAtUtc      = [datetime]::UtcNow.ToString('o')
+            mode                = $modeLabel
+            noVendorRequests    = (-not [bool]$SendSingleQuote)
+            noSecretsEmitted    = $true
+            target              = $targetObj
+            tokenHealth         = $tokenHealth
+            credentialSelection = $credentialSelection
+            listenerCheck       = (Get-D18ListenerSummary -Port $MarketDataPort)
+            preflightBlockers   = @($dDiagCode)
+            before              = $before
+            quoteAttempt        = $null
+            after               = $null
+            deltas              = $null
+            newDaemonErrLines   = @()
+            capturedDocSummary  = $null
+            diagnosis           = [pscustomobject]@{
                 code   = $dDiagCode
                 detail = $dDiagDetail
             }
@@ -1077,25 +1328,30 @@ try {
     # -----------------------------------------------------------------------------------------
     Write-D18Step '05-report' 'Finalizing capture-path diagnostic output'
 
+    $token = $null
+    $authHeaders = $null
+    $quoteHeaders = $null
+
     $report = [pscustomobject]@{
-        schemaVersion      = 1
-        diagnostic         = 'D18_CAPTURE_PATH'
-        startedAtUtc       = $startedAtUtc
-        completedAtUtc     = [datetime]::UtcNow.ToString('o')
-        mode               = $modeLabel
-        noVendorRequests   = (-not [bool]$SendSingleQuote)
-        noSecretsEmitted   = $true
-        target             = $targetObj
-        tokenHealth        = $tokenHealth
-        listenerCheck      = $listenerCheck
-        preflightBlockers  = $preflightBlockers.ToArray()
-        before             = $before
-        quoteAttempt       = $quoteAttempt
-        after              = $after
-        deltas             = $deltas
-        newDaemonErrLines  = @($newErrLogLines)
-        capturedDocSummary = $capturedDocSummary
-        diagnosis          = [pscustomobject]@{
+        schemaVersion       = 1
+        diagnostic          = 'D18_CAPTURE_PATH'
+        startedAtUtc        = $startedAtUtc
+        completedAtUtc      = [datetime]::UtcNow.ToString('o')
+        mode                = $modeLabel
+        noVendorRequests    = (-not [bool]$SendSingleQuote)
+        noSecretsEmitted    = $true
+        target              = $targetObj
+        tokenHealth         = $tokenHealth
+        credentialSelection = $credentialSelection
+        listenerCheck       = $listenerCheck
+        preflightBlockers   = $preflightBlockers.ToArray()
+        before              = $before
+        quoteAttempt        = $quoteAttempt
+        after               = $after
+        deltas              = $deltas
+        newDaemonErrLines   = @($newErrLogLines)
+        capturedDocSummary  = $capturedDocSummary
+        diagnosis           = [pscustomobject]@{
             code   = $diagnosisCode
             detail = $diagnosisDetail
         }
@@ -1111,6 +1367,10 @@ try {
     Write-IipsFinalStatus -Outcome 'FAIL' -Message "$diagnosisCode : $diagnosisDetail" -ExitCode 3 -NoPause:$NoPause | Out-Null
     exit 3
 } catch {
+    $token = $null
+    $authHeaders = $null
+    $quoteHeaders = $null
+    $fallbackCandidateToken = $null
     $errType = $_.Exception.GetType().FullName
     $errLine = $_.InvocationInfo.ScriptLineNumber
     $safeErr = Redact-D18Text -Text ([string]$_.Exception.Message)

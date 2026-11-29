@@ -659,13 +659,16 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
         diagnosis: { code: string; detail: string };
         before: { health: { statusCode: number; isIpdUnauthenticated401: boolean; errorCode: string } };
         tokenHealth: { dpapiTransportTokenPresent: boolean };
+        credentialSelection: { selectedSource: string; dpapiDecryptionStatus: string };
       };
       assert.equal(j401.diagnosis.code, 'HEALTH_AUTH_REJECTED_401');
       assert.equal(j401.before.health.statusCode, 401);
       assert.equal(j401.before.health.isIpdUnauthenticated401, true);
       assert.equal(j401.before.health.errorCode, 'UNAUTHENTICATED');
       assert.equal(j401.tokenHealth.dpapiTransportTokenPresent, true);
-      assert.match(j401.diagnosis.detail, /DPAPI token file exists/);
+      assert.equal(j401.credentialSelection.selectedSource, 'SESSION_ENV_AFTER_DPAPI_ERROR');
+      assert.equal(j401.credentialSelection.dpapiDecryptionStatus, 'DECRYPT_FAILED');
+      assert.match(j401.diagnosis.detail, /DPAPI token file at/);
 
       // 3. Malformed session token (whitespace) -> HEALTH_AUTH_TOKEN_MALFORMED before HTTP send, exit 2
       const outBadTok = join(layout.diagnosticsRoot, 'b-malformed.json');
@@ -909,6 +912,378 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
       assert.equal(transport.calls.length, 0, 'Diagnostic C collector must issue ZERO vendor requests across all runs');
     } finally {
       await started.handle.shutdown();
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('D18-PS51-07: Diagnostic B & C satisfy read-only DPAPI credential-loading, dual-redaction, and non-mutation invariants', () => {
+    const srcB = readFileSync(SCRIPT_B, 'utf8');
+    const srcC = readFileSync(SCRIPT_C, 'utf8');
+
+    // Diagnostic B must expose read-only DPAPI decryption mirroring Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1
+    assert.match(srcB, /function Read-D18ExistingDpapiTransportToken/);
+    assert.match(srcB, /ConvertTo-SecureString -String \$protectedText -ErrorAction Stop/);
+    assert.match(srcB, /SecureStringToBSTR/);
+    assert.match(srcB, /PtrToStringBSTR/);
+    assert.match(srcB, /ZeroFreeBSTR/);
+    assert.match(srcB, /\$secureToken\.Dispose\(\)/);
+    assert.match(srcB, /function Register-D18RedactedSecret/);
+    assert.match(srcB, /\$script:ExtraRedactedTokens/);
+    assert.match(srcB, /credentialSelection\s*=/);
+    assert.match(srcB, /DPAPI_SECRET_FILE/);
+    assert.match(srcB, /SESSION_ENV_FALLBACK_AFTER_DPAPI_401/);
+    assert.match(srcB, /DPAPI_CREDENTIAL_DECRYPT_FAILED/);
+
+    // Read-D18ExistingDpapiTransportToken must never create, rotate, or overwrite DPAPI files
+    const fnStart = srcB.indexOf('function Read-D18ExistingDpapiTransportToken');
+    const fnEnd = srcB.indexOf('function Get-D18TransportTokenHealth');
+    assert.ok(fnStart >= 0 && fnEnd > fnStart, 'Read-D18ExistingDpapiTransportToken function block must exist');
+    const dpapiFnBody = srcB.slice(fnStart, fnEnd);
+    for (const forbiddenWrite of ['ConvertFrom-SecureString', 'Set-Content', 'Out-File', 'WriteAllText', 'New-Item']) {
+      assert.equal(
+        dpapiFnBody.includes(forbiddenWrite),
+        false,
+        `Read-D18ExistingDpapiTransportToken must be strictly read-only (must not contain ${forbiddenWrite})`,
+      );
+    }
+
+    // Diagnostic C must allow Diagnostic B when DPAPI token file exists even if session env var is unset
+    assert.match(srcC, /market-data-transport-token\.dpapi/);
+    assert.match(srcC, /\$hasAuthCredentialSource\s*=\s*\(\$tokenPresent -or \$dpapiTokenPresent\)/);
+    assert.match(srcC, /diagnosticBCredentialSource/);
+  });
+
+  it('D18-PS51-08: native Windows PowerShell 5.1 DPAPI credential selection authenticates HTTP 200 when session token differs or is unset, reports 401 accurately, preserves 7-artifact bundle, and never leaks plaintext', { skip: !IS_WINDOWS }, async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'iips-d18-ps51-dpapi-'));
+    const dpapiLiveToken = 'd18_synth_dpapi_live_cred_AaBb1122';
+    const sessionDiffToken = 'd18_synth_session_diff_cred_ZzYy9988';
+    const daemonOtherToken = 'd18_synth_daemon_other_cred_MmNn5566';
+    const allSyntheticSecrets = [dpapiLiveToken, sessionDiffToken, daemonOtherToken];
+
+    const writeRealDpapiTokenFile = (secretFilePath: string, plaintext: string) => {
+      mkdirSync(join(secretFilePath, '..'), { recursive: true });
+      const res = runPs51(
+        [
+          '-Command',
+          [
+            '$ErrorActionPreference = "Stop"',
+            '$sec = ConvertTo-SecureString -String $env:D18_TEST_PROTECT_VALUE -AsPlainText -Force',
+            '$blob = ConvertFrom-SecureString -SecureString $sec',
+            '[System.IO.File]::WriteAllText($env:D18_TEST_PROTECT_PATH, ($blob + "`n"), (New-Object System.Text.UTF8Encoding($false)))',
+          ].join('\n'),
+        ],
+        {
+          D18_TEST_PROTECT_VALUE: plaintext,
+          D18_TEST_PROTECT_PATH: secretFilePath,
+        },
+      );
+      assert.equal(res.status, 0, `Failed to write Windows DPAPI test fixture:\n${res.stdout}\n${res.stderr}`);
+      const rawFile = readFileSync(secretFilePath, 'utf8');
+      assert.equal(rawFile.includes(plaintext), false, 'DPAPI file on disk must contain ciphertext, never plaintext');
+    };
+
+    const assertNoPlaintextExposed = (
+      contextLabel: string,
+      stdout: string,
+      stderr: string,
+      pathsToScan: string[],
+    ) => {
+      for (const secret of allSyntheticSecrets) {
+        assert.equal(stdout.includes(secret), false, `${contextLabel}: stdout leaked plaintext secret`);
+        assert.equal(stderr.includes(secret), false, `${contextLabel}: stderr leaked plaintext secret`);
+        for (const p of pathsToScan) {
+          const content = readFileSync(p, 'utf8');
+          assert.equal(content.includes(secret), false, `${contextLabel}: file ${p} leaked plaintext secret`);
+        }
+      }
+    };
+
+    const assertBundleClean = (bundleDir: string, stdout: string, stderr: string, label: string) => {
+      const expectedFiles = [
+        '01-environment-and-process.json',
+        '02-capture-path-readonly.json',
+        '03-daemon-logs-sanitized.txt',
+        '04-newest-pid-manifest.json',
+        '05-summary.txt',
+        'manifest.json',
+      ];
+      assertSha256SumsValid(bundleDir, expectedFiles);
+      const allSeven = [...expectedFiles, 'SHA256SUMS.txt'].map((f) => join(bundleDir, f));
+      for (const f of allSeven) {
+        assert.equal(existsSync(f), true, `${label}: missing artifact ${f}`);
+      }
+      assertNoPlaintextExposed(label, stdout, stderr, allSeven);
+    };
+
+    const transport1 = new ZeroCallTransport();
+    const daemon1 = await startMarketDataDaemon({
+      env: buildOfflineDaemonEnv(dpapiLiveToken),
+      host: '127.0.0.1',
+      port: 0,
+      transportToken: dpapiLiveToken,
+      credentialResolver: createSyntheticCredentialResolver(),
+      providerTransport: transport1,
+    });
+    assert.equal(daemon1.ok, true);
+    if (!daemon1.ok) return;
+
+    const transport2 = new ZeroCallTransport();
+    const daemon2 = await startMarketDataDaemon({
+      env: buildOfflineDaemonEnv(daemonOtherToken),
+      host: '127.0.0.1',
+      port: 0,
+      transportToken: daemonOtherToken,
+      credentialResolver: createSyntheticCredentialResolver(),
+      providerTransport: transport2,
+    });
+    assert.equal(daemon2.ok, true);
+    if (!daemon2.ok) {
+      await daemon1.handle.shutdown();
+      return;
+    }
+
+    try {
+      const port1 = Number(new URL(daemon1.diagnostics.baseUrl).port);
+      const port2 = Number(new URL(daemon2.diagnostics.baseUrl).port);
+
+      const layout = createSyntheticInstallRoot(join(tmpDir, 'host'), {
+        includePidManifest: true,
+        includeDaemonLogs: true,
+      });
+      assert.equal(armDepthCapture(layout.capturePath), true);
+
+      const dpapiFilePath = join(layout.runtimeRoot, 'secrets', 'market-data-transport-token.dpapi');
+      writeRealDpapiTokenFile(dpapiFilePath, dpapiLiveToken);
+      const dpapiOriginalSha = sha256File(dpapiFilePath);
+
+      // Prepare collector scripts directory with clean synthetic Diagnostic A + real Diagnostic B & C
+      const scriptsDir = join(tmpDir, 'collector-scripts');
+      mkdirSync(scriptsDir, { recursive: true });
+      copyFileSync(SCRIPT_C, join(scriptsDir, 'Collect-D18DiagnosticEvidence.ps1'));
+      copyFileSync(SCRIPT_B, join(scriptsDir, 'Test-D18CapturePath.ps1'));
+      writeFileSync(
+        join(scriptsDir, 'Test-D18EnvironmentAndProcess.ps1'),
+        [
+          'param(',
+          '  [string]$InstallRoot, [string]$RuntimeRoot, [string]$LogRoot, [string]$ScriptsRoot,',
+          '  [int]$MarketDataPort, [string]$CapturePath, [string]$ExpectedSegment, [string]$ExpectedSecurityId,',
+          '  [string]$OutputFile, [switch]$NoPause',
+          ')',
+          '$doc = [pscustomobject]@{',
+          "  schemaVersion = 1; diagnostic = 'D18_ENVIRONMENT_AND_PROCESS';",
+          `  manifest = [pscustomobject]@{ newestManifestPath = '${layout.manifestPath!.replace(/'/g, "''")}' };`,
+          `  daemonLogs = [pscustomobject]@{ errLogPath = '${layout.errLogPath!.replace(/'/g, "''")}'; outLogPath = '${layout.outLogPath!.replace(/'/g, "''")}' };`,
+          "  repository = [pscustomobject]@{ gitHead = 'abc1234'; gitBranch = 'main'; depthCaptureModule = [pscustomobject]@{ classification = 'INSTRUMENTED'; sizeBytes = 100; sha256 = 'deadbeef' } };",
+          "  findings = @([pscustomobject]@{ severity = 'PASS'; code = 'SYNTH_OK'; message = 'Healthy synthetic audit' });",
+          "  summary = [pscustomobject]@{ failCount = 0; warnCount = 0; outcome = 'NO_FAIL_BLOCKERS_DETECTED' }",
+          '}',
+          `[System.IO.File]::WriteAllText($OutputFile, (($doc | ConvertTo-Json -Depth 6) + "\`n"), (New-Object System.Text.UTF8Encoding($false)))`,
+          'exit 0',
+        ].join('\n'),
+        'utf8',
+      );
+
+      // Case A: Interactive session token DIFFERS from DPAPI token; daemon accepts DPAPI token -> HTTP 200!
+      const outBSubA = join(layout.diagnosticsRoot, 'b-dpapi-vs-diff-session.json');
+      const rBSubA = await runPs51Async(
+        [
+          '-File', SCRIPT_B,
+          '-InstallRoot', layout.installRoot,
+          '-RuntimeRoot', layout.runtimeRoot,
+          '-LogRoot', layout.logRoot,
+          '-CapturePath', layout.capturePath,
+          '-BindAddress', '127.0.0.1',
+          '-MarketDataPort', String(port1),
+          '-OutputFile', outBSubA,
+          '-NoPause',
+        ],
+        { IIPS_MARKET_DATA_TRANSPORT_TOKEN: sessionDiffToken },
+      );
+      assert.equal(rBSubA.status, 0, `Case A Diag B must succeed via DPAPI:\n${rBSubA.stdout}\n${rBSubA.stderr}`);
+      assertNoPlaintextExposed('Case A Diag B', rBSubA.stdout, rBSubA.stderr, [outBSubA]);
+      const jBSubA = JSON.parse(readFileSync(outBSubA, 'utf8')) as {
+        diagnosis: { code: string };
+        before: { health: { statusCode: number; isIpdHealthContract200: boolean } };
+        credentialSelection: {
+          selectedSource: string;
+          dpapiDecryptionStatus: string;
+          sessionDiffersFromDpapi: boolean;
+          fallbackUsed: boolean;
+          dpapiRejectedWith401: boolean;
+        };
+      };
+      assert.equal(jBSubA.diagnosis.code, 'READ_ONLY_PREFLIGHT_READY');
+      assert.equal(jBSubA.before.health.statusCode, 200);
+      assert.equal(jBSubA.before.health.isIpdHealthContract200, true);
+      assert.equal(jBSubA.credentialSelection.selectedSource, 'DPAPI_SECRET_FILE');
+      assert.equal(jBSubA.credentialSelection.dpapiDecryptionStatus, 'DECRYPTED_OK');
+      assert.equal(jBSubA.credentialSelection.sessionDiffersFromDpapi, true);
+      assert.equal(jBSubA.credentialSelection.fallbackUsed, false);
+      assert.equal(jBSubA.credentialSelection.dpapiRejectedWith401, false);
+
+      const outRootCSubA = join(layout.diagnosticsRoot, 'c-subcase-a');
+      const rCSubA = await runPs51Async(
+        [
+          '-File', join(scriptsDir, 'Collect-D18DiagnosticEvidence.ps1'),
+          '-InstallRoot', layout.installRoot,
+          '-RuntimeRoot', layout.runtimeRoot,
+          '-LogRoot', layout.logRoot,
+          '-OutputRoot', outRootCSubA,
+          '-CapturePath', layout.capturePath,
+          '-MarketDataPort', String(port1),
+          '-NoPause',
+        ],
+        { IIPS_MARKET_DATA_TRANSPORT_TOKEN: sessionDiffToken },
+      );
+      assert.equal(rCSubA.status, 0, `Case A Diag C must exit 0 with DPAPI auth:\n${rCSubA.stdout}\n${rCSubA.stderr}`);
+      const subABundle = join(outRootCSubA, readdirSync(outRootCSubA)[0]!);
+      assertBundleClean(subABundle, rCSubA.stdout, rCSubA.stderr, 'Case A Diag C');
+      const mSubA = JSON.parse(readFileSync(join(subABundle, 'manifest.json'), 'utf8')) as Record<string, unknown>;
+      assert.equal(mSubA['bundleComplete'], true);
+      assert.equal(mSubA['preflightReady'], true);
+      assert.equal(mSubA['diagnosticBCode'], 'READ_ONLY_PREFLIGHT_READY');
+      assert.equal(mSubA['diagnosticBCredentialSource'], 'DPAPI_SECRET_FILE');
+
+      // Case B: Interactive session token is completely UNSET; DPAPI file authenticates cleanly via Diagnostic C!
+      const outRootCSubB = join(layout.diagnosticsRoot, 'c-subcase-b');
+      const rCSubB = await runPs51Async(
+        [
+          '-File', join(scriptsDir, 'Collect-D18DiagnosticEvidence.ps1'),
+          '-InstallRoot', layout.installRoot,
+          '-RuntimeRoot', layout.runtimeRoot,
+          '-LogRoot', layout.logRoot,
+          '-OutputRoot', outRootCSubB,
+          '-CapturePath', layout.capturePath,
+          '-MarketDataPort', String(port1),
+          '-NoPause',
+        ],
+        { IIPS_MARKET_DATA_TRANSPORT_TOKEN: undefined },
+      );
+      assert.equal(rCSubB.status, 0, `Case B Diag C (session env unset, DPAPI present) must exit 0:\n${rCSubB.stdout}\n${rCSubB.stderr}`);
+      const subBBundle = join(outRootCSubB, readdirSync(outRootCSubB)[0]!);
+      assertBundleClean(subBBundle, rCSubB.stdout, rCSubB.stderr, 'Case B Diag C');
+      const mSubB = JSON.parse(readFileSync(join(subBBundle, 'manifest.json'), 'utf8')) as Record<string, unknown>;
+      assert.equal(mSubB['preflightReady'], true);
+      assert.equal(mSubB['diagnosticBCode'], 'READ_ONLY_PREFLIGHT_READY');
+      assert.equal(mSubB['diagnosticBCredentialSource'], 'DPAPI_SECRET_FILE');
+      const bSubB = JSON.parse(readFileSync(join(subBBundle, '02-capture-path-readonly.json'), 'utf8')) as {
+        credentialSelection: { selectedSource: string; sessionEnvSet: boolean; sessionDiffersFromDpapi: unknown };
+      };
+      assert.equal(bSubB.credentialSelection.selectedSource, 'DPAPI_SECRET_FILE');
+      assert.equal(bSubB.credentialSelection.sessionEnvSet, false);
+      assert.equal(bSubB.credentialSelection.sessionDiffersFromDpapi, null);
+
+      // Case C: Authentication failure — daemon2 expects daemonOtherToken, rejecting BOTH DPAPI and differing session token with 401!
+      const outRootCSubC = join(layout.diagnosticsRoot, 'c-subcase-c');
+      const rCSubC = await runPs51Async(
+        [
+          '-File', join(scriptsDir, 'Collect-D18DiagnosticEvidence.ps1'),
+          '-InstallRoot', layout.installRoot,
+          '-RuntimeRoot', layout.runtimeRoot,
+          '-LogRoot', layout.logRoot,
+          '-OutputRoot', outRootCSubC,
+          '-CapturePath', layout.capturePath,
+          '-MarketDataPort', String(port2),
+          '-NoPause',
+        ],
+        { IIPS_MARKET_DATA_TRANSPORT_TOKEN: sessionDiffToken },
+      );
+      assert.equal(rCSubC.status, 3, `Case C Diag C must exit 3 when auth fails, while still completing bundle:\n${rCSubC.stdout}\n${rCSubC.stderr}`);
+      const subCBundle = join(outRootCSubC, readdirSync(outRootCSubC)[0]!);
+      assertBundleClean(subCBundle, rCSubC.stdout, rCSubC.stderr, 'Case C Diag C');
+      const mSubC = JSON.parse(readFileSync(join(subCBundle, 'manifest.json'), 'utf8')) as Record<string, unknown>;
+      assert.equal(mSubC['bundleComplete'], true);
+      assert.equal(mSubC['preflightReady'], false);
+      assert.equal(mSubC['diagnosticPreflightStatus'], 'PREFLIGHT_NOT_READY');
+      assert.equal(mSubC['diagnosticBCode'], 'HEALTH_AUTH_REJECTED_401');
+      const bSubC = JSON.parse(readFileSync(join(subCBundle, '02-capture-path-readonly.json'), 'utf8')) as {
+        diagnosis: { code: string; detail: string };
+        before: { health: { statusCode: number; isIpdUnauthenticated401: boolean } };
+        credentialSelection: { dpapiRejectedWith401: boolean; fallbackUsed: boolean; sessionDiffersFromDpapi: boolean };
+      };
+      assert.equal(bSubC.diagnosis.code, 'HEALTH_AUTH_REJECTED_401');
+      assert.equal(bSubC.before.health.statusCode, 401);
+      assert.equal(bSubC.before.health.isIpdUnauthenticated401, true);
+      assert.equal(bSubC.credentialSelection.dpapiRejectedWith401, true);
+      assert.equal(bSubC.credentialSelection.fallbackUsed, true);
+      assert.equal(bSubC.credentialSelection.sessionDiffersFromDpapi, true);
+      assert.match(bSubC.diagnosis.detail, /rejected BOTH the DPAPI transport credential/);
+
+      // Case D: Controlled single fallback — daemon2 expects daemonOtherToken, session env holds daemonOtherToken while stale DPAPI holds dpapiLiveToken -> HTTP 200!
+      const outBSubD = join(layout.diagnosticsRoot, 'b-fallback-to-session.json');
+      const rBSubD = await runPs51Async(
+        [
+          '-File', SCRIPT_B,
+          '-InstallRoot', layout.installRoot,
+          '-RuntimeRoot', layout.runtimeRoot,
+          '-LogRoot', layout.logRoot,
+          '-CapturePath', layout.capturePath,
+          '-BindAddress', '127.0.0.1',
+          '-MarketDataPort', String(port2),
+          '-OutputFile', outBSubD,
+          '-NoPause',
+        ],
+        { IIPS_MARKET_DATA_TRANSPORT_TOKEN: daemonOtherToken },
+      );
+      assert.equal(rBSubD.status, 0, `Case D Diag B fallback to differing session env must succeed:\n${rBSubD.stdout}\n${rBSubD.stderr}`);
+      assertNoPlaintextExposed('Case D Diag B', rBSubD.stdout, rBSubD.stderr, [outBSubD]);
+      const jBSubD = JSON.parse(readFileSync(outBSubD, 'utf8')) as {
+        diagnosis: { code: string };
+        before: { health: { statusCode: number } };
+        credentialSelection: {
+          selectedSource: string;
+          fallbackUsed: boolean;
+          dpapiRejectedWith401: boolean;
+          sessionDiffersFromDpapi: boolean;
+        };
+      };
+      assert.equal(jBSubD.diagnosis.code, 'READ_ONLY_PREFLIGHT_READY');
+      assert.equal(jBSubD.before.health.statusCode, 200);
+      assert.equal(jBSubD.credentialSelection.selectedSource, 'SESSION_ENV_FALLBACK_AFTER_DPAPI_401');
+      assert.equal(jBSubD.credentialSelection.fallbackUsed, true);
+      assert.equal(jBSubD.credentialSelection.dpapiRejectedWith401, true);
+      assert.equal(jBSubD.credentialSelection.sessionDiffersFromDpapi, true);
+
+      // Verify DPAPI file on disk was NEVER modified across all runs
+      assert.equal(sha256File(dpapiFilePath), dpapiOriginalSha, 'DPAPI secret file must never be mutated by diagnostics');
+
+      // Case E: Corrupted DPAPI file + unset session env -> DPAPI_CREDENTIAL_DECRYPT_FAILED, zero mutation
+      const corruptLayout = createSyntheticInstallRoot(join(tmpDir, 'corrupt'), {
+        includeDpapiTokenFile: true,
+        dpapiSentinel: 'CORRUPT_NON_DPAPI_PAYLOAD_FOR_TEST\n',
+      });
+      const corruptShaBefore = sha256File(corruptLayout.dpapiPath!);
+      const outBCorrupt = join(corruptLayout.diagnosticsRoot, 'b-corrupt-dpapi.json');
+      const rBCorrupt = await runPs51Async(
+        [
+          '-File', SCRIPT_B,
+          '-InstallRoot', corruptLayout.installRoot,
+          '-RuntimeRoot', corruptLayout.runtimeRoot,
+          '-LogRoot', corruptLayout.logRoot,
+          '-CapturePath', corruptLayout.capturePath,
+          '-BindAddress', '127.0.0.1',
+          '-MarketDataPort', String(port1),
+          '-OutputFile', outBCorrupt,
+          '-NoPause',
+        ],
+        { IIPS_MARKET_DATA_TRANSPORT_TOKEN: undefined },
+      );
+      assert.equal(rBCorrupt.status, 2, `Case E corrupt DPAPI with unset session must exit 2:\n${rBCorrupt.stdout}\n${rBCorrupt.stderr}`);
+      assert.equal(sha256File(corruptLayout.dpapiPath!), corruptShaBefore, 'Corrupt DPAPI file must not be overwritten or regenerated');
+      const jBCorrupt = JSON.parse(readFileSync(outBCorrupt, 'utf8')) as {
+        diagnosis: { code: string };
+        credentialSelection: { dpapiDecryptionStatus: string };
+        before: unknown;
+      };
+      assert.equal(jBCorrupt.diagnosis.code, 'DPAPI_CREDENTIAL_DECRYPT_FAILED');
+      assert.equal(jBCorrupt.credentialSelection.dpapiDecryptionStatus, 'DECRYPT_FAILED');
+      assert.equal(jBCorrupt.before, null);
+
+      assert.equal(transport1.calls.length, 0, 'Daemon 1 must receive ZERO vendor requests');
+      assert.equal(transport2.calls.length, 0, 'Daemon 2 must receive ZERO vendor requests');
+    } finally {
+      await daemon1.handle.shutdown();
+      await daemon2.handle.shutdown();
       rmSync(tmpDir, { recursive: true, force: true });
     }
   });
