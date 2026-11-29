@@ -23,10 +23,12 @@
       and AFTER snapshots of /v1/diagnostics (including vendorRequestsTotal and quoteCacheHits),
       /v1/freshness, /v1/trace/ring, agi-depth.json, agi-depth.json.arm, and newly appended
       daemon stderr lines, then outputs a deterministic diagnosis code distinguishing:
-        - CAPTURE_SUCCEEDED
+        - CAPTURE_SUCCEEDED (HTTP 200 and capture file written)
+        - CAPTURE_WRITTEN_BUT_LOCAL_QUOTE_FAILED (capture file written, local /v1/quotes returned non-200)
         - CACHE_HIT_NO_VENDOR_CALL (HTTP 200 served from cache; Dhan never called)
         - VENDOR_REQUEST_FAILED_NON_2XX (HTTP != 200 or provider failure before capture hook)
         - VENDOR_CALL_SUCCEEDED_BUT_CAPTURE_NOT_WRITTEN (Dhan returned 200, capture hook skipped/failed)
+        - CAPTURE_OUTCOME_INDETERMINATE_AFTER_SNAPSHOT_UNAVAILABLE (after-snapshot diagnostics unavailable)
         - PREFLIGHT_ABORT_CACHE_CURRENT (refused before quote because cache already CURRENT)
 
     SECURITY:
@@ -204,10 +206,39 @@ function Redact-D18Text {
 
 function Get-D18Prop {
     param($Object, [string] $Name)
-    if ($null -eq $Object) { return $null }
-    $p = $Object.PSObject.Properties[$Name]
-    if ($null -eq $p) { return $null }
-    return $p.Value
+    if ($null -eq $Object -or [string]::IsNullOrEmpty($Name)) { return $null }
+    if ($Object -is [System.Collections.IDictionary]) {
+        if ($Object.Contains($Name)) { return $Object[$Name] }
+        return $null
+    }
+    try {
+        $p = $Object.PSObject.Properties[$Name]
+        if ($null -eq $p) { return $null }
+        return $p.Value
+    } catch {
+        return $null
+    }
+}
+
+function Get-D18IntPropOrNull {
+    param($Object, [string] $Name)
+    $val = Get-D18Prop -Object $Object -Name $Name
+    if ($null -eq $val) { return $null }
+    try {
+        return [int]$val
+    } catch {
+        return $null
+    }
+}
+
+function Get-D18SafeDelta {
+    param($AfterValue, $BeforeValue)
+    if ($null -eq $AfterValue -or $null -eq $BeforeValue) { return $null }
+    try {
+        return ([int]$AfterValue - [int]$BeforeValue)
+    } catch {
+        return $null
+    }
 }
 
 function Get-D18FileState {
@@ -664,11 +695,15 @@ function Invoke-D18HttpJsonClean {
 
     $errorCode = $null
     $errorMessage = $null
+    $vendorHttpStatus = $null
     if ($null -ne $parsedBody) {
         $errObj = Get-D18Prop -Object $parsedBody -Name 'error'
         if ($null -ne $errObj) {
-            $errorCode = [string](Get-D18Prop -Object $errObj -Name 'code')
-            $errorMessage = [string](Get-D18Prop -Object $errObj -Name 'message')
+            $rawErrCode = Get-D18Prop -Object $errObj -Name 'code'
+            $rawErrMsg = Get-D18Prop -Object $errObj -Name 'message'
+            if ($null -ne $rawErrCode) { $errorCode = [string]$rawErrCode }
+            if ($null -ne $rawErrMsg) { $errorMessage = [string]$rawErrMsg }
+            $vendorHttpStatus = Get-D18IntPropOrNull -Object $errObj -Name 'vendorHttpStatus'
         }
     }
 
@@ -691,6 +726,7 @@ function Invoke-D18HttpJsonClean {
         errorKind               = $errorKind
         errorCode               = $errorCode
         errorMessage            = $errorMessage
+        vendorHttpStatus        = $vendorHttpStatus
         isIpdUnauthenticated401 = [bool]$isIpdUnauthenticated401
         isIpdHealthContract200  = [bool]$isIpdHealthContract200
         body                    = $parsedBody
@@ -731,13 +767,24 @@ function Get-D18Snapshot {
         [string] $FreshnessQuery,
         [string] $CaptureFile,
         [string] $ArmMarkerFile,
-        [string] $DaemonErrLogPath
+        [string] $DaemonErrLogPath,
+        [switch] $ProbeSecondaryWhenHealthDegraded
     )
     $healthRes    = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/health" -Headers $Headers
     $diagRes      = $null
     $freshRes     = $null
     $traceRes     = $null
-    if ($healthRes.ok -and $healthRes.isIpdHealthContract200) {
+
+    $healthOk = [bool](Get-D18Prop -Object $healthRes -Name 'ok')
+    $healthContractOk = [bool](Get-D18Prop -Object $healthRes -Name 'isIpdHealthContract200')
+    $healthErrKind = [string](Get-D18Prop -Object $healthRes -Name 'errorKind')
+    $healthStatus = Get-D18Prop -Object $healthRes -Name 'statusCode'
+
+    $shouldProbeSecondary = ($healthOk -and $healthContractOk)
+    if ((-not $shouldProbeSecondary) -and $ProbeSecondaryWhenHealthDegraded -and ($healthErrKind -ne 'CONNECTION_FAILED') -and ($healthStatus -ne 401)) {
+        $shouldProbeSecondary = $true
+    }
+    if ($shouldProbeSecondary) {
         $diagRes  = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/diagnostics" -Headers $Headers
         $freshRes = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/freshness?$FreshnessQuery" -Headers $Headers
         $traceRes = Invoke-D18HttpJsonClean -Method 'GET' -Url "$BaseUrl/v1/trace/ring?limit=50" -Headers $Headers
@@ -784,6 +831,26 @@ function Test-D18PathInsideRoot {
         return $false
     }
 }
+
+$startedAtUtc = [datetime]::UtcNow.ToString('o')
+$modeLabel = 'READ_ONLY_PREFLIGHT'
+if ($SendSingleQuote) { $modeLabel = 'CONTROLLED_SINGLE_QUOTE' }
+$targetObj = $null
+$tokenHealth = $null
+$credentialSelection = $null
+$listenerCheck = $null
+$preflightBlockers = [System.Collections.Generic.List[string]]::new()
+$before = $null
+$quoteAttempt = $null
+$after = $null
+$afterSnapshotStatus = $null
+$deltas = $null
+$newErrLogLines = @()
+$capturedDocSummary = $null
+$token = $null
+$authHeaders = $null
+$quoteHeaders = $null
+$fallbackCandidateToken = $null
 
 try {
     if ([string]::IsNullOrWhiteSpace($RuntimeRoot)) { $RuntimeRoot = Join-Path $InstallRoot 'runtime' }
@@ -943,8 +1010,9 @@ try {
             newDaemonErrLines   = @()
             capturedDocSummary  = $null
             diagnosis           = [pscustomobject]@{
-                code   = $diagCode
-                detail = $diagDetail
+                code         = $diagCode
+                failureClass = 'PRECONDITION_ERROR'
+                detail       = $diagDetail
             }
         }
         Write-D18CaptureReport -Path $OutputFile -ReportObject $earlyReport
@@ -1060,8 +1128,9 @@ try {
             newDaemonErrLines   = @()
             capturedDocSummary  = $null
             diagnosis           = [pscustomobject]@{
-                code   = $hDiagCode
-                detail = $hDiagDetail
+                code         = $hDiagCode
+                failureClass = 'PRECONDITION_ERROR'
+                detail       = $hDiagDetail
             }
         }
         Write-D18CaptureReport -Path $OutputFile -ReportObject $healthFailReport
@@ -1070,11 +1139,12 @@ try {
     }
     Write-D18Ok "GET /v1/health -> 200 (IPD contract verified; credentialSource=$selectedSource)"
 
-    if ($null -eq $before.diagnostics -or -not $before.diagnostics.ok) {
+    $beforeDiagCheckObj = Get-D18Prop -Object $before -Name 'diagnostics'
+    $beforeDiagCheckOk = [bool](Get-D18Prop -Object $beforeDiagCheckObj -Name 'ok')
+    if ($null -eq $beforeDiagCheckObj -or -not $beforeDiagCheckOk) {
         $token = $null
         $authHeaders = $null
-        $dStatus = $null
-        if ($null -ne $before.diagnostics) { $dStatus = $before.diagnostics.statusCode }
+        $dStatus = Get-D18Prop -Object $beforeDiagCheckObj -Name 'statusCode'
         $dDiagCode = 'DIAGNOSTICS_ENDPOINT_FAILED'
         $dDiagDetail = "GET $baseUrl/v1/diagnostics failed (status=$dStatus) after /v1/health succeeded."
         Write-D18Fail $dDiagDetail
@@ -1094,12 +1164,14 @@ try {
             before              = $before
             quoteAttempt        = $null
             after               = $null
+            afterSnapshotStatus = $null
             deltas              = $null
             newDaemonErrLines   = @()
             capturedDocSummary  = $null
             diagnosis           = [pscustomobject]@{
-                code   = $dDiagCode
-                detail = $dDiagDetail
+                code         = $dDiagCode
+                failureClass = 'PRECONDITION_ERROR'
+                detail       = $dDiagDetail
             }
         }
         Write-D18CaptureReport -Path $OutputFile -ReportObject $diagFailReport
@@ -1107,34 +1179,43 @@ try {
         exit 2
     }
 
-    $diagBefore = $before.diagnostics.body
+    $diagBefore = Get-D18Prop -Object $beforeDiagCheckObj -Name 'body'
     $countersBefore = Get-D18Prop -Object $diagBefore -Name 'requestCounters'
     $cacheBefore    = Get-D18Prop -Object $diagBefore -Name 'quoteCache'
     $persistBefore  = Get-D18Prop -Object $diagBefore -Name 'persistence'
-    $freshBefore    = $before.freshness.body
+    $beforeFreshObj = Get-D18Prop -Object $before -Name 'freshness'
+    $freshBefore    = Get-D18Prop -Object $beforeFreshObj -Name 'body'
 
     $vendorEgressMode = [string](Get-D18Prop -Object $diagBefore -Name 'vendorEgressMode')
     $providerState    = [string](Get-D18Prop -Object $diagBefore -Name 'providerState')
     $credOutcome      = [string](Get-D18Prop -Object $diagBefore -Name 'credentialResolutionOutcome')
     $authLatched      = [bool](Get-D18Prop -Object $diagBefore -Name 'authLatched')
-    $vendorReqBefore  = [int](Get-D18Prop -Object $countersBefore -Name 'vendorRequestsTotal')
-    $vendorOkBefore   = [int](Get-D18Prop -Object $countersBefore -Name 'vendorSuccesses')
-    $quoteReqBefore   = [int](Get-D18Prop -Object $countersBefore -Name 'quoteRequests')
-    $cacheHitsBefore  = [int](Get-D18Prop -Object $countersBefore -Name 'quoteCacheHits')
-    $provFailBefore   = [int](Get-D18Prop -Object $countersBefore -Name 'providerFailures')
+    $vendorReqBefore  = Get-D18IntPropOrNull -Object $countersBefore -Name 'vendorRequestsTotal'
+    $vendorOkBefore   = Get-D18IntPropOrNull -Object $countersBefore -Name 'vendorSuccesses'
+    $quoteReqBefore   = Get-D18IntPropOrNull -Object $countersBefore -Name 'quoteRequests'
+    $cacheHitsBefore  = Get-D18IntPropOrNull -Object $countersBefore -Name 'quoteCacheHits'
+    $provFailBefore   = Get-D18IntPropOrNull -Object $countersBefore -Name 'providerFailures'
     $agiCacheStateBefore = [string](Get-D18Prop -Object $freshBefore -Name 'cacheState')
     $agiVerdictBefore    = [string](Get-D18Prop -Object $freshBefore -Name 'verdict')
     $agiCalModeBefore    = [string](Get-D18Prop -Object $freshBefore -Name 'calendarMode')
     $agiCalAssessBefore  = [string](Get-D18Prop -Object $freshBefore -Name 'calendarAssessment')
     $persistStatus       = [string](Get-D18Prop -Object $persistBefore -Name 'restoreStatus')
-    $persistQuotes       = [int](Get-D18Prop -Object $persistBefore -Name 'quotesRestored')
+    $persistQuotes       = Get-D18IntPropOrNull -Object $persistBefore -Name 'quotesRestored'
+    $beforeCaptureObj    = Get-D18Prop -Object $before -Name 'captureFile'
+    $beforeArmObj        = Get-D18Prop -Object $before -Name 'armMarker'
+    $beforeCaptureExists = [bool](Get-D18Prop -Object $beforeCaptureObj -Name 'exists')
+    $beforeCaptureIsDir  = [bool](Get-D18Prop -Object $beforeCaptureObj -Name 'isDirectory')
+    $beforeCaptureSize   = Get-D18Prop -Object $beforeCaptureObj -Name 'sizeBytes'
+    $beforeCaptureSha    = Get-D18Prop -Object $beforeCaptureObj -Name 'sha256'
+    $beforeArmExists     = [bool](Get-D18Prop -Object $beforeArmObj -Name 'exists')
+    $beforeErrLogCount   = [int](Get-D18Prop -Object $before -Name 'errLogLineCount')
 
     Write-D18Info "providerState=$providerState | vendorEgressMode=$vendorEgressMode | credOutcome=$credOutcome | authLatched=$authLatched"
     Write-D18Info "counters BEFORE: quoteRequests=$quoteReqBefore quoteCacheHits=$cacheHitsBefore vendorRequestsTotal=$vendorReqBefore vendorSuccesses=$vendorOkBefore providerFailures=$provFailBefore"
     Write-D18Info "persistence    : restoreStatus=$persistStatus quotesRestored=$persistQuotes"
     Write-D18Info "AGI freshness  : cacheState=$agiCacheStateBefore verdict=$agiVerdictBefore calendarMode=$agiCalModeBefore calendarAssessment=$agiCalAssessBefore"
-    Write-D18Info "captureFile    : exists=$($before.captureFile.exists) size=$($before.captureFile.sizeBytes)"
-    Write-D18Info "armMarker      : exists=$($before.armMarker.exists)"
+    Write-D18Info "captureFile    : exists=$beforeCaptureExists size=$beforeCaptureSize"
+    Write-D18Info "armMarker      : exists=$beforeArmExists"
 
     # -----------------------------------------------------------------------------------------
     Write-D18Step '02-preflight-analysis' 'Evaluating preflight blockers before any quote request'
@@ -1148,11 +1229,11 @@ try {
         $preflightBlockers.Add('AUTH_LATCHED_RESTART_REQUIRED')
         Write-D18Fail 'Daemon authLatched is true (no vendor calls possible until re-provision + restart).'
     }
-    if (-not $before.armMarker.exists) {
+    if (-not $beforeArmExists) {
         $preflightBlockers.Add('ARM_MARKER_MISSING')
         Write-D18Warn "Arm marker is absent: $armMarkerPath"
     }
-    if ($before.captureFile.isDirectory) {
+    if ($beforeCaptureIsDir) {
         $preflightBlockers.Add('CAPTURE_PATH_IS_DIRECTORY')
         Write-D18Fail "CapturePath is a directory: $CapturePath"
     }
@@ -1164,17 +1245,14 @@ try {
         Write-D18Ok 'No preflight blockers detected on daemon state, AGI freshness, or arm marker.'
     }
 
-    $quoteAttempt = $null
-    $after = $null
-    $deltas = $null
-    $newErrLogLines = @()
-    $capturedDocSummary = $null
     $diagnosisCode = 'READ_ONLY_PREFLIGHT_READY'
+    $diagnosisFailureClass = 'NONE'
     $diagnosisDetail = 'Read-only preflight completed with no blockers. Re-run with -SendSingleQuote when ready to test one controlled AGI quote.'
 
     if (-not $SendSingleQuote) {
         if ($preflightBlockers.Count -gt 0) {
             $diagnosisCode = 'READ_ONLY_PREFLIGHT_BLOCKERS_DETECTED'
+            $diagnosisFailureClass = 'PRECONDITION_ERROR'
             $diagnosisDetail = 'Read-only preflight detected blocker(s): ' + [string]::Join(', ', $preflightBlockers.ToArray())
         }
     }
@@ -1186,6 +1264,7 @@ try {
         $abortDueToCache = ($agiCacheStateBefore -eq 'CURRENT' -and -not $ForceQuoteWhenCached)
         if ($abortDueToCache) {
             $diagnosisCode = 'PREFLIGHT_ABORT_CACHE_CURRENT'
+            $diagnosisFailureClass = 'PRECONDITION_ERROR'
             $diagnosisDetail = 'Aborted BEFORE sending POST /v1/quotes because GET /v1/freshness already reports cacheState=CURRENT for EQ_AGI_IN. Sending a quote now would hit SKIPPED_FRESH without calling Dhan. Clear/disable W-23 persisted state or wait for cache expiry and restart cleanly (or pass -ForceQuoteWhenCached to observe the cache hit directly).'
             Write-D18Warn $diagnosisDetail
         }
@@ -1209,44 +1288,94 @@ try {
             Write-D18Info "Sending EXACTLY ONE POST $baseUrl/v1/quotes body=$quoteBodyJson"
 
             $quoteRes = Invoke-D18HttpJsonClean -Method 'POST' -Url "$baseUrl/v1/quotes" -Headers $quoteHeaders -Body $quoteBodyJson -TimeoutSec 20
+            $quoteStatus       = Get-D18Prop -Object $quoteRes -Name 'statusCode'
+            $quoteOk           = [bool](Get-D18Prop -Object $quoteRes -Name 'ok')
+            $quoteContentType  = Get-D18Prop -Object $quoteRes -Name 'contentType'
+            $quoteErrKind      = Get-D18Prop -Object $quoteRes -Name 'errorKind'
+            $quoteErrCode      = Get-D18Prop -Object $quoteRes -Name 'errorCode'
+            $quoteErrMsg       = Get-D18Prop -Object $quoteRes -Name 'errorMessage'
+            $quoteVendorStatus = Get-D18Prop -Object $quoteRes -Name 'vendorHttpStatus'
+            $quoteBody         = Get-D18Prop -Object $quoteRes -Name 'body'
+            $quoteRawRedacted  = Get-D18Prop -Object $quoteRes -Name 'rawRedacted'
+
             $quoteAttempt = [pscustomobject]@{
-                sentAtUtc     = [datetime]::UtcNow.ToString('o')
-                requestBody   = $quoteBodyObj
-                traceActionId = $traceActionId
-                statusCode    = $quoteRes.statusCode
-                ok            = $quoteRes.ok
-                errorKind     = $quoteRes.errorKind
-                responseBody  = $quoteRes.body
-                rawRedacted   = $quoteRes.rawRedacted
+                sentAtUtc        = [datetime]::UtcNow.ToString('o')
+                requestBody      = $quoteBodyObj
+                traceActionId    = $traceActionId
+                statusCode       = $quoteStatus
+                ok               = $quoteOk
+                contentType      = $quoteContentType
+                errorKind        = $quoteErrKind
+                errorCode        = $quoteErrCode
+                errorMessage     = $quoteErrMsg
+                vendorHttpStatus = $quoteVendorStatus
+                responseBody     = $quoteBody
+                rawRedacted      = $quoteRawRedacted
             }
-            Write-D18Info "POST /v1/quotes HTTP status -> $($quoteRes.statusCode)"
+            Write-D18Info "POST /v1/quotes HTTP status -> $quoteStatus (ok=$quoteOk, errorKind=$quoteErrKind, errorCode=$quoteErrCode, vendorHttpStatus=$quoteVendorStatus)"
+            if (-not $quoteOk -and -not [string]::IsNullOrWhiteSpace([string]$quoteErrMsg)) {
+                Write-D18Warn "POST /v1/quotes error message -> $quoteErrMsg"
+            }
 
             # ---------------------------------------------------------------------------------
             Write-D18Step '04-after-snapshot' 'Capturing AFTER state and computing exact deltas'
 
             Start-Sleep -Milliseconds 300
             $after = Get-D18Snapshot -BaseUrl $baseUrl -Headers $authHeaders -FreshnessQuery $freshnessQuery `
-                -CaptureFile $CapturePath -ArmMarkerFile $armMarkerPath -DaemonErrLogPath $daemonErrLog
+                -CaptureFile $CapturePath -ArmMarkerFile $armMarkerPath -DaemonErrLogPath $daemonErrLog `
+                -ProbeSecondaryWhenHealthDegraded
 
-            $diagAfter = $after.diagnostics.body
-            $countersAfter = Get-D18Prop -Object $diagAfter -Name 'requestCounters'
-            $vendorReqAfter  = [int](Get-D18Prop -Object $countersAfter -Name 'vendorRequestsTotal')
-            $vendorOkAfter   = [int](Get-D18Prop -Object $countersAfter -Name 'vendorSuccesses')
-            $quoteReqAfter   = [int](Get-D18Prop -Object $countersAfter -Name 'quoteRequests')
-            $cacheHitsAfter  = [int](Get-D18Prop -Object $countersAfter -Name 'quoteCacheHits')
-            $provFailAfter   = [int](Get-D18Prop -Object $countersAfter -Name 'providerFailures')
+            $afterHealthObj = Get-D18Prop -Object $after -Name 'health'
+            $afterDiagObj   = Get-D18Prop -Object $after -Name 'diagnostics'
+            $afterHealthOk  = [bool](Get-D18Prop -Object $afterHealthObj -Name 'ok')
+            $afterDiagOk    = [bool](Get-D18Prop -Object $afterDiagObj -Name 'ok')
+            $diagAfter      = Get-D18Prop -Object $afterDiagObj -Name 'body'
+            $countersAfter  = Get-D18Prop -Object $diagAfter -Name 'requestCounters'
+            $afterLastFailureCategory = Get-D18Prop -Object $diagAfter -Name 'lastFailureCategory'
 
-            $deltaQuoteReq  = $quoteReqAfter - $quoteReqBefore
-            $deltaCacheHits = $cacheHitsAfter - $cacheHitsBefore
-            $deltaVendorReq = $vendorReqAfter - $vendorReqBefore
-            $deltaVendorOk  = $vendorOkAfter - $vendorOkBefore
-            $deltaProvFail  = $provFailAfter - $provFailBefore
+            $afterDiagnosticsAvailable = ($null -ne $afterDiagObj) -and $afterDiagOk -and ($null -ne $diagAfter)
+            $afterCountersAvailable    = ($null -ne $countersAfter)
 
-            $captureCreated = (-not $before.captureFile.exists) -and $after.captureFile.exists -and (-not $after.captureFile.isDirectory)
-            $captureUpdated = $before.captureFile.exists -and $after.captureFile.exists -and ($before.captureFile.sha256 -ne $after.captureFile.sha256)
-            $armConsumed    = $before.armMarker.exists -and (-not $after.armMarker.exists)
+            $afterSnapshotStatus = [pscustomobject]@{
+                afterHealthOk              = [bool]$afterHealthOk
+                afterHealthStatusCode      = Get-D18Prop -Object $afterHealthObj -Name 'statusCode'
+                afterHealthErrorKind       = Get-D18Prop -Object $afterHealthObj -Name 'errorKind'
+                afterDiagnosticsAvailable  = [bool]$afterDiagnosticsAvailable
+                afterDiagnosticsStatusCode = Get-D18Prop -Object $afterDiagObj -Name 'statusCode'
+                afterDiagnosticsErrorKind  = Get-D18Prop -Object $afterDiagObj -Name 'errorKind'
+                afterCountersAvailable     = [bool]$afterCountersAvailable
+                afterLastFailureCategory   = $afterLastFailureCategory
+            }
+
+            if (-not $afterDiagnosticsAvailable) {
+                Write-D18Warn ("AFTER /v1/diagnostics unavailable (healthOk=$afterHealthOk, healthStatus=$($afterSnapshotStatus.afterHealthStatusCode), diagStatus=$($afterSnapshotStatus.afterDiagnosticsStatusCode), diagErrorKind=$($afterSnapshotStatus.afterDiagnosticsErrorKind)); counter deltas will be reported as null rather than fabricated.")
+            }
+
+            $vendorReqAfter  = Get-D18IntPropOrNull -Object $countersAfter -Name 'vendorRequestsTotal'
+            $vendorOkAfter   = Get-D18IntPropOrNull -Object $countersAfter -Name 'vendorSuccesses'
+            $quoteReqAfter   = Get-D18IntPropOrNull -Object $countersAfter -Name 'quoteRequests'
+            $cacheHitsAfter  = Get-D18IntPropOrNull -Object $countersAfter -Name 'quoteCacheHits'
+            $provFailAfter   = Get-D18IntPropOrNull -Object $countersAfter -Name 'providerFailures'
+
+            $deltaQuoteReq  = Get-D18SafeDelta -AfterValue $quoteReqAfter -BeforeValue $quoteReqBefore
+            $deltaCacheHits = Get-D18SafeDelta -AfterValue $cacheHitsAfter -BeforeValue $cacheHitsBefore
+            $deltaVendorReq = Get-D18SafeDelta -AfterValue $vendorReqAfter -BeforeValue $vendorReqBefore
+            $deltaVendorOk  = Get-D18SafeDelta -AfterValue $vendorOkAfter -BeforeValue $vendorOkBefore
+            $deltaProvFail  = Get-D18SafeDelta -AfterValue $provFailAfter -BeforeValue $provFailBefore
+
+            $afterCaptureObj    = Get-D18Prop -Object $after -Name 'captureFile'
+            $afterArmObj        = Get-D18Prop -Object $after -Name 'armMarker'
+            $afterCaptureExists = [bool](Get-D18Prop -Object $afterCaptureObj -Name 'exists')
+            $afterCaptureIsDir  = [bool](Get-D18Prop -Object $afterCaptureObj -Name 'isDirectory')
+            $afterCaptureSha    = Get-D18Prop -Object $afterCaptureObj -Name 'sha256'
+            $afterArmExists     = [bool](Get-D18Prop -Object $afterArmObj -Name 'exists')
+
+            $captureCreated = (-not $beforeCaptureExists) -and $afterCaptureExists -and (-not $afterCaptureIsDir)
+            $captureUpdated = $beforeCaptureExists -and $afterCaptureExists -and (-not $afterCaptureIsDir) -and ($beforeCaptureSha -ne $afterCaptureSha)
+            $armConsumed    = $beforeArmExists -and (-not $afterArmExists)
 
             $deltas = [pscustomobject]@{
+                countersAvailable        = [bool]$afterCountersAvailable
                 quoteRequestsDelta       = $deltaQuoteReq
                 quoteCacheHitsDelta      = $deltaCacheHits
                 vendorRequestsTotalDelta = $deltaVendorReq
@@ -1257,13 +1386,24 @@ try {
                 armMarkerConsumed        = [bool]$armConsumed
             }
 
-            Write-D18Info "DELTAS: quoteReq=+$deltaQuoteReq cacheHits=+$deltaCacheHits vendorReq=+$deltaVendorReq vendorOk=+$deltaVendorOk provFail=+$deltaProvFail"
+            $dispQuoteReq  = 'unavailable'
+            $dispCacheHits = 'unavailable'
+            $dispVendorReq = 'unavailable'
+            $dispVendorOk  = 'unavailable'
+            $dispProvFail  = 'unavailable'
+            if ($null -ne $deltaQuoteReq)  { $dispQuoteReq  = "+$deltaQuoteReq" }
+            if ($null -ne $deltaCacheHits) { $dispCacheHits = "+$deltaCacheHits" }
+            if ($null -ne $deltaVendorReq) { $dispVendorReq = "+$deltaVendorReq" }
+            if ($null -ne $deltaVendorOk)  { $dispVendorOk  = "+$deltaVendorOk" }
+            if ($null -ne $deltaProvFail)  { $dispProvFail  = "+$deltaProvFail" }
+
+            Write-D18Info "DELTAS: countersAvailable=$afterCountersAvailable quoteReq=$dispQuoteReq cacheHits=$dispCacheHits vendorReq=$dispVendorReq vendorOk=$dispVendorOk provFail=$dispProvFail"
             Write-D18Info "FILES : captureCreated=$captureCreated captureHashChanged=$captureUpdated armConsumed=$armConsumed"
 
             if (-not [string]::IsNullOrWhiteSpace($daemonErrLog) -and (Test-Path -LiteralPath $daemonErrLog)) {
                 $allErrAfter = @(Read-D18AllLinesSafe -Path $daemonErrLog)
-                if ($allErrAfter.Count -gt $before.errLogLineCount) {
-                    $newSlice = @($allErrAfter[$before.errLogLineCount..($allErrAfter.Count - 1)])
+                if ($allErrAfter.Count -gt $beforeErrLogCount) {
+                    $newSlice = @($allErrAfter[$beforeErrLogCount..($allErrAfter.Count - 1)])
                     $newErrLogLines = @($newSlice | ForEach-Object { Redact-D18Text -Text ([string]$_) })
                     foreach ($nl in $newErrLogLines) {
                         Write-D18Info "NEW DAEMON STDERR: $nl"
@@ -1271,7 +1411,7 @@ try {
                 }
             }
 
-            if ($after.captureFile.exists -and -not $after.captureFile.isDirectory) {
+            if ($afterCaptureExists -and -not $afterCaptureIsDir) {
                 try {
                     $doc = Get-Content -LiteralPath $CapturePath -Raw | ConvertFrom-Json
                     $quotesArr = @(Get-D18Prop -Object $doc -Name 'quotes')
@@ -1296,29 +1436,53 @@ try {
             # Deterministic diagnosis classification
             $d18NewLines = @($newErrLogLines | Where-Object { $_ -match '\[dhan-depth-capture\] outcome=' })
 
-            if ($captureCreated -or $captureUpdated) {
+            if (($captureCreated -or $captureUpdated) -and ($quoteStatus -eq 200)) {
                 $diagnosisCode = 'CAPTURE_SUCCEEDED'
-                $diagnosisDetail = "Capture file written at $CapturePath (armConsumed=$armConsumed, vendorReq=+$deltaVendorReq)."
+                $diagnosisFailureClass = 'NONE'
+                $diagnosisDetail = "Capture file written at $CapturePath (armConsumed=$armConsumed, vendorReq=$dispVendorReq)."
                 Write-D18Ok $diagnosisDetail
             }
+            if (($captureCreated -or $captureUpdated) -and ($quoteStatus -ne 200)) {
+                $diagnosisCode = 'CAPTURE_WRITTEN_BUT_LOCAL_QUOTE_FAILED'
+                $diagnosisFailureClass = 'QUOTE_REQUEST_FAILURE'
+                $capHttp = Get-D18Prop -Object $capturedDocSummary -Name 'httpStatus'
+                $capRespStatus = Get-D18Prop -Object $capturedDocSummary -Name 'responseStatus'
+                $diagnosisDetail = "Capture file written at $CapturePath (armConsumed=$armConsumed, capturedHttpStatus=$capHttp, capturedResponseStatus=$capRespStatus), BUT local POST /v1/quotes returned HTTP $quoteStatus (errorKind=$quoteErrKind, errorCode=$quoteErrCode, vendorHttpStatus=$quoteVendorStatus, afterLastFailureCategory=$afterLastFailureCategory, vendorReq=$dispVendorReq, provFail=$dispProvFail). Capture executes at raw JSON ingress before post-capture normalization/validation/freshness checks."
+                if (-not [string]::IsNullOrWhiteSpace([string]$quoteErrMsg)) {
+                    $diagnosisDetail = $diagnosisDetail + " Error: $quoteErrMsg"
+                }
+                Write-D18Fail $diagnosisDetail
+            }
             if (-not ($captureCreated -or $captureUpdated)) {
-                if ($quoteRes.statusCode -eq 200 -and $deltaVendorReq -eq 0) {
-                    $diagnosisCode = 'CACHE_HIT_NO_VENDOR_CALL'
-                    $diagnosisDetail = "POST /v1/quotes returned HTTP 200 with vendorRequestsTotalDelta=0 (quoteCacheHitsDelta=+$deltaCacheHits). The response was served from cache (SKIPPED_FRESH / W-23 restored cache) and NEVER reached DhanApiClient.executeJsonPost or captureRawDepthIfEnabled."
-                    Write-D18Fail $diagnosisDetail
-                }
-                if ($quoteRes.statusCode -ne 200) {
+                if ($quoteStatus -ne 200) {
                     $diagnosisCode = 'VENDOR_REQUEST_FAILED_NON_2XX'
-                    $diagnosisDetail = "POST /v1/quotes returned HTTP $($quoteRes.statusCode) (vendorReq=+$deltaVendorReq, provFail=+$deltaProvFail). captureRawDepthIfEnabled only runs after a 2xx JSON response from Dhan."
+                    $diagnosisFailureClass = 'QUOTE_REQUEST_FAILURE'
+                    $diagnosisDetail = "POST /v1/quotes returned HTTP $quoteStatus (errorKind=$quoteErrKind, errorCode=$quoteErrCode, vendorHttpStatus=$quoteVendorStatus, afterLastFailureCategory=$afterLastFailureCategory, vendorReq=$dispVendorReq, provFail=$dispProvFail). captureRawDepthIfEnabled only runs after a 2xx JSON response from Dhan."
+                    if (-not [string]::IsNullOrWhiteSpace([string]$quoteErrMsg)) {
+                        $diagnosisDetail = $diagnosisDetail + " Error: $quoteErrMsg"
+                    }
                     Write-D18Fail $diagnosisDetail
                 }
-                if ($quoteRes.statusCode -eq 200 -and $deltaVendorReq -gt 0) {
+                if ($quoteStatus -eq 200 -and $null -eq $deltaVendorReq) {
+                    $diagnosisCode = 'CAPTURE_OUTCOME_INDETERMINATE_AFTER_SNAPSHOT_UNAVAILABLE'
+                    $diagnosisFailureClass = 'CAPTURE_PIPELINE_FAILURE'
+                    $diagnosisDetail = "POST /v1/quotes returned HTTP 200 and $CapturePath was NOT created/updated (armConsumed=$armConsumed), while AFTER /v1/diagnostics was unavailable (healthOk=$afterHealthOk, diagStatus=$($afterSnapshotStatus.afterDiagnosticsStatusCode)), so vendor request delta cannot be determined."
+                    Write-D18Fail $diagnosisDetail
+                }
+                if ($quoteStatus -eq 200 -and $null -ne $deltaVendorReq -and $deltaVendorReq -eq 0) {
+                    $diagnosisCode = 'CACHE_HIT_NO_VENDOR_CALL'
+                    $diagnosisFailureClass = 'CAPTURE_PIPELINE_FAILURE'
+                    $diagnosisDetail = "POST /v1/quotes returned HTTP 200 with vendorRequestsTotalDelta=0 (quoteCacheHitsDelta=$dispCacheHits). The response was served from cache (SKIPPED_FRESH / W-23 restored cache) and NEVER reached DhanApiClient.executeJsonPost or captureRawDepthIfEnabled."
+                    Write-D18Fail $diagnosisDetail
+                }
+                if ($quoteStatus -eq 200 -and $null -ne $deltaVendorReq -and $deltaVendorReq -gt 0) {
                     $diagnosisCode = 'VENDOR_CALL_SUCCEEDED_BUT_CAPTURE_NOT_WRITTEN'
+                    $diagnosisFailureClass = 'CAPTURE_PIPELINE_FAILURE'
                     $stderrHint = 'No [dhan-depth-capture] stderr line emitted (either running pre-instrumentation build or IIPS_DHAN_DEPTH_CAPTURE_PATH was unset in daemon process environment).'
                     if ($d18NewLines.Count -gt 0) {
                         $stderrHint = 'Daemon emitted: ' + ($d18NewLines -join ' | ')
                     }
-                    $diagnosisDetail = "POST /v1/quotes reached Dhan and succeeded (HTTP 200, vendorReq=+$deltaVendorReq, vendorOk=+$deltaVendorOk), yet $CapturePath was NOT created/updated (armConsumed=$armConsumed). $stderrHint"
+                    $diagnosisDetail = "POST /v1/quotes reached Dhan and succeeded (HTTP 200, vendorReq=$dispVendorReq, vendorOk=$dispVendorOk), yet $CapturePath was NOT created/updated (armConsumed=$armConsumed). $stderrHint"
                     Write-D18Fail $diagnosisDetail
                 }
             }
@@ -1348,12 +1512,14 @@ try {
         before              = $before
         quoteAttempt        = $quoteAttempt
         after               = $after
+        afterSnapshotStatus = $afterSnapshotStatus
         deltas              = $deltas
         newDaemonErrLines   = @($newErrLogLines)
         capturedDocSummary  = $capturedDocSummary
         diagnosis           = [pscustomobject]@{
-            code   = $diagnosisCode
-            detail = $diagnosisDetail
+            code         = $diagnosisCode
+            failureClass = $diagnosisFailureClass
+            detail       = $diagnosisDetail
         }
     }
 
@@ -1377,21 +1543,39 @@ try {
     Write-D18Fail "Unhandled diagnostic error in stage [$script:CurrentStage] ($errType at line $errLine): $safeErr"
     if ($script:OutputFileValidated -and -not [string]::IsNullOrWhiteSpace($OutputFile)) {
         try {
+            $blockersArr = @()
+            if ($null -ne $preflightBlockers) { $blockersArr = $preflightBlockers.ToArray() }
             $errReport = [pscustomobject]@{
-                schemaVersion    = 1
-                diagnostic       = 'D18_CAPTURE_PATH'
-                completedAtUtc   = [datetime]::UtcNow.ToString('o')
-                noVendorRequests = (-not [bool]$SendSingleQuote)
-                noSecretsEmitted = $true
-                error            = [pscustomobject]@{
+                schemaVersion       = 1
+                diagnostic          = 'D18_CAPTURE_PATH'
+                startedAtUtc        = $startedAtUtc
+                completedAtUtc      = [datetime]::UtcNow.ToString('o')
+                mode                = $modeLabel
+                noVendorRequests    = (-not [bool]$SendSingleQuote)
+                noSecretsEmitted    = $true
+                target              = $targetObj
+                tokenHealth         = $tokenHealth
+                credentialSelection = $credentialSelection
+                listenerCheck       = $listenerCheck
+                preflightBlockers   = $blockersArr
+                before              = $before
+                quoteAttempt        = $quoteAttempt
+                after               = $after
+                afterSnapshotStatus = $afterSnapshotStatus
+                deltas              = $deltas
+                newDaemonErrLines   = @($newErrLogLines)
+                capturedDocSummary  = $capturedDocSummary
+                error               = [pscustomobject]@{
                     stage           = $script:CurrentStage
+                    failureClass    = 'DIAGNOSTIC_IMPLEMENTATION_ERROR'
                     exceptionType   = $errType
                     scriptLine      = $errLine
                     messageRedacted = $safeErr
                 }
-                diagnosis        = [pscustomobject]@{
-                    code   = 'UNHANDLED_DIAGNOSTIC_ERROR'
-                    detail = "Stage [$script:CurrentStage] ($errType at line $errLine): $safeErr"
+                diagnosis           = [pscustomobject]@{
+                    code         = 'UNHANDLED_DIAGNOSTIC_ERROR'
+                    failureClass = 'DIAGNOSTIC_IMPLEMENTATION_ERROR'
+                    detail       = "Stage [$script:CurrentStage] ($errType at line $errLine): $safeErr"
                 }
             }
             Write-D18CaptureReport -Path $OutputFile -ReportObject $errReport
