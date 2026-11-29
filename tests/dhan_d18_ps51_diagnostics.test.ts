@@ -2062,6 +2062,7 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
                 `-CapturePath '${layoutExc.capturePath.replace(/'/g, "''")}' ` +
                 `-BindAddress '127.0.0.1' -MarketDataPort ${port} -SendSingleQuote ` +
                 `-OutputFile '${outFile.replace(/'/g, "''")}' -NoPause`,
+              'exit $LASTEXITCODE',
             ].join('\n'),
             'utf8',
           );
