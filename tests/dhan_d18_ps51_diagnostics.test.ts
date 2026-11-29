@@ -31,13 +31,22 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { armDepthCapture } from '../src/providers/dhan/dhan_depth_capture.js';
+import {
+  armDepthCapture,
+  depthCaptureArmMarkerPath,
+  DHAN_DEPTH_CAPTURE_ENV,
+  DHAN_DEPTH_CAPTURE_SECURITY_ID_ENV,
+  DHAN_DEPTH_CAPTURE_SEGMENT_ENV,
+  resetDepthCaptureDiagnosticsForTests,
+  resetDepthCaptureLatchForTests,
+} from '../src/providers/dhan/dhan_depth_capture.js';
 import type {
   DhanCredentialMaterial,
   DhanCredentialResolver,
@@ -1284,6 +1293,857 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
     } finally {
       await daemon1.handle.shutdown();
       await daemon2.handle.shutdown();
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('D18-PS51-09: offline daemon proves HTTP 502 vs captured HTTP 200 separation, D-5 one-sided depth acceptance, immutable capture preservation, and zero second vendor request', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'iips-d18-502-trace-'));
+    const token = 'd18_synth_502_trace_token_AaBb99';
+
+    const formatIstTradeTime = (d: Date): string => {
+      const istMs = d.getTime() + 330 * 60_000;
+      const ist = new Date(istMs);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${pad(ist.getUTCDate())}/${pad(ist.getUTCMonth() + 1)}/${ist.getUTCFullYear()} ${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())}`;
+    };
+
+    const buildObservedAgiPayload = (lastTradeTimeIst: string) => ({
+      status: 'success',
+      data: {
+        NSE_EQ: {
+          '1412': {
+            last_price: 649.1,
+            volume: 30388,
+            last_trade_time: lastTradeTimeIst,
+            net_change: 0,
+            average_price: 645.98,
+            ohlc: { open: 655.5, high: 664.0, low: 635.0, close: 649.1 },
+            depth: {
+              buy: [
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+              ],
+              sell: [
+                { price: 649.1, quantity: 9, orders: 1 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    try {
+      // Case 1: Upstream quote success + depth capture success (including exact D-5 one-sided zero-filled depth)
+      resetDepthCaptureLatchForTests();
+      resetDepthCaptureDiagnosticsForTests();
+      const freshCapPath = join(tmpDir, 'fresh', 'agi-depth.json');
+      mkdirSync(join(tmpDir, 'fresh'), { recursive: true });
+      assert.equal(armDepthCapture(freshCapPath), true);
+
+      const freshCalls: DhanHttpRequest[] = [];
+      const freshPayload = buildObservedAgiPayload(formatIstTradeTime(new Date(Date.now() - 60_000)));
+      const freshTransport: DhanHttpTransport = {
+        async send(req: DhanHttpRequest): Promise<DhanHttpResponse> {
+          freshCalls.push(req);
+          return { status: 200, bodyText: JSON.stringify(freshPayload) };
+        },
+      };
+
+      const freshDaemon = await startMarketDataDaemon({
+        env: {
+          ...buildOfflineDaemonEnv(token),
+          [DHAN_DEPTH_CAPTURE_ENV]: freshCapPath,
+          [DHAN_DEPTH_CAPTURE_SEGMENT_ENV]: 'NSE_EQ',
+          [DHAN_DEPTH_CAPTURE_SECURITY_ID_ENV]: '1412',
+        },
+        host: '127.0.0.1',
+        port: 0,
+        transportToken: token,
+        credentialResolver: createSyntheticCredentialResolver(),
+        providerTransport: freshTransport,
+      });
+      assert.equal(freshDaemon.ok, true);
+      if (!freshDaemon.ok) return;
+
+      try {
+        const res = await fetch(`${freshDaemon.diagnostics.baseUrl}/v1/quotes`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            companyId: 'EQ_AGI_IN',
+            securityId: 'ISIN:INE415A01038:EQ',
+            exchangeSegment: 'NSE_EQ',
+          }),
+        });
+        assert.equal(res.status, 200, 'Fresh quote with D-5 one-sided zero-filled depth must return local HTTP 200');
+        const body = (await res.json()) as {
+          envelope?: { payload?: { bid?: number | null; ask?: number | null } };
+        };
+        assert.equal(body.envelope?.payload?.bid, null, 'All-zero buy depth normalizes cleanly to bid=null');
+        assert.equal(body.envelope?.payload?.ask, 649.1, 'L1 sell depth normalizes cleanly to ask=649.1');
+        assert.equal(freshCalls.length, 1, 'Exactly one mocked vendor request must be issued');
+        assert.equal(existsSync(freshCapPath), true, 'Capture file must be created');
+        assert.equal(existsSync(depthCaptureArmMarkerPath(freshCapPath)), false, '.arm marker must be consumed');
+
+        const capturedDoc = JSON.parse(readFileSync(freshCapPath, 'utf8')) as {
+          captureSchemaVersion: number;
+          httpStatus: number;
+          responseStatus: string;
+          quotes: Array<{
+            segment: string;
+            securityId: string;
+            rawDepth: Record<string, unknown>;
+          }>;
+        };
+        assert.equal(capturedDoc.captureSchemaVersion, 2);
+        assert.equal(capturedDoc.httpStatus, 200);
+        assert.equal(capturedDoc.responseStatus, 'success');
+        assert.deepEqual(
+          capturedDoc.quotes[0]?.rawDepth,
+          freshPayload.data.NSE_EQ['1412'].depth,
+          'quotes[0].rawDepth must preserve the verbatim unmodified upstream depth object',
+        );
+        // Confirm non-depth quote fields are intentionally omitted from sanitized depth artifact
+        assert.equal('last_price' in (capturedDoc.quotes[0] as Record<string, unknown>), false);
+        assert.equal('last_trade_time' in (capturedDoc.quotes[0] as Record<string, unknown>), false);
+      } finally {
+        await freshDaemon.handle.shutdown();
+      }
+
+      // Case 2: Exact 29 Nov 2026 reproducer — local HTTP 502 (STALE_DATA_SUPPRESSED)
+      //         WITH successful raw-depth capture created before suppression, and ZERO retries.
+      resetDepthCaptureLatchForTests();
+      resetDepthCaptureDiagnosticsForTests();
+      const staleCapPath = join(tmpDir, 'stale-502', 'agi-depth.json');
+      mkdirSync(join(tmpDir, 'stale-502'), { recursive: true });
+      assert.equal(armDepthCapture(staleCapPath), true);
+
+      const staleCalls: DhanHttpRequest[] = [];
+      const stalePayload = buildObservedAgiPayload(formatIstTradeTime(new Date(Date.now() - 48 * 3600_000)));
+      const staleTransport: DhanHttpTransport = {
+        async send(req: DhanHttpRequest): Promise<DhanHttpResponse> {
+          staleCalls.push(req);
+          return { status: 200, bodyText: JSON.stringify(stalePayload) };
+        },
+      };
+
+      const staleDaemon = await startMarketDataDaemon({
+        env: {
+          ...buildOfflineDaemonEnv(token),
+          // Explicitly unset trading calendar -> LEGACY_ELAPSED_UNQUALIFIED (exact observed daemon state)
+          IIPS_TRADING_CALENDAR_PATH: undefined,
+          [DHAN_DEPTH_CAPTURE_ENV]: staleCapPath,
+          [DHAN_DEPTH_CAPTURE_SEGMENT_ENV]: 'NSE_EQ',
+          [DHAN_DEPTH_CAPTURE_SECURITY_ID_ENV]: '1412',
+        },
+        host: '127.0.0.1',
+        port: 0,
+        transportToken: token,
+        credentialResolver: createSyntheticCredentialResolver(),
+        providerTransport: staleTransport,
+      });
+      assert.equal(staleDaemon.ok, true);
+      if (!staleDaemon.ok) return;
+
+      try {
+        const res = await fetch(`${staleDaemon.diagnostics.baseUrl}/v1/quotes`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            companyId: 'EQ_AGI_IN',
+            securityId: 'ISIN:INE415A01038:EQ',
+            exchangeSegment: 'NSE_EQ',
+          }),
+        });
+        assert.equal(res.status, 502, 'Post-capture freshness suppression must map to local HTTP 502');
+        const errBody = (await res.json()) as { error?: { code?: string; message?: string } };
+        assert.equal(errBody.error?.code, 'STALE_DATA_SUPPRESSED');
+
+        // Capture MUST ALREADY exist with upstream HTTP 200 and .arm consumed!
+        assert.equal(existsSync(staleCapPath), true, 'Raw-depth capture must be created before post-capture 502');
+        assert.equal(existsSync(depthCaptureArmMarkerPath(staleCapPath)), false, '.arm must be disarmed');
+        const staleCapSha = sha256File(staleCapPath);
+        const staleDoc = JSON.parse(readFileSync(staleCapPath, 'utf8')) as {
+          httpStatus: number;
+          responseStatus: string;
+          instrumentsInResponse: number;
+        };
+        assert.equal(staleDoc.httpStatus, 200);
+        assert.equal(staleDoc.responseStatus, 'success');
+        assert.equal(staleDoc.instrumentsInResponse, 1);
+
+        // Non-transient STALE_DATA_SUPPRESSED must NOT retry -> strictly 1 vendor call!
+        assert.equal(staleCalls.length, 1, 'Non-transient STALE_DATA_SUPPRESSED must never issue a second vendor request');
+
+        // Read-only /v1/diagnostics proves exact counter deltas and lastFailureCategory
+        const diagRes = await fetch(`${staleDaemon.diagnostics.baseUrl}/v1/diagnostics`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        assert.equal(diagRes.status, 200);
+        const diagJson = (await diagRes.json()) as {
+          lastFailureCategory?: string;
+          requestCounters?: {
+            vendorRequestsTotal?: number;
+            vendorSuccesses?: number;
+            providerFailures?: number;
+          };
+        };
+        assert.equal(diagJson.lastFailureCategory, 'STALE_DATA_SUPPRESSED');
+        assert.equal(diagJson.requestCounters?.vendorRequestsTotal, 1);
+        assert.equal(diagJson.requestCounters?.vendorSuccesses, 0);
+        assert.equal(diagJson.requestCounters?.providerFailures, 1);
+
+        // Preservation check: existing capture file (with .arm absent) stays byte-for-byte immutable!
+        assert.equal(sha256File(staleCapPath), staleCapSha, 'Existing capture file must remain byte-for-byte immutable');
+      } finally {
+        await staleDaemon.handle.shutdown();
+      }
+    } finally {
+      resetDepthCaptureLatchForTests();
+      resetDepthCaptureDiagnosticsForTests();
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('D18-PS51-10: Diagnostic B static guard confirms zero unguarded .body dereferences and full failure-class separation', () => {
+    const srcB = readFileSync(SCRIPT_B, 'utf8');
+
+    // No unguarded .body property dereference anywhere in Diagnostic B (prevents line-1231 PropertyNotFoundException)
+    assert.equal(
+      /\.body\b/.test(srcB),
+      false,
+      'Test-D18CapturePath.ps1 must not directly dereference .body; always use Get-D18Prop',
+    );
+
+    // Must use null-preserving integer/delta helpers instead of [int]($null) coercion
+    assert.match(srcB, /function Get-D18IntPropOrNull/);
+    assert.match(srcB, /function Get-D18SafeDelta/);
+    assert.match(srcB, /\[switch\]\s+\$ProbeSecondaryWhenHealthDegraded/);
+    assert.match(srcB, /afterSnapshotStatus/);
+    assert.match(srcB, /countersAvailable/);
+
+    // Must distinguish capture-written + local-quote-failed vs quote failure vs diagnostic implementation error
+    assert.match(srcB, /CAPTURE_WRITTEN_BUT_LOCAL_QUOTE_FAILED/);
+    assert.match(srcB, /CAPTURE_OUTCOME_INDETERMINATE_AFTER_SNAPSHOT_UNAVAILABLE/);
+    assert.match(srcB, /QUOTE_REQUEST_FAILURE/);
+    assert.match(srcB, /DIAGNOSTIC_IMPLEMENTATION_ERROR/);
+    assert.match(srcB, /UNHANDLED_DIAGNOSTIC_ERROR/);
+
+    // Outer catch must preserve already-captured evidence (before, quoteAttempt, after, deltas)
+    const catchIdx = srcB.indexOf('\n} catch {\n');
+    assert.ok(catchIdx > 0, 'Outer catch block must exist');
+    const catchBlock = srcB.slice(catchIdx);
+    assert.match(catchBlock, /quoteAttempt\s*=\s*\$quoteAttempt/);
+    assert.match(catchBlock, /before\s*=\s*\$before/);
+    assert.match(catchBlock, /after\s*=\s*\$after/);
+    assert.match(catchBlock, /DIAGNOSTIC_IMPLEMENTATION_ERROR/);
+  });
+
+  it('D18-PS51-11: native Windows PowerShell 5.1 Diagnostic B handles 502+capture, missing after-snapshot body, empty/malformed 502 bodies, diagnostic exceptions, immutable capture preservation, and strictly single quote', { skip: !IS_WINDOWS }, async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'iips-d18-ps51-502-'));
+    const token = 'd18_synth_502_ps51_secret_Zz9911';
+
+    const formatIstTradeTime = (d: Date): string => {
+      const istMs = d.getTime() + 330 * 60_000;
+      const ist = new Date(istMs);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${pad(ist.getUTCDate())}/${pad(ist.getUTCMonth() + 1)}/${ist.getUTCFullYear()} ${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())}`;
+    };
+
+    const buildObservedAgiPayload = (lastTradeTimeIst: string) => ({
+      status: 'success',
+      data: {
+        NSE_EQ: {
+          '1412': {
+            last_price: 649.1,
+            volume: 30388,
+            last_trade_time: lastTradeTimeIst,
+            net_change: 0,
+            average_price: 645.98,
+            ohlc: { open: 655.5, high: 664.0, low: 635.0, close: 649.1 },
+            depth: {
+              buy: [
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+              ],
+              sell: [
+                { price: 649.1, quantity: 9, orders: 1 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+                { price: 0, quantity: 0, orders: 0 },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const assertNoSecretLeaked = (label: string, stdout: string, stderr: string, reportPath: string) => {
+      assert.equal(stdout.includes(token), false, `${label}: stdout leaked transport token`);
+      assert.equal(stderr.includes(token), false, `${label}: stderr leaked transport token`);
+      if (existsSync(reportPath)) {
+        assert.equal(readFileSync(reportPath, 'utf8').includes(token), false, `${label}: report leaked transport token`);
+      }
+    };
+
+    try {
+      // Subtest 1: Direct PS 5.1 Set-StrictMode unit proof for missing `body` property and null counters
+      const helperCheck = runPs51([
+        '-Command',
+        [
+          'Set-StrictMode -Version Latest',
+          "$ErrorActionPreference = 'Stop'",
+          `$src = [System.IO.File]::ReadAllText('${SCRIPT_B.replace(/'/g, "''")}')`,
+          '$t = $null; $e = $null',
+          '$ast = [System.Management.Automation.Language.Parser]::ParseInput($src, [ref]$t, [ref]$e)',
+          'if ($e.Count -gt 0) { throw "Parse error in SCRIPT_B: $($e[0].Message)" }',
+          '$fnNames = @("Get-D18Prop", "Get-D18IntPropOrNull", "Get-D18SafeDelta")',
+          'foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($fnNames -contains $n.Name) }, $true)) {',
+          '  Invoke-Expression $fn.Extent.Text',
+          '}',
+          '$noBodyObj = [pscustomobject]@{ ok = $false; statusCode = 502; errorKind = "HTTP_ERROR" }',
+          '$b1 = Get-D18Prop -Object $noBodyObj -Name "body"',
+          '$b2 = Get-D18Prop -Object $null -Name "body"',
+          '$c1 = Get-D18IntPropOrNull -Object $null -Name "vendorRequestsTotal"',
+          '$d1 = Get-D18SafeDelta -AfterValue $c1 -BeforeValue 0',
+          '$d2 = Get-D18SafeDelta -AfterValue 3 -BeforeValue 1',
+          'if ($null -ne $b1 -or $null -ne $b2 -or $null -ne $c1 -or $null -ne $d1 -or $d2 -ne 2) { throw "Unexpected helper result" }',
+          'Write-Output "STRICT_HELPERS_OK"',
+        ].join('\n'),
+      ]);
+      assert.equal(helperCheck.status, 0, `PS 5.1 strict helper check failed:\n${helperCheck.stdout}\n${helperCheck.stderr}`);
+      assert.match(helperCheck.stdout, /STRICT_HELPERS_OK/);
+
+      // Subtest 2: Upstream quote success + depth capture success via offline daemon (-SendSingleQuote)
+      resetDepthCaptureLatchForTests();
+      resetDepthCaptureDiagnosticsForTests();
+      const layoutFresh = createSyntheticInstallRoot(join(tmpDir, 'case-fresh'), {
+        includePidManifest: true,
+        includeDaemonLogs: true,
+      });
+      assert.equal(armDepthCapture(layoutFresh.capturePath), true);
+      const freshCalls: DhanHttpRequest[] = [];
+      const freshDaemon = await startMarketDataDaemon({
+        env: {
+          ...buildOfflineDaemonEnv(token),
+          [DHAN_DEPTH_CAPTURE_ENV]: layoutFresh.capturePath,
+          [DHAN_DEPTH_CAPTURE_SEGMENT_ENV]: 'NSE_EQ',
+          [DHAN_DEPTH_CAPTURE_SECURITY_ID_ENV]: '1412',
+        },
+        host: '127.0.0.1',
+        port: 0,
+        transportToken: token,
+        credentialResolver: createSyntheticCredentialResolver(),
+        providerTransport: {
+          async send(req: DhanHttpRequest): Promise<DhanHttpResponse> {
+            freshCalls.push(req);
+            return { status: 200, bodyText: JSON.stringify(buildObservedAgiPayload(formatIstTradeTime(new Date(Date.now() - 60_000)))) };
+          },
+        },
+      });
+      assert.equal(freshDaemon.ok, true);
+      if (!freshDaemon.ok) return;
+      try {
+        const port = Number(new URL(freshDaemon.diagnostics.baseUrl).port);
+        const outFile = join(layoutFresh.diagnosticsRoot, '02-fresh-success.json');
+        const res = await runPs51Async(
+          [
+            '-File', SCRIPT_B,
+            '-InstallRoot', layoutFresh.installRoot,
+            '-RuntimeRoot', layoutFresh.runtimeRoot,
+            '-LogRoot', layoutFresh.logRoot,
+            '-CapturePath', layoutFresh.capturePath,
+            '-BindAddress', '127.0.0.1',
+            '-MarketDataPort', String(port),
+            '-SendSingleQuote',
+            '-OutputFile', outFile,
+            '-NoPause',
+          ],
+          { IIPS_MARKET_DATA_TRANSPORT_TOKEN: token },
+        );
+        assert.equal(res.status, 0, `Fresh single-quote capture must exit 0:\n${res.stdout}\n${res.stderr}`);
+        assertNoSecretLeaked('Subtest 2 fresh', res.stdout, res.stderr, outFile);
+        const report = JSON.parse(readFileSync(outFile, 'utf8')) as {
+          diagnosis: { code: string; failureClass: string };
+          quoteAttempt: { statusCode: number; ok: boolean };
+          afterSnapshotStatus: { afterDiagnosticsAvailable: boolean; afterCountersAvailable: boolean };
+          deltas: { countersAvailable: boolean; vendorRequestsTotalDelta: number; captureFileCreated: boolean; armMarkerConsumed: boolean };
+        };
+        assert.equal(report.diagnosis.code, 'CAPTURE_SUCCEEDED');
+        assert.equal(report.diagnosis.failureClass, 'NONE');
+        assert.equal(report.quoteAttempt.statusCode, 200);
+        assert.equal(report.quoteAttempt.ok, true);
+        assert.equal(report.afterSnapshotStatus.afterDiagnosticsAvailable, true);
+        assert.equal(report.deltas.countersAvailable, true);
+        assert.equal(report.deltas.vendorRequestsTotalDelta, 1);
+        assert.equal(report.deltas.captureFileCreated, true);
+        assert.equal(report.deltas.armMarkerConsumed, true);
+        assert.equal(freshCalls.length, 1, 'Must issue strictly one quote request');
+      } finally {
+        await freshDaemon.handle.shutdown();
+      }
+
+      // Subtest 3: Exact 29 Nov 2026 reproducer — Local HTTP 502 (STALE_DATA_SUPPRESSED)
+      //            with raw-depth capture created before suppression (-SendSingleQuote via offline daemon)
+      resetDepthCaptureLatchForTests();
+      resetDepthCaptureDiagnosticsForTests();
+      const layoutStale = createSyntheticInstallRoot(join(tmpDir, 'case-stale-502'), {
+        includePidManifest: true,
+        includeDaemonLogs: true,
+      });
+      assert.equal(armDepthCapture(layoutStale.capturePath), true);
+      const staleCalls: DhanHttpRequest[] = [];
+      const staleDaemon = await startMarketDataDaemon({
+        env: {
+          ...buildOfflineDaemonEnv(token),
+          IIPS_TRADING_CALENDAR_PATH: undefined,
+          [DHAN_DEPTH_CAPTURE_ENV]: layoutStale.capturePath,
+          [DHAN_DEPTH_CAPTURE_SEGMENT_ENV]: 'NSE_EQ',
+          [DHAN_DEPTH_CAPTURE_SECURITY_ID_ENV]: '1412',
+        },
+        host: '127.0.0.1',
+        port: 0,
+        transportToken: token,
+        credentialResolver: createSyntheticCredentialResolver(),
+        providerTransport: {
+          async send(req: DhanHttpRequest): Promise<DhanHttpResponse> {
+            staleCalls.push(req);
+            return { status: 200, bodyText: JSON.stringify(buildObservedAgiPayload(formatIstTradeTime(new Date(Date.now() - 48 * 3600_000)))) };
+          },
+        },
+      });
+      assert.equal(staleDaemon.ok, true);
+      if (!staleDaemon.ok) return;
+      try {
+        const port = Number(new URL(staleDaemon.diagnostics.baseUrl).port);
+        const outFile = join(layoutStale.diagnosticsRoot, '02-stale-502-with-capture.json');
+        const res = await runPs51Async(
+          [
+            '-File', SCRIPT_B,
+            '-InstallRoot', layoutStale.installRoot,
+            '-RuntimeRoot', layoutStale.runtimeRoot,
+            '-LogRoot', layoutStale.logRoot,
+            '-CapturePath', layoutStale.capturePath,
+            '-BindAddress', '127.0.0.1',
+            '-MarketDataPort', String(port),
+            '-SendSingleQuote',
+            '-OutputFile', outFile,
+            '-NoPause',
+          ],
+          { IIPS_MARKET_DATA_TRANSPORT_TOKEN: token },
+        );
+        assert.equal(res.status, 3, `Local 502 with capture written must exit 3 (not 0 and not 1):\n${res.stdout}\n${res.stderr}`);
+        assertNoSecretLeaked('Subtest 3 stale-502', res.stdout, res.stderr, outFile);
+        const report = JSON.parse(readFileSync(outFile, 'utf8')) as {
+          diagnosis: { code: string; failureClass: string };
+          quoteAttempt: { statusCode: number; ok: boolean; errorCode: string };
+          afterSnapshotStatus: { afterDiagnosticsAvailable: boolean; afterLastFailureCategory: string };
+          deltas: {
+            countersAvailable: boolean;
+            vendorRequestsTotalDelta: number;
+            vendorSuccessesDelta: number;
+            providerFailuresDelta: number;
+            captureFileCreated: boolean;
+            armMarkerConsumed: boolean;
+          };
+          capturedDocSummary: { httpStatus: number; responseStatus: string };
+        };
+        assert.equal(report.diagnosis.code, 'CAPTURE_WRITTEN_BUT_LOCAL_QUOTE_FAILED');
+        assert.equal(report.diagnosis.failureClass, 'QUOTE_REQUEST_FAILURE');
+        assert.equal(report.quoteAttempt.statusCode, 502);
+        assert.equal(report.quoteAttempt.ok, false);
+        assert.equal(report.quoteAttempt.errorCode, 'STALE_DATA_SUPPRESSED');
+        assert.equal(report.afterSnapshotStatus.afterDiagnosticsAvailable, true);
+        assert.equal(report.afterSnapshotStatus.afterLastFailureCategory, 'STALE_DATA_SUPPRESSED');
+        assert.equal(report.deltas.countersAvailable, true);
+        assert.equal(report.deltas.vendorRequestsTotalDelta, 1);
+        assert.equal(report.deltas.vendorSuccessesDelta, 0);
+        assert.equal(report.deltas.providerFailuresDelta, 1);
+        assert.equal(report.deltas.captureFileCreated, true);
+        assert.equal(report.deltas.armMarkerConsumed, true);
+        assert.equal(report.capturedDocSummary.httpStatus, 200);
+        assert.equal(report.capturedDocSummary.responseStatus, 'success');
+        assert.equal(staleCalls.length, 1, 'Must issue strictly one vendor request even on HTTP 502');
+      } finally {
+        await staleDaemon.handle.shutdown();
+      }
+
+      // Helper for mock local HTTP daemon scenarios (Subtests 4, 5, 6, 7)
+      const withMockServer = async (
+        handler: (
+          reqPath: string,
+          method: string,
+          state: { healthCalls: number; diagCalls: number; quoteCalls: number },
+        ) => { status: number; contentType?: string; body: string },
+        fn: (port: number, state: { healthCalls: number; diagCalls: number; quoteCalls: number }) => Promise<void>,
+      ) => {
+        const state = { healthCalls: 0, diagCalls: 0, quoteCalls: 0 };
+        const server = createServer((req, res) => {
+          const finish = () => {
+            const urlPath = (req.url ?? '/').split('?')[0] ?? '/';
+            const method = req.method ?? 'GET';
+            if (urlPath === '/v1/health') state.healthCalls++;
+            if (urlPath === '/v1/diagnostics') state.diagCalls++;
+            if (urlPath === '/v1/quotes' && method === 'POST') state.quoteCalls++;
+            const reply = handler(urlPath, method, state);
+            const buf = Buffer.from(reply.body, 'utf8');
+            res.writeHead(reply.status, {
+              'Content-Type': reply.contentType ?? 'application/json',
+              'Content-Length': String(buf.length),
+              Connection: 'close',
+            });
+            res.end(buf);
+          };
+          req.on('data', () => {
+            // Drain incoming request body so Windows .NET HttpWebRequest does not receive TCP RST on POST
+          });
+          req.on('end', finish);
+        });
+        await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', () => resolveListen()));
+        const addr = server.address();
+        const port = typeof addr === 'object' && addr !== null ? addr.port : 0;
+        try {
+          await fn(port, state);
+        } finally {
+          await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+        }
+      };
+
+      const validHealthJson = JSON.stringify({
+        service: 'UP',
+        providerConfiguration: 'CONFIGURED',
+        liveProviderConnectivity: 'NOT_CHECKED_PRE_ACCESS',
+        providerQualification: 'SYNTHETIC_ONLY_NOT_LIVE_QUALIFIED',
+        contractVersion: 2,
+      });
+      const validDiagBeforeJson = JSON.stringify({
+        providerState: 'CONFIGURED',
+        vendorEgressMode: 'IPD_SERVER_HTTPS',
+        credentialResolutionOutcome: 'CONFIGURED_NOT_RESOLVED',
+        authLatched: false,
+        requestCounters: {
+          quoteRequests: 0,
+          quoteCacheHits: 0,
+          vendorRequestsTotal: 0,
+          vendorSuccesses: 0,
+          providerFailures: 0,
+        },
+        quoteCache: { entries: 0 },
+        persistence: { restoreStatus: 'DISABLED', quotesRestored: 0 },
+      });
+      const validFreshnessJson = JSON.stringify({
+        cacheState: 'MISS',
+        verdict: 'UNKNOWN',
+        calendarMode: 'LEGACY_ELAPSED_UNQUALIFIED',
+        calendarAssessment: 'NOT_CONFIGURED',
+      });
+
+      // Subtest 4: Missing `body` / `$null` `$after.diagnostics` (exact line-1231 crash reproducer)
+      //            AFTER /v1/health returns 401 so Get-D18Snapshot leaves $after.diagnostics = $null!
+      const layoutNullDiag = createSyntheticInstallRoot(join(tmpDir, 'case-null-after-diag'), {
+        includePidManifest: true,
+        includeDaemonLogs: true,
+      });
+      assert.equal(armDepthCapture(layoutNullDiag.capturePath), true);
+      await withMockServer(
+        (path, method, state) => {
+          if (path === '/v1/health') {
+            if (state.healthCalls === 1) return { status: 200, body: validHealthJson };
+            // On AFTER snapshot, return 401 -> Get-D18Snapshot does not probe /v1/diagnostics -> $after.diagnostics = $null!
+            return { status: 401, body: JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'Expired' } }) };
+          }
+          if (path === '/v1/diagnostics') return { status: 200, body: validDiagBeforeJson };
+          if (path === '/v1/freshness') return { status: 200, body: validFreshnessJson };
+          if (path === '/v1/trace/ring') return { status: 200, body: JSON.stringify({ entries: [] }) };
+          if (path === '/v1/quotes' && method === 'POST') {
+            // Simulate capture written + .arm removed before local HTTP 502
+            writeFileSync(
+              layoutNullDiag.capturePath,
+              JSON.stringify({
+                captureSchemaVersion: 2,
+                capturedAtUtc: '2026-11-29T07:15:00.573Z',
+                httpStatus: 200,
+                responseStatus: 'success',
+                requestedSecurityIds: ['1412'],
+                instrumentsInResponse: 1,
+                quotes: [{ segment: 'NSE_EQ', securityId: '1412', depthState: 'object' }],
+              }),
+              'utf8',
+            );
+            const armPath = depthCaptureArmMarkerPath(layoutNullDiag.capturePath);
+            if (existsSync(armPath)) unlinkSync(armPath);
+            return {
+              status: 502,
+              body: JSON.stringify({ error: { code: 'STALE_DATA_SUPPRESSED', message: 'Quote suppressed as stale' } }),
+            };
+          }
+          return { status: 404, body: '{}' };
+        },
+        async (port, state) => {
+          const outFile = join(layoutNullDiag.diagnosticsRoot, '02-null-after-diag.json');
+          const res = await runPs51Async(
+            [
+              '-File', SCRIPT_B,
+              '-InstallRoot', layoutNullDiag.installRoot,
+              '-RuntimeRoot', layoutNullDiag.runtimeRoot,
+              '-LogRoot', layoutNullDiag.logRoot,
+              '-CapturePath', layoutNullDiag.capturePath,
+              '-BindAddress', '127.0.0.1',
+              '-MarketDataPort', String(port),
+              '-SendSingleQuote',
+              '-OutputFile', outFile,
+              '-NoPause',
+            ],
+            { IIPS_MARKET_DATA_TRANSPORT_TOKEN: token },
+          );
+          assert.equal(res.status, 3, `Null $after.diagnostics must NOT throw PropertyNotFoundException (exit 3):\n${res.stdout}\n${res.stderr}`);
+          assert.equal(res.stdout.includes('PropertyNotFoundException'), false);
+          assertNoSecretLeaked('Subtest 4 null-after-diag', res.stdout, res.stderr, outFile);
+          const report = JSON.parse(readFileSync(outFile, 'utf8')) as {
+            diagnosis: { code: string; failureClass: string };
+            quoteAttempt: { statusCode: number; errorCode: string };
+            after: { diagnostics: unknown };
+            afterSnapshotStatus: { afterDiagnosticsAvailable: boolean; afterCountersAvailable: boolean; afterHealthStatusCode: number };
+            deltas: {
+              countersAvailable: boolean;
+              vendorRequestsTotalDelta: unknown;
+              providerFailuresDelta: unknown;
+              captureFileCreated: boolean;
+              armMarkerConsumed: boolean;
+            };
+          };
+          assert.equal(report.diagnosis.code, 'CAPTURE_WRITTEN_BUT_LOCAL_QUOTE_FAILED');
+          assert.equal(report.diagnosis.failureClass, 'QUOTE_REQUEST_FAILURE');
+          assert.equal(report.quoteAttempt.statusCode, 502);
+          assert.equal(report.quoteAttempt.errorCode, 'STALE_DATA_SUPPRESSED');
+          assert.equal(report.after.diagnostics, null);
+          assert.equal(report.afterSnapshotStatus.afterDiagnosticsAvailable, false);
+          assert.equal(report.afterSnapshotStatus.afterCountersAvailable, false);
+          assert.equal(report.afterSnapshotStatus.afterHealthStatusCode, 401);
+          assert.equal(report.deltas.countersAvailable, false);
+          assert.equal(report.deltas.vendorRequestsTotalDelta, null, 'Missing counter delta must be null, never fabricated 0');
+          assert.equal(report.deltas.providerFailuresDelta, null, 'Missing counter delta must be null, never fabricated 0');
+          assert.equal(report.deltas.captureFileCreated, true);
+          assert.equal(report.deltas.armMarkerConsumed, true);
+          assert.equal(state.quoteCalls, 1, 'Strictly one quote request must be issued');
+        },
+      );
+
+      // Subtest 5: HTTP 502 error response with absent (empty) body AND malformed HTML body -> after-snapshot still executes!
+      for (const variant of [
+        { name: 'empty-body', contentType: 'text/plain', body: '' },
+        { name: 'malformed-html', contentType: 'text/html', body: '<html><body>502 Bad Gateway</body></html>' },
+      ]) {
+        const layoutErr = createSyntheticInstallRoot(join(tmpDir, `case-502-${variant.name}`), {
+          includePidManifest: true,
+          includeDaemonLogs: true,
+        });
+        assert.equal(armDepthCapture(layoutErr.capturePath), true);
+        await withMockServer(
+          (path, method, state) => {
+            if (path === '/v1/health') return { status: 200, body: validHealthJson };
+            if (path === '/v1/diagnostics') {
+              if (state.diagCalls === 1) return { status: 200, body: validDiagBeforeJson };
+              return {
+                status: 200,
+                body: JSON.stringify({
+                  providerState: 'CONFIGURED',
+                  vendorEgressMode: 'IPD_SERVER_HTTPS',
+                  credentialResolutionOutcome: 'RESOLVED_OK',
+                  authLatched: false,
+                  lastFailureCategory: 'HTTP_ERROR',
+                  requestCounters: {
+                    quoteRequests: 1,
+                    quoteCacheHits: 0,
+                    vendorRequestsTotal: 1,
+                    vendorSuccesses: 0,
+                    providerFailures: 1,
+                  },
+                  quoteCache: { entries: 0 },
+                  persistence: { restoreStatus: 'DISABLED', quotesRestored: 0 },
+                }),
+              };
+            }
+            if (path === '/v1/freshness') return { status: 200, body: validFreshnessJson };
+            if (path === '/v1/trace/ring') return { status: 200, body: JSON.stringify({ entries: [] }) };
+            if (path === '/v1/quotes' && method === 'POST') {
+              return { status: 502, contentType: variant.contentType, body: variant.body };
+            }
+            return { status: 404, body: '{}' };
+          },
+          async (port, state) => {
+            const outFile = join(layoutErr.diagnosticsRoot, `02-502-${variant.name}.json`);
+            const res = await runPs51Async(
+              [
+                '-File', SCRIPT_B,
+                '-InstallRoot', layoutErr.installRoot,
+                '-RuntimeRoot', layoutErr.runtimeRoot,
+                '-LogRoot', layoutErr.logRoot,
+                '-CapturePath', layoutErr.capturePath,
+                '-BindAddress', '127.0.0.1',
+                '-MarketDataPort', String(port),
+                '-SendSingleQuote',
+                '-OutputFile', outFile,
+                '-NoPause',
+              ],
+              { IIPS_MARKET_DATA_TRANSPORT_TOKEN: token },
+            );
+            assert.equal(res.status, 3, `502 ${variant.name} must exit 3 cleanly:\n${res.stdout}\n${res.stderr}`);
+            assertNoSecretLeaked(`Subtest 5 ${variant.name}`, res.stdout, res.stderr, outFile);
+            const report = JSON.parse(readFileSync(outFile, 'utf8')) as {
+              diagnosis: { code: string; failureClass: string };
+              quoteAttempt: { statusCode: number; ok: boolean; responseBody: unknown; errorCode: unknown };
+              afterSnapshotStatus: { afterDiagnosticsAvailable: boolean; afterLastFailureCategory: string };
+              deltas: { countersAvailable: boolean; providerFailuresDelta: number; vendorRequestsTotalDelta: number };
+            };
+            assert.equal(report.diagnosis.code, 'VENDOR_REQUEST_FAILED_NON_2XX');
+            assert.equal(report.diagnosis.failureClass, 'QUOTE_REQUEST_FAILURE');
+            assert.equal(report.quoteAttempt.statusCode, 502);
+            assert.equal(report.quoteAttempt.ok, false);
+            assert.equal(report.quoteAttempt.responseBody, null);
+            assert.equal(report.quoteAttempt.errorCode, null);
+            assert.equal(report.afterSnapshotStatus.afterDiagnosticsAvailable, true, 'After-snapshot must still execute');
+            assert.equal(report.afterSnapshotStatus.afterLastFailureCategory, 'HTTP_ERROR');
+            assert.equal(report.deltas.countersAvailable, true);
+            assert.equal(report.deltas.vendorRequestsTotalDelta, 1);
+            assert.equal(report.deltas.providerFailuresDelta, 1);
+            assert.equal(state.diagCalls, 2, 'Diagnostics must be queried both before and after 502 quote');
+            assert.equal(state.quoteCalls, 1, 'Strictly one quote request must be issued');
+          },
+        );
+      }
+
+      // Subtest 6: Report generation after diagnostic implementation exception (distinct from quote failure, preserves quoteAttempt)
+      const layoutExc = createSyntheticInstallRoot(join(tmpDir, 'case-diag-exception'), {
+        includePidManifest: true,
+        includeDaemonLogs: true,
+      });
+      assert.equal(armDepthCapture(layoutExc.capturePath), true);
+      await withMockServer(
+        (path, method) => {
+          if (path === '/v1/health') return { status: 200, body: validHealthJson };
+          if (path === '/v1/diagnostics') return { status: 200, body: validDiagBeforeJson };
+          if (path === '/v1/freshness') return { status: 200, body: validFreshnessJson };
+          if (path === '/v1/trace/ring') return { status: 200, body: JSON.stringify({ entries: [] }) };
+          if (path === '/v1/quotes' && method === 'POST') {
+            return { status: 502, body: JSON.stringify({ error: { code: 'STALE_DATA_SUPPRESSED', message: 'Stale' } }) };
+          }
+          return { status: 404, body: '{}' };
+        },
+        async (port, state) => {
+          const outFile = join(layoutExc.diagnosticsRoot, '02-diag-exception.json');
+          const harness = join(tmpDir, 'run-diag-b-exc.ps1');
+          writeFileSync(
+            harness,
+            [
+              'function Start-Sleep { param([int]$Milliseconds) throw ([System.InvalidOperationException]::new("Simulated post-quote diagnostic fault")) }',
+              `& '${SCRIPT_B.replace(/'/g, "''")}' ` +
+                `-InstallRoot '${layoutExc.installRoot.replace(/'/g, "''")}' ` +
+                `-RuntimeRoot '${layoutExc.runtimeRoot.replace(/'/g, "''")}' ` +
+                `-LogRoot '${layoutExc.logRoot.replace(/'/g, "''")}' ` +
+                `-CapturePath '${layoutExc.capturePath.replace(/'/g, "''")}' ` +
+                `-BindAddress '127.0.0.1' -MarketDataPort ${port} -SendSingleQuote ` +
+                `-OutputFile '${outFile.replace(/'/g, "''")}' -NoPause`,
+              'exit $LASTEXITCODE',
+            ].join('\n'),
+            'utf8',
+          );
+          const res = await runPs51Async(['-File', harness], { IIPS_MARKET_DATA_TRANSPORT_TOKEN: token });
+          assert.equal(res.status, 1, `Diagnostic exception must exit 1:\n${res.stdout}\n${res.stderr}`);
+          assert.equal(existsSync(outFile), true, 'Report MUST still be written on diagnostic exception');
+          assertNoSecretLeaked('Subtest 6 diag-exception', res.stdout, res.stderr, outFile);
+          const report = JSON.parse(readFileSync(outFile, 'utf8')) as {
+            diagnosis: { code: string; failureClass: string };
+            error: { stage: string; failureClass: string; exceptionType: string };
+            before: { health: { statusCode: number } };
+            quoteAttempt: { statusCode: number; errorCode: string };
+          };
+          assert.equal(report.diagnosis.code, 'UNHANDLED_DIAGNOSTIC_ERROR');
+          assert.equal(report.diagnosis.failureClass, 'DIAGNOSTIC_IMPLEMENTATION_ERROR');
+          assert.equal(report.error.stage, '04-after-snapshot');
+          assert.equal(report.error.failureClass, 'DIAGNOSTIC_IMPLEMENTATION_ERROR');
+          assert.equal(report.error.exceptionType, 'System.InvalidOperationException');
+          assert.equal(report.before.health.statusCode, 200, 'Before snapshot must be preserved in exception report');
+          assert.equal(report.quoteAttempt.statusCode, 502, 'Quote 502 attempt must be preserved in exception report');
+          assert.equal(report.quoteAttempt.errorCode, 'STALE_DATA_SUPPRESSED');
+          assert.equal(state.quoteCalls, 1, 'Must never issue a second quote request');
+        },
+      );
+
+      // Subtest 7: Preservation of existing immutable capture evidence + zero quote requests in read-only mode
+      const layoutImmutable = createSyntheticInstallRoot(join(tmpDir, 'case-immutable-evidence'), {
+        includePidManifest: true,
+        includeDaemonLogs: true,
+      });
+      const existingEvidence = JSON.stringify({
+        captureSchemaVersion: 2,
+        capturedAtUtc: '2026-11-29T07:15:00.573Z',
+        httpStatus: 200,
+        responseStatus: 'success',
+        requestedSecurityIds: ['1412'],
+        instrumentsInResponse: 1,
+        quotes: [{ segment: 'NSE_EQ', securityId: '1412', depthState: 'object' }],
+      });
+      writeFileSync(layoutImmutable.capturePath, existingEvidence, 'utf8');
+      const immutableShaBefore = sha256File(layoutImmutable.capturePath);
+      const immutableArmPath = depthCaptureArmMarkerPath(layoutImmutable.capturePath);
+      assert.equal(existsSync(immutableArmPath), false);
+
+      await withMockServer(
+        (path, method) => {
+          if (path === '/v1/health') return { status: 200, body: validHealthJson };
+          if (path === '/v1/diagnostics') return { status: 200, body: validDiagBeforeJson };
+          if (path === '/v1/freshness') return { status: 200, body: validFreshnessJson };
+          if (path === '/v1/trace/ring') return { status: 200, body: JSON.stringify({ entries: [] }) };
+          if (path === '/v1/quotes' && method === 'POST') {
+            return { status: 502, body: JSON.stringify({ error: { code: 'STALE_DATA_SUPPRESSED', message: 'Stale' } }) };
+          }
+          return { status: 404, body: '{}' };
+        },
+        async (port, state) => {
+          const outReadOnly = join(layoutImmutable.diagnosticsRoot, '02-immutable-readonly.json');
+          const resRo = await runPs51Async(
+            [
+              '-File', SCRIPT_B,
+              '-InstallRoot', layoutImmutable.installRoot,
+              '-RuntimeRoot', layoutImmutable.runtimeRoot,
+              '-LogRoot', layoutImmutable.logRoot,
+              '-CapturePath', layoutImmutable.capturePath,
+              '-BindAddress', '127.0.0.1',
+              '-MarketDataPort', String(port),
+              '-OutputFile', outReadOnly,
+              '-NoPause',
+            ],
+            { IIPS_MARKET_DATA_TRANSPORT_TOKEN: token },
+          );
+          assert.equal(resRo.status, 3, `Read-only with absent .arm must exit 3 with blocker:\n${resRo.stdout}\n${resRo.stderr}`);
+          assert.equal(state.quoteCalls, 0, 'Read-only mode must issue ZERO quote requests');
+          assert.equal(sha256File(layoutImmutable.capturePath), immutableShaBefore, 'Existing capture file must remain untouched');
+          assert.equal(existsSync(immutableArmPath), false, '.arm marker must NOT be recreated');
+          assertNoSecretLeaked('Subtest 7 readonly', resRo.stdout, resRo.stderr, outReadOnly);
+        },
+      );
+    } finally {
+      resetDepthCaptureLatchForTests();
+      resetDepthCaptureDiagnosticsForTests();
       rmSync(tmpDir, { recursive: true, force: true });
     }
   });
