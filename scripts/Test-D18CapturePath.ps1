@@ -912,7 +912,7 @@ try {
         }
         if ($dpapiStatus -eq 'DECRYPTED_MALFORMED' -and (-not $tokenHealth.processScopeSet)) {
             $diagCode = 'HEALTH_AUTH_TOKEN_MALFORMED'
-            $diagDetail = "Decrypted DPAPI transport token at $($tokenHealth.dpapiTransportTokenPath) fails daemon credential syntax ($dpapiValidationCode: daemon requires printable ASCII with zero whitespace) and session IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset. No HTTP request was sent."
+            $diagDetail = "Decrypted DPAPI transport token at $($tokenHealth.dpapiTransportTokenPath) fails daemon credential syntax (${dpapiValidationCode}: daemon requires printable ASCII with zero whitespace) and session IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset. No HTTP request was sent."
         }
         if ($tokenHealth.processScopeSet -and (-not $tokenHealth.formatValid)) {
             $diagCode = 'HEALTH_AUTH_TOKEN_MALFORMED'
