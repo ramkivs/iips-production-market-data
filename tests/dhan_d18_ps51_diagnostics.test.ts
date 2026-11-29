@@ -1797,16 +1797,25 @@ describe('D-18 PowerShell 5.1 diagnostic remediation & regression tests', () => 
       ) => {
         const state = { healthCalls: 0, diagCalls: 0, quoteCalls: 0 };
         const server = createServer((req, res) => {
-          const urlPath = (req.url ?? '/').split('?')[0] ?? '/';
-          const method = req.method ?? 'GET';
-          if (urlPath === '/v1/health') state.healthCalls++;
-          if (urlPath === '/v1/diagnostics') state.diagCalls++;
-          if (urlPath === '/v1/quotes' && method === 'POST') state.quoteCalls++;
-          const reply = handler(urlPath, method, state);
-          res.writeHead(reply.status, {
-            'Content-Type': reply.contentType ?? 'application/json',
+          const finish = () => {
+            const urlPath = (req.url ?? '/').split('?')[0] ?? '/';
+            const method = req.method ?? 'GET';
+            if (urlPath === '/v1/health') state.healthCalls++;
+            if (urlPath === '/v1/diagnostics') state.diagCalls++;
+            if (urlPath === '/v1/quotes' && method === 'POST') state.quoteCalls++;
+            const reply = handler(urlPath, method, state);
+            const buf = Buffer.from(reply.body, 'utf8');
+            res.writeHead(reply.status, {
+              'Content-Type': reply.contentType ?? 'application/json',
+              'Content-Length': String(buf.length),
+              Connection: 'close',
+            });
+            res.end(buf);
+          };
+          req.on('data', () => {
+            // Drain incoming request body so Windows .NET HttpWebRequest does not receive TCP RST on POST
           });
-          res.end(reply.body);
+          req.on('end', finish);
         });
         await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', () => resolveListen()));
         const addr = server.address();
