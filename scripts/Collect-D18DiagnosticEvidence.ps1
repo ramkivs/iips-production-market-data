@@ -14,9 +14,12 @@
     STRICT GUARANTEES:
       - ZERO vendor requests (never calls POST /v1/quotes or POST /v1/connection/verify).
       - ZERO repository writes, git mutations, builds, or service start/stop actions.
-      - ZERO credential reads (never touches DPAPI carriers or decrypts secrets).
+      - ZERO credential creation, rotation, printing, or persistence (Diagnostic B uses
+        read-only in-memory decryption of the existing DPAPI transport token file when present
+        solely to authenticate loopback daemon HTTP probes, and never touches Dhan vendor
+        credentials).
       - ZERO secret leakage (multi-pattern redaction + explicit stripping of any active session
-        IIPS_MARKET_DATA_TRANSPORT_TOKEN before any file is written).
+        or DPAPI transport token before any file is written).
       - FAIL-CLOSED destination separation: refuses to write diagnostic bundles inside the D-18
         capture output directory or inside either git working tree.
 
@@ -425,6 +428,9 @@ try {
     $capturePathExit = $null
     $diagBError = $null
     $tokenPresent = -not [string]::IsNullOrWhiteSpace([string]$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN)
+    $dpapiTokenPath = Join-Path (Join-Path $RuntimeRoot 'secrets') 'market-data-transport-token.dpapi'
+    $dpapiTokenPresent = [bool](Test-Path -LiteralPath $dpapiTokenPath)
+    $hasAuthCredentialSource = ($tokenPresent -or $dpapiTokenPresent)
 
     if ($SkipDaemonHttpProbes) {
         $collectorWarnings.Add('Diagnostic B skipped by -SkipDaemonHttpProbes.')
@@ -442,23 +448,23 @@ try {
         Write-D18Utf8File -Path $capturePathFile -Content $skipDoc
         Write-D18Info 'Skipped daemon HTTP probes (-SkipDaemonHttpProbes).'
     }
-    if (-not $SkipDaemonHttpProbes -and -not $tokenPresent) {
-        $collectorWarnings.Add('Diagnostic B skipped because IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset in the collector session.')
+    if (-not $SkipDaemonHttpProbes -and -not $hasAuthCredentialSource) {
+        $collectorWarnings.Add('Diagnostic B skipped because neither DPAPI transport token file nor session IIPS_MARKET_DATA_TRANSPORT_TOKEN is present.')
         $skipDoc = ([pscustomobject]@{
             schemaVersion    = 1
             diagnostic       = 'D18_CAPTURE_PATH'
             skipped          = $true
-            reason           = 'IIPS_MARKET_DATA_TRANSPORT_TOKEN_UNSET_IN_COLLECTOR_SESSION'
+            reason           = 'NO_TRANSPORT_CREDENTIAL_SOURCE_PRESENT'
             noVendorRequests = $true
             diagnosis        = [pscustomobject]@{
                 code   = 'TRANSPORT_TOKEN_MISSING'
-                detail = 'IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset in this PowerShell window.'
+                detail = "Neither DPAPI transport token ($dpapiTokenPath) nor session IIPS_MARKET_DATA_TRANSPORT_TOKEN is present."
             }
         } | ConvertTo-Json -Depth 6) + "`n"
         Write-D18Utf8File -Path $capturePathFile -Content $skipDoc
-        Write-D18Warn 'Skipped daemon HTTP probes because IIPS_MARKET_DATA_TRANSPORT_TOKEN is unset in this PowerShell window.'
+        Write-D18Warn 'Skipped daemon HTTP probes because neither DPAPI transport token nor session IIPS_MARKET_DATA_TRANSPORT_TOKEN is present.'
     }
-    if (-not $SkipDaemonHttpProbes -and $tokenPresent) {
+    if (-not $SkipDaemonHttpProbes -and $hasAuthCredentialSource) {
         $global:LASTEXITCODE = 0
         try {
             & $scriptB -InstallRoot $InstallRoot -RuntimeRoot $RuntimeRoot -LogRoot $LogRoot `
@@ -584,6 +590,9 @@ try {
     $diagBRes = Get-D18Prop -Object $capturePathObj -Name 'diagnosis'
     $diagBCode = [string](Get-D18Prop -Object $diagBRes -Name 'code')
     $diagBDetail = [string](Get-D18Prop -Object $diagBRes -Name 'detail')
+    $diagBCredSel = Get-D18Prop -Object $capturePathObj -Name 'credentialSelection'
+    $diagBCredSource = [string](Get-D18Prop -Object $diagBCredSel -Name 'selectedSource')
+    $diagBSessionDiffers = Get-D18Prop -Object $diagBCredSel -Name 'sessionDiffersFromDpapi'
     $diagASummary = Get-D18Prop -Object $envProcObj -Name 'summary'
     $diagAOutcome = [string](Get-D18Prop -Object $diagASummary -Name 'outcome')
 
@@ -621,6 +630,9 @@ try {
 
     if ($null -ne $diagBRes) {
         $summaryLines.Add("Capture-Path Preflight : $diagBCode")
+        if (-not [string]::IsNullOrWhiteSpace($diagBCredSource)) {
+            $summaryLines.Add("Auth Credential Source : $diagBCredSource (sessionDiffersFromDpapi=$diagBSessionDiffers)")
+        }
         $summaryLines.Add("Preflight Detail       : $diagBDetail")
     }
     if ($collectorWarnings.Count -gt 0) {
@@ -695,10 +707,11 @@ try {
         diagnosticAExitCode       = $envProcExit
         diagnosticAReportPresent  = [bool]$diagAReportPresent
         diagnosticAOutcome        = $diagAOutcome
-        diagnosticBExitCode       = $capturePathExit
-        diagnosticBReportPresent  = [bool]$diagBReportPresent
-        diagnosticBCode           = $diagBCode
-        pidManifestPresent        = [bool]$pidManifestPresent
+        diagnosticBExitCode          = $capturePathExit
+        diagnosticBReportPresent     = [bool]$diagBReportPresent
+        diagnosticBCode              = $diagBCode
+        diagnosticBCredentialSource  = $diagBCredSource
+        pidManifestPresent           = [bool]$pidManifestPresent
         collectorWarnings         = $collectorWarnings.ToArray()
         artifacts                 = $artifactEntries.ToArray()
     }
