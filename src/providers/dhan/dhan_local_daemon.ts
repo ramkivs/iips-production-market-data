@@ -58,6 +58,10 @@ import {
   DhanInstrumentMapping,
   DhanInstrumentRegistry,
 } from './dhan_instrument_map.js';
+import {
+  canonicalListingSeriesByIsin,
+  canonicalSeriesAliasForBseMapping,
+} from './dhan_p7_canonical_series.js';
 import { WindowsDpapiHostVaultBackend } from './dhan_dpapi_vault_backend.js';
 import {
   DisabledWindowsHostVaultBackend,
@@ -380,6 +384,9 @@ export function loadGovernedP7InstrumentRegistry(explicitManifestPath?: string):
   const parsed = JSON.parse(readFileSync(manifestFile, 'utf8')) as {
     records?: ReadonlyArray<{
       disposition?: string;
+      exchange?: string;
+      isin?: string;
+      series?: string;
       mapping?: DhanInstrumentMapping;
     }>;
   };
@@ -387,9 +394,28 @@ export function loadGovernedP7InstrumentRegistry(explicitManifestPath?: string):
     return registry;
   }
 
+  // W06 INFY gap (STL-04-W06-20261130T084608Z): the Dhan master carries the BSE settlement
+  // group (A/B) in the SERIES column of BSE rows, so P7 keyed every BSE_EQ mapping by that
+  // group label while IIPS listing identities use the canonical listing series evidenced by
+  // the same ISIN's NSE row in the same retained master (EQ for cash equity). Register that
+  // same-ISIN canonical series as an alias of the one existing BSE row, so exact-identity
+  // requests carrying the canonical series resolve to the SAME authoritative mapping
+  // (e.g. EQ_INFY_IN|BSE_EQ|ISIN:INE009A01021:EQ -> dhanSecurityId 500209).
+  // Pure, deterministic, fail-closed; the published manifest evidence is never altered.
+  const canonicalByIsin = canonicalListingSeriesByIsin(parsed.records);
+
   for (const record of parsed.records) {
     if (record.disposition === 'QUALIFIED' && record.mapping) {
       registry.register(record.mapping);
+      const alias = canonicalSeriesAliasForBseMapping(record.mapping, canonicalByIsin);
+      if (alias) {
+        registry.registerCanonicalSeriesAlias(
+          record.mapping.companyId,
+          record.mapping.exchangeSegment,
+          record.mapping.isin ?? '',
+          alias,
+        );
+      }
     }
   }
   return registry;

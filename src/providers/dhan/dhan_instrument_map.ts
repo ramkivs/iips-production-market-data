@@ -130,6 +130,17 @@ export class DhanInstrumentRegistry {
   private readonly bySecurityListingKey = new Map<string, DhanInstrumentMapping>();
   /** Provider instrument identity is scoped to (exchangeSegment, dhanSecurityId). */
   private readonly bySecurityKey = new Map<string, string>();
+  /**
+   * Canonical listing-series aliases: aliasKey -> owning listingKey.
+   *
+   * A BSE cash-equity row qualified from the Dhan master is keyed by the BSE settlement
+   * group (e.g. series `A`), while the same ISIN's NSE row in the same master carries the
+   * canonical listing series (`EQ`) that IIPS listing identities use. `registerCanonicalSeriesAlias`
+   * records that same-ISIN vendor-evidenced canonical series as an alias of the ONE existing
+   * row for (companyId, segment, isin) — it never creates a row, never changes a
+   * dhanSecurityId and never overrides a real mapping key.
+   */
+  private readonly canonicalSeriesAliases = new Map<string, string>();
 
   private static keyOf(companyId: string, exchangeSegment: DhanExchangeSegment, isin?: string, series?: string): string {
     return `${companyId.trim().toUpperCase()}|${exchangeSegment}|${(isin ?? '').trim().toUpperCase()}|${(series ?? '').trim().toUpperCase()}`;
@@ -244,6 +255,36 @@ export class DhanInstrumentRegistry {
 
   public registerAll(mappings: readonly DhanInstrumentMapping[]): void {
     for (const m of mappings) this.register(m);
+  }
+
+  /**
+   * Registers a canonical listing-series alias for an already-registered mapping row.
+   *
+   * Fail-closed rules (returns false, registering nothing, when any does not hold):
+   *   - exactly ONE row exists for (companyId, exchangeSegment, isin);
+   *   - the alias key is not already a real registered mapping (a real mapping always wins);
+   *   - the alias key is not already aliased.
+   * Returns true when the alias is registered or needs no registration (alias == owner series).
+   */
+  public registerCanonicalSeriesAlias(
+    companyId: string,
+    exchangeSegment: DhanExchangeSegment,
+    isin: string,
+    canonicalSeries: string,
+  ): boolean {
+    const key = (companyId || '').trim().toUpperCase();
+    const isinNorm = (isin || '').trim().toUpperCase();
+    const seriesNorm = (canonicalSeries || '').trim().toUpperCase();
+    if (!key || !isinNorm || !seriesNorm) return false;
+    const matches = this.listFor(`${key}|${exchangeSegment}|${isinNorm}|`);
+    if (matches.length !== 1) return false;
+    const ownerKey = DhanInstrumentRegistry.keyOf(key, exchangeSegment, isinNorm, DhanInstrumentRegistry.seriesOf(matches[0]!));
+    const aliasKey = DhanInstrumentRegistry.keyOf(key, exchangeSegment, isinNorm, seriesNorm);
+    if (aliasKey === ownerKey) return true;
+    if (this.bySecurityListingKey.has(aliasKey)) return false;
+    if (this.canonicalSeriesAliases.has(aliasKey)) return true;
+    this.canonicalSeriesAliases.set(aliasKey, ownerKey);
+    return true;
   }
 
   public get size(): number {
@@ -382,16 +423,30 @@ export class DhanInstrumentRegistry {
   ): DhanInstrumentResolution {
     const key = (companyId || '').trim().toUpperCase();
     if (this.bySecurityListingKey.size === 0) return DhanInstrumentRegistry.emptyResult(companyId);
-    const mapping = this.bySecurityListingKey.get(
-      DhanInstrumentRegistry.keyOf(key, exchangeSegment, identity.isin, identity.series),
-    );
+    const directKey = DhanInstrumentRegistry.keyOf(key, exchangeSegment, identity.isin, identity.series);
+    let mapping = this.bySecurityListingKey.get(directKey);
+    // Canonical listing-series alias (BSE group label -> same-ISIN NSE listing series):
+    // the alias still requires the complete security identity (company + segment + ISIN);
+    // only the series label is bridged, to the SAME registered row. No partial fallback.
+    let viaCanonicalAlias = false;
+    if (!mapping) {
+      const ownerKey = this.canonicalSeriesAliases.get(directKey);
+      if (ownerKey) {
+        mapping = this.bySecurityListingKey.get(ownerKey);
+        viaCanonicalAlias = mapping !== undefined;
+      }
+    }
     if (!mapping) {
       return DhanInstrumentRegistry.notFound(
         companyId,
         `exact security identity ${identity.securityId} of companyId '${companyId}' on segment ${exchangeSegment}`,
       );
     }
-    if (mapping.securityId !== undefined && mapping.securityId.trim().toUpperCase() !== identity.securityId.toUpperCase()) {
+    if (
+      !viaCanonicalAlias &&
+      mapping.securityId !== undefined &&
+      mapping.securityId.trim().toUpperCase() !== identity.securityId.toUpperCase()
+    ) {
       return {
         status: 'UNRESOLVED',
         reason: 'AMBIGUOUS_MAPPING',
