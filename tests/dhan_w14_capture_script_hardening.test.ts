@@ -525,6 +525,8 @@ describe('W-14 one-time capture fixes — four corrections (offline)', () => {
     assert.match(txt, /VENDOR_429_SIGNAL_IN_RESPONSE_BODY/);
     assert.match(txt, /STOPPED_ON_HTTP_429/);
     assert.match(txt, /unattemptedIdentities/);
+    assert.match(txt, /PSObject\.Properties\['envelope'\]/, 'non-200 daemon error envelopes may omit envelope under StrictMode');
+    assert.match(txt, /provenance\s+= \$responseProvenance/);
     assert.match(txt, /no automatic retry or further quote requests/);
     const wrapper = readFileSync(resolve('operator-scripts/Invoke-W14WithDaemonMonitor.ps1'), 'utf8');
     assert.match(wrapper, /DelayMsBetweenQuotes = 1100/);

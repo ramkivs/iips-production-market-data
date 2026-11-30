@@ -960,7 +960,18 @@ try {
         $responseBodyParsed = $null
         try { $responseBodyParsed = $responseBody | ConvertFrom-Json -ErrorAction Stop } catch { $responseBodyParsed = $responseBody }
 
-        # Per-instrument accounting record — distinguish all categories explicitly
+        # Per-instrument accounting record — distinguish all categories explicitly.
+        # Non-200 daemon error JSON commonly has {error:{...}} and no envelope;
+        # under StrictMode access optional JSON properties through PSObject.Properties.
+        $responseProvenance = $null
+        if ($null -ne $validation.rawParsed) {
+            $envelopeProperty = $validation.rawParsed.PSObject.Properties['envelope']
+            if ($null -ne $envelopeProperty -and $null -ne $envelopeProperty.Value) {
+                $provenanceProperty = $envelopeProperty.Value.PSObject.Properties['provenance']
+                if ($null -ne $provenanceProperty) { $responseProvenance = $provenanceProperty.Value }
+            }
+        }
+
         $results.Add([pscustomobject]@{
             index               = $idx
             requestedIdentity   = [pscustomobject]@{ companyId = $id.companyId; securityId = $id.securityId; exchangeSegment = $id.exchangeSegment }
@@ -992,7 +1003,7 @@ try {
             durationMs          = $elapsedMs
             # Explicit cache/provenance fields — do not invent data
             freshness           = $validation.freshness
-            provenance          = if ($validation.rawParsed -and $validation.rawParsed.envelope -and $validation.rawParsed.envelope.provenance) { $validation.rawParsed.envelope.provenance } else { $null }
+            provenance          = $responseProvenance
             limitationNote      = $validation.limitationNote
         })
 
