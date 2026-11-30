@@ -514,6 +514,20 @@ describe('W-14 one-time capture fixes — four corrections (offline)', () => {
     assert.ok(txt.includes('INCOMPLETE EVIDENCE') && txt.includes('⛔') || txt.includes('INCOMPLETE EVIDENCE'), 'final verdict must flag incomplete evidence');
   });
 
+  it('rate-limit safeguards pace requests and stop/report on daemon or vendor 429 signals', () => {
+    const txt = scriptText();
+    assert.match(txt, /DelayMsBetweenQuotes = 1100/);
+    assert.match(txt, /if \(\$DelayMsBetweenQuotes -lt 1100\)/);
+    assert.match(txt, /\$httpStatus -eq 429 -or \$vendorRateLimitSignal/);
+    assert.match(txt, /VENDOR_429_SIGNAL_IN_RESPONSE_BODY/);
+    assert.match(txt, /STOPPED_ON_HTTP_429/);
+    assert.match(txt, /unattemptedIdentities/);
+    assert.match(txt, /no automatic retry or further quote requests/);
+    const wrapper = readFileSync(resolve('operator-scripts/Invoke-W14WithDaemonMonitor.ps1'), 'utf8');
+    assert.match(wrapper, /DelayMsBetweenQuotes = 1100/);
+    assert.match(wrapper, /-DelayMsBetweenQuotes '\s*\+ \[string\]\$DelayMsBetweenQuotes/);
+  });
+
   it('script preserves canonical endpoint and 96 identity file references', () => {
     const txt = scriptText();
     assert.ok(txt.includes('/v1/quotes'), 'must preserve /v1/quotes endpoint');

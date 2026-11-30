@@ -40,7 +40,8 @@
     Live machine log dir. Defaults to H:\IIPS\runtime\logs (Windows host).
 
 .PARAMETER DelayMsBetweenQuotes
-    Throttle between sequential requests. Default 250 ms.
+    Minimum delay between sequential requests. Values below 1100 ms are raised to 1100 ms
+    to leave headroom under the daemon's shared 60-requests-per-minute budget. Default 1100 ms.
 
 .PARAMETER RequestTimeoutSec
     HttpClient.Timeout per request. Default 35 s.
@@ -72,13 +73,20 @@ param(
     [string]$IdentityTxtPath = '',
     [string]$EvidenceMirrorDir = '',
     [string]$RuntimeLogsDir = 'H:\IIPS\runtime\logs',
-    [ValidateRange(0, 10000)][int]$DelayMsBetweenQuotes = 250,
+    [ValidateRange(0, 10000)][int]$DelayMsBetweenQuotes = 1100,
     [ValidateRange(5, 120)][int]$RequestTimeoutSec = 35,
     [switch]$BatchMode
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# Keep headroom under the daemon's shared 60 requests / rolling 60 seconds budget.
+# Clamp (rather than reject) legacy lower values so old invocations fail safe.
+if ($DelayMsBetweenQuotes -lt 1100) {
+    Write-Warning "DelayMsBetweenQuotes=$DelayMsBetweenQuotes ms is below the safe 1100 ms minimum; using 1100 ms."
+    $DelayMsBetweenQuotes = 1100
+}
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 0) BatchMode — explicit unsupported-path handling (no silent fallback)
@@ -826,6 +834,11 @@ $httpErrorCount = 0
 $evidenceWriteFailures = [System.Collections.Generic.List[object]]::new()
 # Vendor refresh cannot be confirmed from envelope alone — track as limitation
 $confirmedVendorRefreshes = 0
+$rateLimitStop = $false
+$rateLimitStatus = $null
+$rateLimitIdentity = $null
+$rateLimitSignalType = $null
+$unattemptedIdentityCount = 0
 $vendorRefreshLimitation = 'CANNOT_CONFIRM_FROM_ENVELOPE: quote envelope does not expose cache vs vendor egress; see /v1/diagnostics quoteCache for indirect evidence. No local 200 is proof of a live Dhan vendor call.'
 
 $client = New-DaemonClient -Token $TransportToken -TimeoutSec $RequestTimeoutSec
@@ -983,7 +996,22 @@ try {
             limitationNote      = $validation.limitationNote
         })
 
-        if ($DelayMsBetweenQuotes -gt 0 -and $idx -lt $identities.Count) {
+        $vendorRateLimitSignal = $false
+        if ($responseBody -and $responseBody -match '(?is)(vendor|upstream|dhan).{0,100}(429|too many requests|rate.?limit)|(429|too many requests|rate.?limit).{0,100}(vendor|upstream|dhan)') {
+            $vendorRateLimitSignal = $true
+        }
+        if ($httpStatus -eq 429 -or $vendorRateLimitSignal) {
+            # A daemon/vendor rate-limit response is actionable evidence: persist this response,
+            # then stop the broad sweep instead of retrying or continuing to pressure Dhan.
+            $rateLimitStop = $true
+            $rateLimitStatus = $httpStatus
+            $rateLimitIdentity = $id.companyId
+            $rateLimitSignalType = if ($httpStatus -eq 429) { 'DAEMON_HTTP_429' } else { 'VENDOR_429_SIGNAL_IN_RESPONSE_BODY' }
+            $unattemptedIdentityCount = $identities.Count - $idx
+            Write-Warning "HTTP 429 received for $($id.companyId); stopping sweep immediately. $unattemptedIdentityCount identities were not requested."
+            break
+        }
+        if ($idx -lt $identities.Count) {
             Start-Sleep -Milliseconds $DelayMsBetweenQuotes
         }
     }
@@ -991,6 +1019,12 @@ try {
     $client.Dispose()
 }
 
+$unattemptedIdentities = @()
+if ($rateLimitStop -and $unattemptedIdentityCount -gt 0) {
+    $unattemptedIdentities = @($identities | Select-Object -Skip $localRequestsMade | ForEach-Object {
+        [pscustomobject]@{ companyId = $_.companyId; securityId = $_.securityId; exchangeSegment = $_.exchangeSegment }
+    })
+}
 $runEndedAtUtc = [DateTime]::UtcNow
 $runEndedAtUtcIso = $runEndedAtUtc.ToString('o')
 $duration = $runEndedAtUtc - $runStartedAtUtc
@@ -1013,6 +1047,11 @@ $aggregate = [ordered]@{
     endedAtUtc                 = $runEndedAtUtcIso
     durationMs                 = [int]$duration.TotalMilliseconds
     instrumentCount            = $identities.Count
+    sweepStatus                = if ($rateLimitStop) { 'STOPPED_ON_HTTP_429' } else { 'COMPLETED' }
+    stopReason                 = if ($rateLimitStop) { 'Rate-limit response detected; no automatic retry or further quote requests.' } else { $null }
+    rateLimitResponse          = if ($rateLimitStop) { [ordered]@{ httpStatus = $rateLimitStatus; signalType = $rateLimitSignalType; companyId = $rateLimitIdentity; unattemptedIdentityCount = $unattemptedIdentityCount } } else { $null }
+    unattemptedIdentityCount   = $unattemptedIdentityCount
+    unattemptedIdentities      = @($unattemptedIdentities)
     # Request accounting — do NOT claim 96 local requests = 96 vendor requests; keep STALE separate
     accounting                 = [ordered]@{
         localRequestsMade      = $localRequestsMade
@@ -1028,12 +1067,12 @@ $aggregate = [ordered]@{
         vendorRefreshLimitation  = $vendorRefreshLimitation
     }
     evidenceIntegrity          = [ordered]@{
-        requiredResponses      = 96
+        requiredResponses      = $localRequestsMade
         persistedOk            = ($results | Where-Object { $_.evidencePersisted -eq $true }).Count
         persistedFail          = $evidenceWriteFailures.Count
-        isComplete             = ($evidenceWriteFailures.Count -eq 0)
+        isComplete             = (($localRequestsMade -eq $identities.Count) -and ($evidenceWriteFailures.Count -eq 0))
         failures               = @($evidenceWriteFailures.ToArray())
-        note                   = if ($evidenceWriteFailures.Count -eq 0) { 'All 96 per-instrument evidence files were persisted to all required destinations.' } else { "INCOMPLETE EVIDENCE: $($evidenceWriteFailures.Count) required response(s) could not be persisted to all mandatory destinations — run is incomplete and must be re-run or manually preserved. See failures[]." }
+        note                   = if ($evidenceWriteFailures.Count -gt 0) { "INCOMPLETE EVIDENCE: $($evidenceWriteFailures.Count) attempted response(s) could not be persisted to all mandatory destinations. See failures[]." } elseif ($rateLimitStop) { "PARTIAL SWEEP: all $localRequestsMade attempted response(s) were persisted; stopped on rate limit and $unattemptedIdentityCount identities were not requested." } else { 'All 96 per-instrument evidence files were persisted to all required destinations.' }
     }
     # Legacy flat fields for backwards compat with any parser expecting okCount/failCount
     localRequestsMade          = $localRequestsMade
@@ -1072,7 +1111,7 @@ try {
 # Summary — null-safe, correctly labelled UTC; distinct fresh/current vs stale; evidence integrity explicit
 $freshnessLine = "  Fresh/current (CURRENT)      : $freshCurrentCount   (counted as success — identity matched, ltp>0, freshness=CURRENT)"
 $staleLine = "  Stale kept (STALE)           : $staleKeptCount   (kept in evidence, NOT counted as success — cached beyond threshold)"
-$evidenceLine = if ($evidenceWriteFailures.Count -eq 0) { "  Evidence persisted         : 96/96 per-instrument files + aggregate + summary — COMPLETE (no write failures)" } else { "  Evidence persisted         : INCOMPLETE — $($evidenceWriteFailures.Count) write failure(s) — run has incomplete evidence and must not be treated as complete" }
+$evidenceLine = if ($evidenceWriteFailures.Count -eq 0 -and -not $rateLimitStop) { "  Evidence persisted         : 96/96 per-instrument files + aggregate + summary — COMPLETE (no write failures)" } elseif ($evidenceWriteFailures.Count -eq 0) { "  Evidence persisted         : $localRequestsMade/$localRequestsMade attempted response files + aggregate + summary — persisted; sweep is PARTIAL after rate limit ($unattemptedIdentityCount identities not requested)" } else { "  Evidence persisted         : INCOMPLETE — $($evidenceWriteFailures.Count) write failure(s) — run has incomplete evidence and must not be treated as complete" }
 $aggregateLine = if ($aggregateWriteOk) { "  Aggregated    : $aggregateFileName — $($writeTargets -join ' | ') — persisted OK" } else { "  Aggregated    : $aggregateFileName — FAILED to persist to all destinations — INCOMPLETE EVIDENCE: $aggregateWriteError" }
 $evidenceDetailLines = if ($evidenceWriteFailures.Count -gt 0) {
     "Evidence write failures (not transport failures — file persistence):`n" + (($evidenceWriteFailures | ForEach-Object { "  - [$($_.index)] $($_.requestedIdentity.companyId) $($_.requestedIdentity.securityId) $($_.requestedIdentity.exchangeSegment) : $($_.error)" }) -join "`n") + "`n"
@@ -1089,7 +1128,7 @@ Ended (UTC)     : $runEndedAtUtcIso
 Duration        : $([int]$duration.TotalMilliseconds) ms (avg $(if ($identities.Count -gt 0) {[int]($duration.TotalMilliseconds / $identities.Count)} else {0}) ms/quote, throttle ${DelayMsBetweenQuotes}ms between)
 Mode            : SEQUENTIAL — 96 × POST /v1/quotes (only supported execution path; BatchMode is diagnostic-probe-only and is blocked)
 
-Accounting (do NOT conflate local requests with vendor requests; STALE not counted as success):
+Sweep status   : $(if ($rateLimitStop) { "STOPPED ON HTTP 429 for $rateLimitIdentity; $unattemptedIdentityCount identities not attempted" } else { 'COMPLETED' })`nAccounting (do NOT conflate local requests with vendor requests; STALE not counted as success):
   Local requests made        : $localRequestsMade
   Local HTTP 200 responses   : $localHttp200Count
   HTTP error (non-200)       : $httpErrorCount
@@ -1129,6 +1168,7 @@ Notes:
   • Per-instrument daemon bodies were displayed above AND mirrored to file(s) where persistence succeeded.
 "@
 
+if ($rateLimitStop) { Write-Host "RATE LIMIT SAFEGUARD: stopped after HTTP 429; no more identities were requested." -ForegroundColor Red }
 Write-Host "`n=========================================="
 Write-Host $summary
 Write-Host '==========================================' -ForegroundColor $(if ($invalidQuoteCount -eq 0 -and $transportFailureCount -eq 0 -and $evidenceWriteFailures.Count -eq 0) { 'Green' } else { 'Yellow' })
@@ -1187,7 +1227,7 @@ if ($invalidQuoteCount -eq 0 -and $transportFailureCount -eq 0 -and $httpErrorCo
     Write-Host "  For operational assurance, inspect $aggregateFileName and daemon /v1/diagnostics / /v1/freshness." -ForegroundColor Green
 } elseif ($evidenceWriteFailures.Count -eq 0) {
     $freshMsg = if ($staleKeptCount -gt 0) { "$freshCurrentCount fresh/current + $staleKeptCount stale-kept (not success)" } else { "$freshCurrentCount fresh/current" }
-    Write-Host "`n⚠ SWEEP COMPLETE WITH ISSUES — $freshMsg valid, $invalidQuoteCount invalid, $transportFailureCount transport failures, $httpErrorCount HTTP errors of 96." -ForegroundColor Yellow
+    Write-Host "`n⚠ $(if ($rateLimitStop) { 'SWEEP STOPPED ON HTTP 429' } else { 'SWEEP COMPLETE WITH ISSUES' }) — $freshMsg valid, $invalidQuoteCount invalid, $transportFailureCount transport failures, $httpErrorCount HTTP errors; $unattemptedIdentityCount identities unattempted." -ForegroundColor Yellow
     Write-Host "  See per-instrument detail above and aggregated JSON $aggregateFileName for full bodies/errors." -ForegroundColor Yellow
     Write-Host "  STALE is kept but not counted as success; identity contradictions fail; evidence persisted OK." -ForegroundColor Yellow
     Write-Host "  LIMITATION: Vendor refresh not confirmable from envelope — 96 local requests are NOT 96 vendor requests." -ForegroundColor Yellow
