@@ -7,13 +7,17 @@ const startup = readFileSync('windows-setup/03-Start-IipsServers.ps1', 'utf8');
 const stop = readFileSync('windows-setup/06-Stop-IipsServers.ps1', 'utf8');
 
 describe('managed Windows service detached logging', () => {
-  it('redirects child output directly to persistent files rather than parent-owned pipe pumps', () => {
+  it('uses detached native file handles and null stdin without parent-owned pipe pumps', () => {
     const start = common.slice(common.indexOf('function Start-IipsService'), common.indexOf('# Process tree termination'));
-    assert.match(start, /Start-Process\s+-FilePath\s+\$startFile/);
-    assert.match(start, /-RedirectStandardOutput\s+\$outLog/);
-    assert.match(start, /-RedirectStandardError\s+\$errLog/);
-    const executableCode = start.replace(/#.*$/gm, '');
-    assert.doesNotMatch(executableCode, /CopyToAsync|StandardOutput\.BaseStream|StandardError\.BaseStream/);
+    const native = common.slice(common.indexOf('function Start-IipsNativeDetachedProcess'), common.indexOf('function Start-IipsService'));
+    assert.match(start, /Start-IipsNativeDetachedProcess\s+-Executable\s+\$startFile/);
+    assert.match(start, /-StdoutPath\s+\$outLog/);
+    assert.match(start, /-StderrPath\s+\$errLog/);
+    assert.match(native, /CreateFile\("NUL",\s*GENERIC_READ/);
+    assert.match(native, /CreateFile\(stdoutPath,\s*GENERIC_WRITE/);
+    assert.match(native, /CreateFile\(stderrPath,\s*GENERIC_WRITE/);
+    assert.match(native, /CREATE_NO_WINDOW/);
+    assert.doesNotMatch(common, /CopyToAsync|StandardOutput\.BaseStream|StandardError\.BaseStream/);
     assert.match(start, /return \[pscustomobject\]@\{ Label = \$Label; Pid = \$proc\.Id; OutLog = \$outLog; ErrLog = \$errLog/);
   });
 

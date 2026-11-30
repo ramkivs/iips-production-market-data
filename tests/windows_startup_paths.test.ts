@@ -7,6 +7,7 @@ const repo = process.cwd();
 const startup = readFileSync(join(repo, 'windows-setup/03-Start-IipsServers.ps1'), 'utf8');
 const common = readFileSync(join(repo, 'windows-setup/Iips-Common.ps1'), 'utf8');
 const wrapper = readFileSync(join(repo, 'operator-scripts/Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1'), 'utf8');
+const stop = readFileSync(join(repo, 'windows-setup/06-Stop-IipsServers.ps1'), 'utf8');
 
 describe('independent Windows startup repository roots', () => {
   it('resolves IRR services from IrrRepoRoot and IPD services from IpdRepoRoot', () => {
@@ -19,6 +20,10 @@ describe('independent Windows startup repository roots', () => {
     assert.match(startup, /Join-Path\s+\$InstallRoot\s+'runtime'/);
     assert.match(startup, /Join-Path\s+\$InstallRoot\s+'logs'/);
     assert.match(startup, /installRoot\s*=\s*\$InstallRoot/);
+  });
+
+  it('passes its configured checkout roots and log root to the nested stop script', () => {
+    assert.match(wrapper, /06-Stop-IipsServers\.ps1'\) @\('-IrrRepoRoot',\$IrrRepoRoot,'-IpdRepoRoot',\$IPDRepoRoot,'-LogRoot',\$LogRoot,'-NoPause'\)/);
   });
 
   it('forwards the host-specific roots from the operator wrapper', () => {
@@ -56,6 +61,17 @@ describe('independent Windows startup repository roots', () => {
     assert.ok(listenerAt >= 0 && healthAt > listenerAt && ownerAt > healthAt);
     assert.match(startup.slice(listenerAt, healthAt), /-TimeoutSeconds 120/);
     assert.match(startup.slice(listenerAt, healthAt), /-ExpectedAddress \$BindAddress/);
+  });
+
+  it('persists independent checkout roots and uses them when stopping managed services', () => {
+    assert.match(startup, /irrRepoRoot\s*=\s*\$IrrRepoRoot/);
+    assert.match(startup, /ipdRepoRoot\s*=\s*\$IpdRepoRoot/);
+    assert.match(stop, /\$parsed\.PSObject\.Properties\[\$rootProperty\]/);
+    assert.match(stop, /trusted repository roots/);
+    assert.match(stop, /foreach \(\$root in \$repoRoots\)/);
+    assert.match(stop, /\$cmdLower -like "\*\$root\*"/);
+    assert.match(stop, /\$releaseDeadline = \(Get-Date\)\.AddSeconds\(\$StopTimeoutSeconds\)/);
+    assert.doesNotMatch(stop, /Wait-IipsPortReleased -Port \$port -TimeoutSeconds \$StopTimeoutSeconds/);
   });
 
   it('validates repository roots independently and keeps pins explicit', () => {
