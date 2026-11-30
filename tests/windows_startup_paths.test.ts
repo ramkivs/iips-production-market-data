@@ -22,6 +22,11 @@ describe('independent Windows startup repository roots', () => {
     assert.match(startup, /installRoot\s*=\s*\$InstallRoot/);
   });
 
+  it('recognizes the native detached process launcher and verifies inherited environment', () => {
+    assert.ok(wrapper.includes('Start-IipsNativeDetachedProcess'));
+    assert.ok(wrapper.includes('CreateProcess\\(app,\\s*mutableCommand'));
+  });
+
   it('passes its configured checkout roots and log root to the nested stop script', () => {
     assert.match(wrapper, /06-Stop-IipsServers\.ps1'\) @\('-IrrRepoRoot',\$IrrRepoRoot,'-IpdRepoRoot',\$IPDRepoRoot,'-LogRoot',\$LogRoot,'-NoPause'\)/);
   });

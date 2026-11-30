@@ -311,12 +311,22 @@ function Assert-StartupForwardsCapture {
     throw 'Could not identify Start-IipsService in Iips-Common.ps1; managed process launch cannot be verified.'
   }
   $serviceBody = $serviceFunction.Groups['body'].Value
-  $hasProcessLauncher = $serviceBody -match '(?is)\bStart-Process\b|\[System\.Diagnostics\.Process\]::Start\s*\(|\bProcessStartInfo\b'
+  $hasProcessLauncher = $serviceBody -match '(?is)\bStart-Process\b|\[System\.Diagnostics\.Process\]::Start\s*\(|\bProcessStartInfo\b|\bStart-IipsNativeDetachedProcess\b'
   if(-not $hasProcessLauncher){
     throw 'Start-IipsService contains no recognized process-launch mechanism; environment inheritance cannot be verified.'
   }
   if($serviceBody -match '(?i)-UseNewEnvironment|UseNewEnvironment\s*=\s*\$true'){
     throw 'Start-IipsService requests a clean child environment; D-18 inheritance cannot be assumed.'
+  }
+  if($serviceBody -match '\bStart-IipsNativeDetachedProcess\b'){
+    $nativeLauncher = [regex]::Match(
+      $commonSrc,
+      '(?ms)^\s*function\s+Start-IipsNativeDetachedProcess\b[^\r\n]*\r?\n(?<body>.*?)(?=^\s*function\s+|\z)'
+    )
+    $inheritsEnvironment = $commonSrc -match '(?s)CreateProcess\(app,\s*mutableCommand,\s*IntPtr\.Zero,\s*IntPtr\.Zero,\s*true,\s*CREATE_NO_WINDOW,\s*IntPtr\.Zero,\s*cwd'
+    if(-not $nativeLauncher.Success -or -not $inheritsEnvironment){
+      throw 'Native detached launcher could not be verified to inherit the caller environment.'
+    }
   }
 }
 function Save-Evidence {
