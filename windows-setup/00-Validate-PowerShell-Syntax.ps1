@@ -162,17 +162,16 @@ try {
             # no else / elseif
             $ifs = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] }, $true)
             foreach ($ifAst in $ifs) {
-                if ($null -ne $ifAst.ElseClause) {
-                    Add-Violation -File $s.Name -Rule 'no-else' -Detail "else clause at line $($ifAst.ElseClause.Extent.StartLineNumber)"
-                    $ruleCount++
-                }
-                if (@($ifAst.ElseIfClauses).Count -gt 0) {
-                    foreach ($ei in $ifAst.ElseIfClauses) {
-                        Add-Violation -File $s.Name -Rule 'no-elseif' -Detail "elseif clause at line $($ei.Extent.StartLineNumber)"
-                        $ruleCount++
-                    }
-                }
-            }
+             $clauses = @($ifAst.Clauses)
+
+for ($clauseIndex = 1; $clauseIndex -lt $clauses.Count; $clauseIndex++) {
+    $elseifCondition = $clauses[$clauseIndex].Item1
+    $lineNumber = $elseifCondition.Extent.StartLineNumber
+
+    Add-Violation -File $s.Name -Rule 'no-elseif' -Detail "elseif clause at line $lineNumber"
+    $ruleCount++
+}
+}
 
             # no finally, and every try has a catch
             $tries = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.TryStatementAst] }, $true)
