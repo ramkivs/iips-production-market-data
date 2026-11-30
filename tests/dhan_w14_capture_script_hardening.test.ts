@@ -520,6 +520,7 @@ describe('W-14 one-time capture fixes — four corrections (offline)', () => {
     assert.deepEqual([...scriptBytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'Windows PowerShell 5.1 needs a UTF-8 BOM to parse the script’s Unicode diagnostics safely.');
     assert.match(txt, /DelayMsBetweenQuotes = 1100/);
     assert.match(txt, /if \(\$DelayMsBetweenQuotes -lt 1100\)/);
+    assert.doesNotMatch(txt, /ConvertFrom-Json\s+-Depth\b/, 'ConvertFrom-Json -Depth is not available in Windows PowerShell 5.1.');
     assert.match(txt, /\$httpStatus -eq 429 -or \$vendorRateLimitSignal/);
     assert.match(txt, /VENDOR_429_SIGNAL_IN_RESPONSE_BODY/);
     assert.match(txt, /STOPPED_ON_HTTP_429/);
