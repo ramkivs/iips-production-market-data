@@ -38,7 +38,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 if ([string]::IsNullOrWhiteSpace($PowerShellPath)) {
-    $PowerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    # Prefer PowerShell 7 when installed. The user's interactive host may be pwsh,
+    # but Start-Process does not inherit that executable unless we select it here.
+    $pwshCommand = Get-Command -Name 'pwsh.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($null -ne $pwshCommand) {
+        $PowerShellPath = $pwshCommand.Source
+    } else {
+        $PowerShellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    }
 }
 if (-not (Test-Path -LiteralPath $W14ScriptPath -PathType Leaf)) {
     throw "W-14 script was not found: $W14ScriptPath"

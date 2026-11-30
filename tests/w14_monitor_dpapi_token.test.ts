@@ -5,6 +5,12 @@ import { readFileSync } from 'node:fs';
 const monitor = readFileSync('operator-scripts/Invoke-W14WithDaemonMonitor.ps1', 'utf8');
 
 describe('W-14 monitor DPAPI token lifecycle', () => {
+  it('prefers pwsh for the quote child when installed, with Windows PowerShell as fallback', () => {
+    assert.match(monitor, /Get-Command -Name 'pwsh\.exe'/);
+    assert.match(monitor, /\$PowerShellPath = \$pwshCommand\.Source/);
+    assert.match(monitor, /WindowsPowerShell\\v1\.0\\powershell\.exe/);
+  });
+
   it('loads only the configured existing protected credential without logging its value', () => {
     assert.match(monitor, /TransportTokenPath\s*=\s*'H:\\IIPS\\runtime\\secrets\\market-data-transport-token\.dpapi'/);
     assert.match(monitor, /ConvertTo-SecureString\s+-String\s+\$protectedText/);
