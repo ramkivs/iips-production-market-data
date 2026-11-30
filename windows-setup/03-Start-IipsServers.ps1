@@ -520,6 +520,8 @@ try {
     $manifest = [pscustomobject]@{
         runStamp      = $script:RunStamp
         installRoot   = $InstallRoot
+        irrRepoRoot   = $IrrRepoRoot
+        ipdRepoRoot   = $IpdRepoRoot
         bindAddress   = $BindAddress
         transportPort = $TransportPort
         frontendPort  = $FrontendPort

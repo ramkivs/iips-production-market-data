@@ -474,7 +474,7 @@ try {
 
   Stage '07-08' 'Stop/start services only through managed scripts'
   if($StartServices){
-    RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1') @('-NoPause')
+    RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1') @('-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-LogRoot',$LogRoot,'-NoPause')
     # W-06 identity resolution requires the IPD user-portfolio IPC provider; D-18 also requires the market-data daemon.
     Run-ManagedStartupWithIpcReadinessCorrection
     Record '07-08' 'PASS' 'Managed stop/start scripts completed'

@@ -806,12 +806,102 @@ function Invoke-IipsCommand {
     Starts a detached background service and returns its process object.
 
 .NOTES
-    Start-Process (not `&`) is used here deliberately: a background service needs a recorded PID
-    and persistent stdout/stderr redirection, and `&` blocks until the child exits. Start-Process
-    redirects the child handles directly to files; it does not create reader tasks or pipes owned by
-    this short-lived startup PowerShell process. The executable is passed as an explicit absolute
-    path to a .cmd or .exe - never a bare command name.
+    A native CreateProcess launcher (not `&`) is used deliberately: a background service needs a
+    recorded PID, persistent stdout/stderr files and stdin detached from the operator's console.
+    `&` blocks until the child exits. The child receives inheritable file handles and NUL stdin;
+    no output pumps or console-input handles are owned by the short-lived startup PowerShell process.
+    The executable is passed as an explicit absolute path to a .cmd or .exe - never a bare command name.
 #>
+function Start-IipsNativeDetachedProcess {
+    param(
+        [Parameter(Mandatory = $true)][string] $Executable,
+        [Parameter(Mandatory = $true)][string] $Arguments,
+        [Parameter(Mandatory = $true)][string] $WorkingDirectory,
+        [Parameter(Mandatory = $true)][string] $StdoutPath,
+        [Parameter(Mandatory = $true)][string] $StderrPath
+    )
+
+    # Start-Process in Windows PowerShell 5.1 cannot redirect stdin. If left implicit,
+    # console children may inherit the interactive host's input handle and make that
+    # terminal appear blocked until the services exit. CreateProcess lets us bind stdin
+    # to NUL while stdout/stderr go directly to persistent files, without an owner process.
+    if ($null -eq ('IipsNativeDetachedLauncher' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class IipsNativeDetachedLauncher {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct SECURITY_ATTRIBUTES {
+        public int nLength;
+        public IntPtr lpSecurityDescriptor;
+        [MarshalAs(UnmanagedType.Bool)] public bool bInheritHandle;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct STARTUPINFO {
+        public int cb;
+        public string lpReserved;
+        public string lpDesktop;
+        public string lpTitle;
+        public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
+        public short wShowWindow, cbReserved2;
+        public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_INFORMATION {
+        public IntPtr hProcess, hThread;
+        public int dwProcessId, dwThreadId;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+    private static extern IntPtr CreateFile(string name, uint access, uint share, ref SECURITY_ATTRIBUTES sa, uint creation, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateProcessW")]
+    private static extern bool CreateProcess(string app, StringBuilder command, IntPtr procAttr, IntPtr threadAttr, bool inherit, uint flags, IntPtr env, string cwd, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+    private const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000;
+    private const uint FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2, OPEN_EXISTING = 3, CREATE_ALWAYS = 2, FILE_ATTRIBUTE_NORMAL = 0x80;
+    private const int STARTF_USESTDHANDLES = 0x100;
+    private const uint CREATE_NO_WINDOW = 0x08000000;
+    private static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);
+
+    public static int Start(string app, string commandLine, string cwd, string stdoutPath, string stderrPath) {
+        SECURITY_ATTRIBUTES sa = new SECURITY_ATTRIBUTES();
+        sa.nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES));
+        sa.bInheritHandle = true;
+        IntPtr stdin = IntPtr.Zero, stdout = IntPtr.Zero, stderr = IntPtr.Zero;
+        PROCESS_INFORMATION pi = new PROCESS_INFORMATION();
+        try {
+            stdin = CreateFile("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, ref sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, IntPtr.Zero);
+            stdout = CreateFile(stdoutPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, ref sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, IntPtr.Zero);
+            stderr = CreateFile(stderrPath, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, ref sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, IntPtr.Zero);
+            if (stdin == INVALID_HANDLE_VALUE || stdout == INVALID_HANDLE_VALUE || stderr == INVALID_HANDLE_VALUE)
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            STARTUPINFO si = new STARTUPINFO();
+            si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdInput = stdin; si.hStdOutput = stdout; si.hStdError = stderr;
+            StringBuilder mutableCommand = new StringBuilder(commandLine);
+            if (!CreateProcess(app, mutableCommand, IntPtr.Zero, IntPtr.Zero, true, CREATE_NO_WINDOW, IntPtr.Zero, cwd, ref si, out pi))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            return pi.dwProcessId;
+        } finally {
+            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+            if (stdin != IntPtr.Zero && stdin != INVALID_HANDLE_VALUE) CloseHandle(stdin);
+            if (stdout != IntPtr.Zero && stdout != INVALID_HANDLE_VALUE) CloseHandle(stdout);
+            if (stderr != IntPtr.Zero && stderr != INVALID_HANDLE_VALUE) CloseHandle(stderr);
+        }
+    }
+}
+'@
+    }
+
+    $commandLine = (Get-IipsQuotedArguments -Arguments @($Executable))
+    if (-not [string]::IsNullOrWhiteSpace($Arguments)) { $commandLine += " $Arguments" }
+    $startedPid = [IipsNativeDetachedLauncher]::Start($Executable, $commandLine, $WorkingDirectory, $StdoutPath, $StderrPath)
+    return [System.Diagnostics.Process]::GetProcessById([int]$startedPid)
+}
+
 function Start-IipsService {
     param(
         [Parameter(Mandatory = $true)][string] $Label,
@@ -849,20 +939,17 @@ function Start-IipsService {
         $argumentLine = '/d /s /c "' + $inner + '"'
     }
 
-    # Redirect directly to files in the child process creation. Do not use redirected .NET streams
-    # plus CopyToAsync here: those pipe readers and file handles belong to the startup PowerShell
-    # process and disappear when it exits, potentially giving a later child write a broken pipe.
-    # Native file redirection keeps logging independent of this process's lifetime.
+    # The native launcher binds stdin to NUL and stdout/stderr to files at process creation.
+    # This both avoids parent-owned pipe readers and prevents services from sharing the operator's
+    # interactive console input handle.
     $proc = $null
     $startErr = $null
     try {
-        $proc = Start-Process -FilePath $startFile `
-            -ArgumentList $argumentLine `
+        $proc = Start-IipsNativeDetachedProcess -Executable $startFile `
+            -Arguments $argumentLine `
             -WorkingDirectory $WorkingDirectory `
-            -RedirectStandardOutput $outLog `
-            -RedirectStandardError $errLog `
-            -WindowStyle Hidden `
-            -PassThru -ErrorAction Stop
+            -StdoutPath $outLog `
+            -StderrPath $errLog
     } catch {
         $startErr = $_
     }

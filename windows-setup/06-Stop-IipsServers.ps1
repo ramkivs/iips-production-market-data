@@ -50,6 +50,12 @@ param(
     [string] $LogRoot = '',
 
     [Parameter(Mandatory = $false)]
+    [string] $IrrRepoRoot = '',
+
+    [Parameter(Mandatory = $false)]
+    [string] $IpdRepoRoot = '',
+
+    [Parameter(Mandatory = $false)]
     [int[]] $Ports = @(8787, 5176, 5174, 8791),
 
     [Parameter(Mandatory = $false)]
@@ -112,8 +118,15 @@ try {
     # -----------------------------------------------------------------------------------------
     Log '==> 01-collect  Gathering candidate processes'
 
-    $irrPath = (Join-Path $InstallRoot 'iips-review-recovered').ToLowerInvariant()
-    $ipdPath = (Join-Path $InstallRoot 'iips-production-market-data').ToLowerInvariant()
+    # Startup can keep checkouts outside InstallRoot. Prefer explicit roots, then roots recorded
+    # by managed startup manifests; legacy manifests fall back to the original layout.
+    $repoRoots = New-Object System.Collections.Generic.List[string]
+    if ([string]::IsNullOrWhiteSpace($IrrRepoRoot)) { $IrrRepoRoot = Join-Path $InstallRoot 'iips-review-recovered' }
+    if ([string]::IsNullOrWhiteSpace($IpdRepoRoot)) { $IpdRepoRoot = Join-Path $InstallRoot 'iips-production-market-data' }
+    foreach ($root in @($IrrRepoRoot, $IpdRepoRoot)) {
+        $normalRoot = [IO.Path]::GetFullPath($root).TrimEnd([char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)).ToLowerInvariant()
+        if (-not $repoRoots.Contains($normalRoot)) { $repoRoots.Add($normalRoot) }
+    }
     $entrypoints = @('executive-transport.ts', 'dist\src\ipc\entrypoint.js', 'dhan_local_daemon.js', 'vite')
 
     $manifestPids = New-Object System.Collections.Generic.List[int]
@@ -122,6 +135,13 @@ try {
         foreach ($m in $manifests) {
             try {
                 $parsed = Get-Content -LiteralPath $m.FullName -Raw | ConvertFrom-Json
+                foreach ($rootProperty in @('irrRepoRoot', 'ipdRepoRoot')) {
+                    $rootValue = $parsed.PSObject.Properties[$rootProperty]
+                    if ($null -ne $rootValue -and -not [string]::IsNullOrWhiteSpace([string]$rootValue.Value)) {
+                        $normalRoot = [IO.Path]::GetFullPath([string]$rootValue.Value).TrimEnd([char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)).ToLowerInvariant()
+                        if (-not $repoRoots.Contains($normalRoot)) { $repoRoots.Add($normalRoot) }
+                    }
+                }
                 foreach ($p in $parsed.processes) {
                     if ($null -ne $p.pid) { $manifestPids.Add([int]$p.pid) }
                 }
@@ -132,6 +152,11 @@ try {
             }
         }
     }
+    if ($repoRoots.Count -eq 0) {
+        $repoRoots.Add((Join-Path $InstallRoot 'iips-review-recovered').ToLowerInvariant())
+        $repoRoots.Add((Join-Path $InstallRoot 'iips-production-market-data').ToLowerInvariant())
+    }
+    Log "  trusted repository roots: $($repoRoots -join '; ')"
     if ($manifestPids.Count -eq 0) { Log '  no PID manifest found - falling back to port and command-line matching' 'Yellow' }
 
     $portPids = New-Object System.Collections.Generic.List[int]
@@ -159,7 +184,10 @@ try {
         if ($null -ne $cim -and $null -ne $cim.CommandLine) { $cmd = $cim.CommandLine }
         $cmdLower = $cmd.ToLowerInvariant()
 
-        $pathMatch = ($cmdLower -like "*$irrPath*") -or ($cmdLower -like "*$ipdPath*")
+        $pathMatch = $false
+        foreach ($root in $repoRoots) {
+            if ($cmdLower -like "*$root*") { $pathMatch = $true; break }
+        }
         $entryMatch = $false
         foreach ($e in $entrypoints) { if ($cmdLower -like "*$($e.ToLowerInvariant())*") { $entryMatch = $true } }
 
@@ -202,16 +230,35 @@ try {
     Log ''
     Log '==> 04-ports    Verifying the IIPS ports are released'
 
+    # Use one shared deadline for all ports. Waiting StopTimeoutSeconds independently for each
+    # held port multiplies shutdown latency (four ports * 45 seconds = three minutes).
     $held = New-Object System.Collections.Generic.List[int]
+    $releasedPorts = @{}
+    $releaseDeadline = (Get-Date).AddSeconds($StopTimeoutSeconds)
+    while ((Get-Date) -lt $releaseDeadline) {
+        foreach ($port in $Ports) {
+            if ($releasedPorts.ContainsKey([int]$port)) { continue }
+            if ((Get-IipsPortOccupantCount -Port $port) -eq 0) {
+                $releasedPorts[[int]$port] = $true
+            }
+        }
+        if ($releasedPorts.Count -eq $Ports.Count) { break }
+        Start-Sleep -Milliseconds 500
+    }
     foreach ($port in $Ports) {
-        $released = Wait-IipsPortReleased -Port $port -TimeoutSeconds $StopTimeoutSeconds
-        if ($released) {
+        if ($releasedPorts.ContainsKey([int]$port)) {
             Log "  port $port  RELEASED" 'Green'
             continue
         }
         $owner = Get-IipsPortOwner -Port $port
-        $ownerName = (Get-Process -Id $owner.OwningProcess -ErrorAction SilentlyContinue).ProcessName
-        Log "  port $port  STILL HELD by PID $($owner.OwningProcess) ($ownerName)" 'Red'
+        $ownerName = 'unknown'
+        if ($null -ne $owner) {
+            $ownerProcess = Get-Process -Id $owner.OwningProcess -ErrorAction SilentlyContinue
+            if ($null -ne $ownerProcess) { $ownerName = $ownerProcess.ProcessName }
+            Log "  port $port  STILL HELD by PID $($owner.OwningProcess) ($ownerName)" 'Red'
+        } else {
+            Log "  port $port  STILL OCCUPIED but no listener owner could be resolved" 'Red'
+        }
         $held.Add($port)
     }
 
