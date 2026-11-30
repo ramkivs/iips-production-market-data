@@ -98,17 +98,16 @@ function Add-Check {
     separately captured stdout and stderr.
 
 .NOTES
-    WHY Start-Process WITH FILE REDIRECTION, NOT `& $npx ... 2>&1 | Out-String`
+    WHY Start-Process WITH SEPARATE FILE REDIRECTION IS REQUIRED
 
-    Under $ErrorActionPreference = 'Stop', redirecting a native command's stderr into the
-    PowerShell pipeline makes PowerShell wrap every stderr line in an ErrorRecord, and the first
+    Under $ErrorActionPreference = 'Stop', sending a native command's stderr into the
+    PowerShell pipeline makes PowerShell wrap each stderr line in an ErrorRecord, and the first
     one TERMINATES the calling script. The fail-closed recoverer writes its diagnostic to stderr
-    and exits 1 BY DESIGN, so the pipeline form reported a correctly fail-closed result as a
-    validator crash and no assertion was ever evaluated.
+    and exits 1 BY DESIGN, so mixing its streams into the PowerShell success pipeline would treat
+    the expected refusal as a validator crash before assertions can inspect it.
 
-    Start-Process with separate stdout and stderr files keeps native stderr entirely out of the
-    PowerShell pipeline, so an expected non-zero exit and an expected stderr diagnostic can be
-    inspected as data.
+    Start-Process with separate stdout and stderr files keeps native stderr out of the
+    PowerShell pipeline, so an expected non-zero exit and expected stderr diagnostic are data.
 
     Every argument is individually quoted so a path containing spaces cannot split into extra
     arguments, and no two executable paths are ever concatenated into one token.
@@ -245,10 +244,8 @@ try {
             continue
         }
 
-        # The writer's PID lives INSIDE the JSON the harness emits - { role, pid, consumer,
-        # journalLines, evidence }. $writerResults[$c] is the PowerShell result object returned by
-        # Invoke-Harness, which has ExitCode/Output but NO pid property, so comparing
-        # $writerResults[$c].pid compared against nothing. Parse the writer JSON first.
+        # The harness returns an Output string; the writer PID must be extracted from that
+        # emitted JSON, not from the PowerShell wrapper result object. Parse the writer JSON first.
         $w = $null
         try { $w = $writerResults[$c].Output | ConvertFrom-Json } catch { $w = $null }
         if ($null -eq $w) {

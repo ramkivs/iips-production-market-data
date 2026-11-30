@@ -256,7 +256,8 @@ try {
             $ownerProcess = Get-Process -Id $owner.OwningProcess -ErrorAction SilentlyContinue
             if ($null -ne $ownerProcess) { $ownerName = $ownerProcess.ProcessName }
             Log "  port $port  STILL HELD by PID $($owner.OwningProcess) ($ownerName)" 'Red'
-        } else {
+        }
+        if ($null -eq $owner) {
             Log "  port $port  STILL OCCUPIED but no listener owner could be resolved" 'Red'
         }
         $held.Add($port)
