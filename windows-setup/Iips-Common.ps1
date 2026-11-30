@@ -117,8 +117,8 @@ function Write-IipsStepLog {
     Waits for the operator so the window does not vanish with the result still unread.
 
 .NOTES
-    Uses Read-Host, never `exit` and never [Environment]::Exit, so the user's PowerShell session is
-    never closed. Wrapped in try/catch because Read-Host fails when there is no interactive stdin
+    Uses Read-Host only for an optional pause; it never force-terminates the host, so the user's
+    PowerShell session is not closed by this helper. Wrapped in try/catch because Read-Host fails when there is no interactive stdin
     (for example a scheduled or redirected run) - that must not turn a successful setup into a
     failure.
 #>
