@@ -516,6 +516,8 @@ describe('W-14 one-time capture fixes — four corrections (offline)', () => {
 
   it('rate-limit safeguards pace requests and stop/report on daemon or vendor 429 signals', () => {
     const txt = scriptText();
+    const scriptBytes = readFileSync(resolve('scripts/Invoke-W14LiveQuotes.ps1'));
+    assert.deepEqual([...scriptBytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'Windows PowerShell 5.1 needs a UTF-8 BOM to parse the script’s Unicode diagnostics safely.');
     assert.match(txt, /DelayMsBetweenQuotes = 1100/);
     assert.match(txt, /if \(\$DelayMsBetweenQuotes -lt 1100\)/);
     assert.match(txt, /\$httpStatus -eq 429 -or \$vendorRateLimitSignal/);

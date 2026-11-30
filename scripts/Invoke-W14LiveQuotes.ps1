@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     W-14 Scope B — Hardened 96-instrument sequential live quote capture (local daemon).
