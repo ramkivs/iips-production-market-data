@@ -806,9 +806,11 @@ function Invoke-IipsCommand {
     Starts a detached background service and returns its process object.
 
 .NOTES
-    Start-Process (not `&`) is used here deliberately: a background service needs a recorded PID and
-    redirected stdout/stderr, and `&` blocks until the child exits. The executable is still passed as
-    an explicit absolute path to a .cmd or .exe - never a bare command name.
+    Start-Process (not `&`) is used here deliberately: a background service needs a recorded PID
+    and persistent stdout/stderr redirection, and `&` blocks until the child exits. Start-Process
+    redirects the child handles directly to files; it does not create reader tasks or pipes owned by
+    this short-lived startup PowerShell process. The executable is passed as an explicit absolute
+    path to a .cmd or .exe - never a bare command name.
 #>
 function Start-IipsService {
     param(
@@ -835,51 +837,37 @@ function Start-IipsService {
     Write-IipsInfo "      cwd  : $WorkingDirectory"
     Write-IipsInfo "      logs : $outLog"
 
-    $isCmdShim = $false
-    if ($Executable -match '\.(cmd|bat)$') { $isCmdShim = $true }
-
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.WorkingDirectory = $WorkingDirectory
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.RedirectStandardInput = $true
-    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
-
+    $isCmdShim = $Executable -match '\.(cmd|bat)$'
+    $startFile = $Executable
+    $argumentLine = Get-IipsQuotedArguments -Arguments $Arguments
     if ($isCmdShim) {
         $cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
         if (-not (Test-Path -LiteralPath $cmdExe)) { $cmdExe = [string]$env:ComSpec }
         $inner = '"' + $Executable + '"'
         foreach ($a in $Arguments) { $inner = $inner + ' ' + (Get-IipsQuotedArguments -Arguments @([string]$a)) }
-        $psi.FileName = $cmdExe
-        $psi.Arguments = '/d /s /c "' + $inner + '"'
-    }
-    if (-not $isCmdShim) {
-        $psi.FileName = $Executable
-        $psi.Arguments = (Get-IipsQuotedArguments -Arguments $Arguments)
+        $startFile = $cmdExe
+        $argumentLine = '/d /s /c "' + $inner + '"'
     }
 
-    $proc = New-Object System.Diagnostics.Process
-    $proc.StartInfo = $psi
-    $proc.EnableRaisingEvents = $false
-
-    $started = $false
+    # Redirect directly to files in the child process creation. Do not use redirected .NET streams
+    # plus CopyToAsync here: those pipe readers and file handles belong to the startup PowerShell
+    # process and disappear when it exits, potentially giving a later child write a broken pipe.
+    # Native file redirection keeps logging independent of this process's lifetime.
+    $proc = $null
     $startErr = $null
-    try { $started = $proc.Start() } catch { $started = $false; $startErr = $_ }
-    if (-not $started) { throw ("$Label : Process.Start() failed: " + (Get-IipsStartFailureDetail -ErrorRecord $startErr)) }
-
-    try { $proc.StandardInput.Close() } catch { }
-
-    $outFileStream = $null
-    $errFileStream = $null
     try {
-        $outFileStream = [System.IO.File]::Create($outLog)
-        $errFileStream = [System.IO.File]::Create($errLog)
-        $null = $proc.StandardOutput.BaseStream.CopyToAsync($outFileStream)
-        $null = $proc.StandardError.BaseStream.CopyToAsync($errFileStream)
+        $proc = Start-Process -FilePath $startFile `
+            -ArgumentList $argumentLine `
+            -WorkingDirectory $WorkingDirectory `
+            -RedirectStandardOutput $outLog `
+            -RedirectStandardError $errLog `
+            -WindowStyle Hidden `
+            -PassThru -ErrorAction Stop
     } catch {
-        Write-IipsWarn "$Label : log pump init failed: $($_.Exception.Message)"
+        $startErr = $_
+    }
+    if ($null -eq $proc) {
+        throw ("$Label : process start failed: " + (Get-IipsStartFailureDetail -ErrorRecord $startErr))
     }
 
     Start-Sleep -Milliseconds 900
@@ -890,8 +878,8 @@ function Start-IipsService {
         throw "$Label : the process exited immediately after start. Error log tail:`n$tail"
     }
 
-    Write-IipsOk "$Label started, PID $($proc.Id) (stdin detached)"
-    return [pscustomobject]@{ Label = $Label; Pid = $proc.Id; OutLog = $outLog; ErrLog = $errLog; Process = $proc; OutStream = $outFileStream; ErrStream = $errFileStream }
+    Write-IipsOk "$Label started, PID $($proc.Id) (stdout/stderr redirected directly to files)"
+    return [pscustomobject]@{ Label = $Label; Pid = $proc.Id; OutLog = $outLog; ErrLog = $errLog; Process = $proc; OutStream = $null; ErrStream = $null }
 }
 
 # ----------------------------------------------------------------------------------------------
