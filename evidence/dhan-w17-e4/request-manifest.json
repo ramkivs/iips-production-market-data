@@ -1,0 +1,235 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-REQUEST-MANIFEST",
+  "revision": "2026-12-01.candidate-date-correction.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "title": "W-17 historical wire qualification — candidate request window (planning record)",
+  "repository": "ramkivs/iips-production-market-data",
+  "recordStatus": "PLANNING_ONLY_NOT_EXECUTED",
+  "vendorStatus": "NOT_VENDOR_QUALIFIED",
+  "requestAuthorization": {
+    "vendorRequestAuthorized": false,
+    "authorizedBy": null,
+    "authorizationRecord": null,
+    "note": "This record fixes the candidate window and its calendar basis so that a later, separately authorised execution is unambiguous. It is not an authorization, does not constitute consent to consume the live request budget, and grants no execution permission. No live Dhan /charts/historical call has ever been made under W-17."
+  },
+  "noVendorActivityByThisRecord": {
+    "liveRequestPerformed": false,
+    "credentialReadPerformed": false,
+    "daemonStarted": false,
+    "observationEvidenceGenerated": false,
+    "calendarExtended": false,
+    "quotaConsumed": 0
+  },
+  "correction": {
+    "kind": "CANDIDATE_DATE_CORRECTION",
+    "correctedFields": [
+      "candidateWindow.callerFromDate",
+      "candidateWindow.callerToDate",
+      "candidateWindow.vendorExclusiveToDate",
+      "intervals[].callerFromDate",
+      "intervals[].callerToDate",
+      "intervals[].vendorExclusiveToDate",
+      "calendarAssessment.candidateDates"
+    ],
+    "correctedValue": {
+      "callerFromDate": "2026-12-02",
+      "callerToDate": "2026-12-04",
+      "vendorExclusiveToDate": "2026-12-05"
+    },
+    "effectiveOn": "2026-12-01",
+    "supersedesPriorCandidateDates": true,
+    "scope": "Candidate-window dates only. The calendar assessment basis, the planning-only posture, the evidence-closure direction and the capture template are unchanged by this correction.",
+    "captureTemplateTouched": false,
+    "captureTemplateNote": "evidence/dhan-w17-e4/capture-template.json is not present in the published tree and is neither created, regenerated nor modified by this correction. It remains outside this change set."
+  },
+  "candidateWindow": {
+    "intent": "Three consecutive candidate calendar dates offered for wire qualification once, and only once, a bounded live window is authorized.",
+    "callerFromDate": "2026-12-02",
+    "callerToDate": "2026-12-04",
+    "callerBoundarySemantics": "INCLUSIVE",
+    "callerDateCount": 3,
+    "callerDates": [
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04"
+    ],
+    "vendorExclusiveToDate": "2026-12-05",
+    "vendorBoundarySemantics": "EXCLUSIVE",
+    "vendorBoundaryDerivation": "callerToDate + 1 calendar day, by UTC calendar arithmetic (not trading-day arithmetic), per the documented Dhan exclusive upper bound encoded in commit 9d5ffa4.",
+    "vendorBoundaryImplementationStatus": "IMPLEMENTED_AND_UNIT_TESTED_FOR_DAILY_INTERVAL_ONLY",
+    "vendorBoundaryQualificationStatus": "NOT_OBSERVED_AT_VENDOR",
+    "wireSpanDays": 3
+  },
+  "calendarAssessment": {
+    "calendarPath": "calendars/ipd-equity-2026.v2026-11-27.4.json",
+    "calendarId": "IPD-EQUITY-2026-BOUNDED",
+    "calendarVersion": "2026-11-27.4",
+    "calendarAsOf": "2026-11-27",
+    "coverageEndsOn": "2026-11-27",
+    "coverageByExchange": [
+      {
+        "exchange": "NSE",
+        "segment": "NSE_EQ",
+        "startDate": "2026-11-01",
+        "endDate": "2026-11-27"
+      },
+      {
+        "exchange": "BSE",
+        "segment": "BSE_EQ",
+        "startDate": "2026-11-01",
+        "endDate": "2026-11-19"
+      }
+    ],
+    "candidateWindowRelationToCoverage": "ENTIRELY_OUTSIDE_COVERAGE",
+    "candidateDates": [
+      {
+        "date": "2026-12-02",
+        "calendarStatus": "UNKNOWN",
+        "explicitRowPresent": false,
+        "eligible": false,
+        "basis": "No explicit row exists for this date in calendars/ipd-equity-2026.v2026-11-27.4.json. Continuous coverage ends 2026-11-27 (NSE) and 2026-11-19 (BSE). The calendar's outside-coverage policy forbids weekday inference, elapsed-time inference and cross-venue fallback, so the date cannot be treated as an eligible trading day."
+      },
+      {
+        "date": "2026-12-03",
+        "calendarStatus": "UNKNOWN",
+        "explicitRowPresent": false,
+        "eligible": false,
+        "basis": "No explicit row exists for this date in calendars/ipd-equity-2026.v2026-11-27.4.json. Continuous coverage ends 2026-11-27 (NSE) and 2026-11-19 (BSE). No inference is permitted outside coverage."
+      },
+      {
+        "date": "2026-12-04",
+        "calendarStatus": "UNKNOWN",
+        "explicitRowPresent": false,
+        "eligible": false,
+        "basis": "No explicit row exists for this date in calendars/ipd-equity-2026.v2026-11-27.4.json. Continuous coverage ends 2026-11-27 (NSE) and 2026-11-19 (BSE). No inference is permitted outside coverage."
+      }
+    ],
+    "candidateDateCount": 3,
+    "unknownCandidateDateCount": 3,
+    "confirmedEligibleDateCount": 0,
+    "summary": "Coverage ends 2026-11-27. All three candidate dates are UNKNOWN and the number of confirmed eligible dates is zero.",
+    "consequence": "A historical request over this window cannot be attributed to confirmed exchange sessions. Absent an authorized calendar extension that adds explicit rows, any response covering these dates must remain UNATTRIBUTED and cannot support a coverage or freshness claim.",
+    "prohibitedResolutions": [
+      "extending the calendar in this change",
+      "inferring eligibility from weekday ordinariness",
+      "inferring eligibility from elapsed time or from a prior open date",
+      "inferring eligibility from another exchange or segment",
+      "treating a vendor candle's presence as proof that the date was an eligible session"
+    ]
+  },
+  "intervals": [
+    {
+      "interval": "1m",
+      "vendorIntervalToken": "1m",
+      "canonicalInterval": "1m",
+      "callerFromDate": "2026-12-02",
+      "callerToDate": "2026-12-04",
+      "vendorExclusiveToDate": "2026-12-05",
+      "endBoundaryStatus": "PROVISIONAL",
+      "endBoundaryNote": "Only the 1D interval converts the caller inclusive end to the documented exclusive wire end. For this interval the manifest records the intended window bound; the effective end-date semantics at the vendor are unqualified."
+    },
+    {
+      "interval": "5m",
+      "vendorIntervalToken": "5m",
+      "canonicalInterval": "5m",
+      "callerFromDate": "2026-12-02",
+      "callerToDate": "2026-12-04",
+      "vendorExclusiveToDate": "2026-12-05",
+      "endBoundaryStatus": "PROVISIONAL",
+      "endBoundaryNote": "As for 1m: intended window bound only; the vendor's end-date semantics for this interval are unqualified."
+    },
+    {
+      "interval": "15m",
+      "vendorIntervalToken": "15m",
+      "canonicalInterval": "15m",
+      "callerFromDate": "2026-12-02",
+      "callerToDate": "2026-12-04",
+      "vendorExclusiveToDate": "2026-12-05",
+      "endBoundaryStatus": "PROVISIONAL",
+      "endBoundaryNote": "As for 1m: intended window bound only; the vendor's end-date semantics for this interval are unqualified."
+    },
+    {
+      "interval": "1h",
+      "vendorIntervalToken": "1h",
+      "canonicalInterval": "1h",
+      "callerFromDate": "2026-12-02",
+      "callerToDate": "2026-12-04",
+      "vendorExclusiveToDate": "2026-12-05",
+      "endBoundaryStatus": "PROVISIONAL_TOKEN_NOT_IN_DOCUMENTED_VENDOR_ENUM",
+      "endBoundaryNote": "As for 1m, and additionally the token 1h is absent from Dhan's documented interval enum, so both the token and the end-date treatment are unqualified."
+    },
+    {
+      "interval": "1D",
+      "vendorIntervalToken": "1D",
+      "canonicalInterval": "1d",
+      "callerFromDate": "2026-12-02",
+      "callerToDate": "2026-12-04",
+      "vendorExclusiveToDate": "2026-12-05",
+      "endBoundaryStatus": "DOCUMENTED_EXCLUSIVE_END_IMPLEMENTED",
+      "endBoundaryNote": "The caller inclusive end 2026-12-04 is converted to the exclusive wire end 2026-12-05. This conversion is implemented and unit-tested, but has never been observed against the vendor."
+    }
+  ],
+  "intervalsPlannedCount": 5,
+  "distinctRequestCount": null,
+  "distinctRequestCountNote": "Per-interval request count is intentionally left unset: instrument scope, retry budget and the /charts/intraday necessity test are unresolved and belong to the authorized execution record, not to this planning record.",
+  "evidenceClosure": {
+    "direction": "CLOSE_W17_EVIDENCE_ON_OBSERVATION_NOT_ON_PLANNING",
+    "principle": "W-17 closes only when per-interval vendor observations exist, the boundary semantics are observed rather than assumed, and the calendar basis of every attributed date is explicit. Planning records do not close the work item.",
+    "closureCriteria": [
+      "a bounded live window is separately authorized and recorded",
+      "each planned interval has an observed request/response pair retained as evidence",
+      "the daily inclusive-to-exclusive boundary is confirmed by observation, not only by unit test",
+      "the 1h token and every other interval token are confirmed against observed vendor behaviour",
+      "each returned date is attributed to an explicit calendar row or recorded as UNATTRIBUTED",
+      "the /charts/intraday necessity question is answered from observation",
+      "the observed per-request limit replaces the configured 365*5 guard as a documented effective limit by evidence"
+    ],
+    "closureBlockers": [
+      "candidate window lies outside calendar coverage (three dates UNKNOWN, zero confirmed eligible)",
+      "no live window is authorized",
+      "zero /charts/historical calls have ever been made"
+    ],
+    "currentEvidenceState": "NO_OBSERVATION",
+    "observationEvidenceGeneratedByThisRecord": false,
+    "captureTemplate": {
+      "path": "evidence/dhan-w17-e4/capture-template.json",
+      "presentInThisChange": false,
+      "modifiedByThisChange": false,
+      "note": "Unchanged and out of scope. W-17 must not generate observation evidence until execution is authorized."
+    }
+  },
+  "explicitlyNotPerformed": [
+    "no historical request issued to Dhan",
+    "no credential material read, logged or transmitted",
+    "no calendar row added, extended, amended or re-versioned",
+    "no observation evidence generated",
+    "no capture template created or modified",
+    "no change to capture-template.json",
+    "no change to W-14 evidence or payloads",
+    "no downloads/ artifacts added"
+  ],
+  "references": [
+    {
+      "kind": "calendar",
+      "path": "calendars/ipd-equity-2026.v2026-11-27.4.json",
+      "claim": "Coverage ends 2026-11-27 for NSE_EQ and 2026-11-19 for BSE_EQ; no explicit row exists for any December date except 2026-12-25."
+    },
+    {
+      "kind": "code",
+      "path": "src/providers/dhan/dhan_historical_dto.ts",
+      "claim": "buildDhanHistoricalRequestBody converts the daily upper bound to the documented exclusive end; other intervals are deliberately unchanged. DHAN_MAX_HISTORICAL_WINDOW_DAYS = 365*5 is a configured guard, not an observed vendor limit."
+    },
+    {
+      "kind": "test",
+      "path": "tests/dhan_daily_request_boundary.test.ts",
+      "claim": "Unit coverage of the inclusive-to-exclusive daily conversion, including 2026-12-31 to 2027-01-01. Unit evidence only."
+    },
+    {
+      "kind": "plan",
+      "path": "docs/integration/DHAN-W17-HISTORICAL-WIRE-QUALIFICATION-EXECUTION-PLAN-2026-12-02.md",
+      "claim": "Narrative execution plan for this record."
+    }
+  ]
+}
