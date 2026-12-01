@@ -525,6 +525,18 @@ function Assert-HealthAndAuthPreflight {
 # ─────────────────────────────────────────────────────────────────────────────
 # 4) Quote response validation — HTTP 200 is NOT automatic success
 # ─────────────────────────────────────────────────────────────────────────────
+function Get-OptionalObjectProperty {
+    param(
+        [AllowNull()][object] $InputObject,
+        [Parameter(Mandatory = $true)][string] $Name
+    )
+
+    if ($null -eq $InputObject) { return $null }
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -eq $property) { return $null }
+    return $property.Value
+}
+
 function Test-QuoteResponse {
     param(
         [pscustomobject]$RequestedIdentity,
@@ -584,7 +596,7 @@ function Test-QuoteResponse {
         return $result
     }
 
-    $envelope = $parsed.envelope
+    $envelope = Get-OptionalObjectProperty -InputObject $parsed -Name 'envelope'
     if ($null -eq $envelope) {
         $result.validationCode = 'MISSING_ENVELOPE'
         $result.validationMessage = 'HTTP 200 ok:true but missing envelope object.'
@@ -593,20 +605,20 @@ function Test-QuoteResponse {
 
     # Returned identity must match requested canonical identity — using existing contract fields only (no invented fields)
     # Daemon contract: envelope.companyId, envelope.payload.companyId, envelope.securityId (if present), payload.securityIdentity.securityId (if present), envelope.domain
-    $envCompany = $envelope.companyId
-    $envSecId   = $envelope.securityId
-    $payloadCompanyId = $envelope.payload.companyId
-    $payloadSecId = $null
-    if ($envelope.payload -and $envelope.payload.securityIdentity -and $envelope.payload.securityIdentity.securityId) {
-        $payloadSecId = $envelope.payload.securityIdentity.securityId
-    }
+    $payload = Get-OptionalObjectProperty -InputObject $envelope -Name 'payload'
+    $envCompany = Get-OptionalObjectProperty -InputObject $envelope -Name 'companyId'
+    $envSecId = Get-OptionalObjectProperty -InputObject $envelope -Name 'securityId'
+    $payloadCompanyId = Get-OptionalObjectProperty -InputObject $payload -Name 'companyId'
+    $payloadIdentity = Get-OptionalObjectProperty -InputObject $payload -Name 'securityIdentity'
+    $payloadSecId = Get-OptionalObjectProperty -InputObject $payloadIdentity -Name 'securityId'
     $result.envelopeCompanyId = $envCompany
     $result.envelopeSecurityId = $envSecId
 
     # Domain must be D01_QUOTES when present — existing contract field
-    if ($envelope.domain -and $envelope.domain -ne 'D01_QUOTES') {
+    $envelopeDomain = Get-OptionalObjectProperty -InputObject $envelope -Name 'domain'
+    if ($envelopeDomain -and $envelopeDomain -ne 'D01_QUOTES') {
         $result.validationCode = 'IDENTITY_MISMATCH'
-        $result.validationMessage = "Domain mismatch: expected 'D01_QUOTES', got '$($envelope.domain)'"
+        $result.validationMessage = "Domain mismatch: expected 'D01_QUOTES', got '$envelopeDomain'"
         return $result
     }
     # companyId — envelope and payload (if present) must match requested
@@ -655,13 +667,12 @@ function Test-QuoteResponse {
     }
 
     # Usable quote present — ltp must be positive number, provenance present
-    $payload = $envelope.payload
     if ($null -eq $payload) {
         $result.validationCode = 'MISSING_PAYLOAD'
         $result.validationMessage = 'Envelope missing payload (no quote data).'
         return $result
     }
-    $ltp = $payload.ltp
+    $ltp = Get-OptionalObjectProperty -InputObject $payload -Name 'ltp'
     if ($null -eq $ltp) {
         # Some historical paths use different field, but D01 canonical requires ltp
         $result.validationCode = 'MISSING_LTP'
@@ -691,7 +702,7 @@ function Test-QuoteResponse {
         return $result
     }
 
-    $ts = $envelope.timestamp
+    $ts = Get-OptionalObjectProperty -InputObject $envelope -Name 'timestamp'
     $result.timestampUtc = $ts
     if ($ts) {
         $parsedTs = [DateTime]::MinValue
@@ -703,7 +714,7 @@ function Test-QuoteResponse {
         # Label correctly: envelope.timestamp is UTC ISO; record as such
     }
 
-    $prov = $envelope.provenance
+    $prov = Get-OptionalObjectProperty -InputObject $envelope -Name 'provenance'
     if ($prov) {
         $result.provenanceQuality = $prov.qualityState
         $result.provenanceAsOfUtc = $prov.asOf
