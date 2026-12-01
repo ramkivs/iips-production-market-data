@@ -414,9 +414,9 @@ async function checkCalendar(manifest) {
   checks.push(
     makeCheck(
       'PF-CAL-02',
-      'Calendar file agrees with the manifest record',
+      'Resolved calendar snapshot agrees with the manifest record',
       calendarRaw.version === (manifest.calendarAssessment?.calendarVersion ?? '') ? STATUS.PASS : STATUS.FAIL,
-      `file v${calendarRaw.version} vs manifest ${manifest.calendarAssessment?.calendarVersion}`
+      `resolved v${calendarRaw.version} vs manifest ${manifest.calendarAssessment?.calendarVersion}`
     )
   );
 
@@ -432,36 +432,46 @@ async function checkCalendar(manifest) {
     );
     const status = day ? day.status : 'UNKNOWN';
     if (inCoverage && day?.status === 'OPEN') within += 1;
+    const rawDay = (calendarRaw.days ?? []).find((d) => d.exchange === 'NSE' && d.date === date);
     evidence.calendar.candidateAssessment.push({
       date,
       explicitRow: Boolean(day),
       rowStatus: day?.status ?? null,
+      dayKind: rawDay?.dayKind ?? null,
+      evidenceGrade: rawDay?.evidenceGrade ?? null,
+      forwardSession: String(rawDay?.evidenceGrade ?? '').includes('FORWARD_SESSION'),
       insideNseCoverage: inCoverage,
       eligible: Boolean(inCoverage && day?.status === 'OPEN'),
     });
   }
 
   const coverageEnd = nseCoverage?.endDate ?? '(none)';
+  const fullyCovered = within === approved.length && approved.length > 0;
   checks.push(
     makeCheck(
       'PF-CAL-03',
       'NSE coverage extends over the approved candidate dates',
-      within === approved.length && approved.length > 0 ? STATUS.PASS : STATUS.INFO,
-      within === approved.length
-        ? `all ${approved.length} candidate dates fall inside NSE coverage and are OPEN`
+      fullyCovered ? STATUS.PASS : STATUS.INFO,
+      fullyCovered
+        ? `all ${approved.length} candidate dates fall inside NSE coverage (ends ${coverageEnd}) and carry explicit OPEN rows — returned observations are ATTRIBUTABLE`
         : `NSE coverage ends ${coverageEnd}; ${within}/${approved.length} candidate dates are eligible. ` +
-          'The daemon will still issue the request, but every returned date must be recorded UNATTRIBUTED ' +
-          '(this is the expected state for the merged 2026-12-02..04 window).'
+          'The daemon will still issue the request, but any returned date without an explicit OPEN row must be recorded UNATTRIBUTED.'
     )
   );
 
-  const unknown = evidence.calendar.candidateAssessment.filter((c) => c.rowStatus !== 'OPEN' && !c.explicitRow).length;
+  const unknown = evidence.calendar.candidateAssessment.filter((c) => !c.eligible).length;
+  const forwardGraded = evidence.calendar.candidateAssessment.filter((c) => c.forwardSession).length;
   checks.push(
     makeCheck(
       'PF-CAL-04',
       'Candidate dates classified for attribution',
-      STATUS.INFO,
-      `${unknown} of ${approved.length} candidate dates have no explicit calendar row and will be recorded UNATTRIBUTED`
+      unknown === 0 ? STATUS.PASS : STATUS.INFO,
+      unknown === 0
+        ? `all ${approved.length} candidate dates carry explicit OPEN rows` +
+          (forwardGraded > 0
+            ? `; ${forwardGraded} are forward-graded and still need post-session re-confirmation before being treated as confirmed traded sessions`
+            : '')
+        : `${unknown} of ${approved.length} candidate dates lack an explicit OPEN row and will be recorded UNATTRIBUTED`
     )
   );
 }

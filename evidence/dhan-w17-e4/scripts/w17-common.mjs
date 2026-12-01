@@ -13,7 +13,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,12 +24,43 @@ export const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_DIR = resolve(SCRIPT_DIR, '..');
 export const REPO_ROOT = resolve(PACKAGE_DIR, '..', '..');
 
+/**
+ * Resolves the newest authoritative IPD equity calendar snapshot on disk.
+ *
+ * Snapshots are `<base>.v<YYYY-MM-DD>.<n>.json`, so ordering is lexicographic on the
+ * version segment, then numeric on the suffix — `2026-12-01.5` is newer than
+ * `2026-11-27.4`, and a future `.10` sorts after `.5`. Fails closed when none exists.
+ */
+function resolveLatestCalendar() {
+  const dir = resolve(REPO_ROOT, 'calendars');
+  const candidates = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => /^ipd-equity-\d{4}\.v\d{4}-\d{2}-\d{2}\.\d+\.json$/.test(f))
+        .map((f) => {
+          const m = f.match(/^ipd-equity-\d{4}\.v(\d{4}-\d{2}-\d{2})\.(\d+)\.json$/);
+          return { file: f, date: m[1], seq: Number(m[2]) };
+        })
+        .sort((a, b) => (a.date === b.date ? a.seq - b.seq : a.date.localeCompare(b.date)))
+    : [];
+  if (candidates.length === 0) {
+    throw new Error(`[w17] no IPD equity calendar snapshot found in ${dir}`);
+  }
+  return resolve(dir, candidates[candidates.length - 1].file);
+}
+
 export const PATHS = Object.freeze({
   packageDir: PACKAGE_DIR,
   repoRoot: REPO_ROOT,
   requestManifest: resolve(PACKAGE_DIR, 'request-manifest.json'),
   targetIdentity: resolve(PACKAGE_DIR, 'target-identity.json'),
-  calendar: resolve(REPO_ROOT, 'calendars/ipd-equity-2026.v2026-11-27.4.json'),
+  /**
+   * Calendar snapshot is resolved dynamically to the HIGHEST version present in
+   * `calendars/`, rather than pinned to a literal filename. A pin silently rots the
+   * moment a coverage extension lands — the preflight would then verify an obsolete
+   * snapshot while the daemon loads a newer one. The resolved path is always echoed
+   * into every artifact, so whichever snapshot was used is explicit and auditable.
+   */
+  calendar: resolveLatestCalendar(),
   p7Manifest: resolve(REPO_ROOT, 'evidence/dhan-p7/qualification-manifest.json'),
   daemonEntry: resolve(REPO_ROOT, 'dist/src/providers/dhan/dhan_local_daemon.js'),
   historicalDto: resolve(REPO_ROOT, 'dist/src/providers/dhan/dhan_historical_dto.js'),

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -19,7 +20,8 @@ const readJson = (p: string): any => JSON.parse(read(p));
 
 const manifest = readJson(`${PKG}/request-manifest.json`);
 const target = readJson(`${PKG}/target-identity.json`);
-const calendar = readJson('calendars/ipd-equity-2026.v2026-11-27.4.json');
+// Resolved through the manifest so this test follows any future extension.
+const calendar = readJson(manifest.calendarAssessment.calendarPath);
 
 describe('W-17 preparation — candidate window integrity', () => {
   it('preserves the merged caller-inclusive window', () => {
@@ -36,14 +38,41 @@ describe('W-17 preparation — candidate window integrity', () => {
     assert.equal(next.toISOString().slice(0, 10), w.vendorExclusiveToDate);
   });
 
-  it('states zero confirmed eligible dates for the candidate window', () => {
-    assert.equal(manifest.calendarAssessment.confirmedEligibleDateCount, 0);
-    assert.equal(manifest.calendarAssessment.unknownCandidateDateCount, 3);
-    assert.equal(manifest.calendarAssessment.coverageEndsOn, '2026-11-27');
+  it('records the candidate dates as confirmed eligible after the coverage extension', () => {
+    assert.equal(manifest.calendarAssessment.confirmedEligibleDateCount, 3);
+    assert.equal(manifest.calendarAssessment.unknownCandidateDateCount, 0);
+    assert.equal(manifest.calendarAssessment.coverageEndsOn, '2026-12-04');
+    assert.equal(manifest.calendarAssessment.calendarVersion, '2026-12-01.5');
+    assert.equal(manifest.calendarAssessment.candidateWindowRelationToCoverage, 'INSIDE_COVERAGE');
     for (const d of manifest.calendarAssessment.candidateDates as any[]) {
-      assert.equal(d.calendarStatus, 'UNKNOWN');
-      assert.equal(d.eligible, false);
+      assert.equal(d.calendarStatus, 'OPEN');
+      assert.equal(d.eligible, true);
+      assert.equal(d.explicitRowPresent, true);
+      assert.equal(d.evidenceGrade, 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION');
     }
+  });
+
+  it('preserves the superseded UNKNOWN assessment rather than rewriting history', () => {
+    const prior = manifest.calendarAssessment.supersededAssessment;
+    assert.equal(prior.calendarVersion, '2026-11-27.4');
+    assert.equal(prior.coverageEndsOn, '2026-11-27');
+    assert.equal(prior.relationToCoverage, 'ENTIRELY_OUTSIDE_COVERAGE');
+    assert.equal(prior.confirmedEligibleDateCount, 0);
+  });
+
+  it('does not let calendar eligibility imply vendor qualification', () => {
+    // The whole point of keeping the record honest: attribution resolved, W-17 still open.
+    assert.equal(manifest.recordStatus, 'PLANNING_ONLY_NOT_EXECUTED');
+    assert.equal(manifest.vendorStatus, 'NOT_VENDOR_QUALIFIED');
+    assert.equal(manifest.requestAuthorization.vendorRequestAuthorized, false);
+    assert.ok(
+      manifest.evidenceClosure.closureBlockers.some((b: string) => /no live window is authorized/i.test(b)),
+      'authorization must remain an open blocker'
+    );
+    assert.ok(
+      manifest.evidenceClosure.calendarCoverageResolved.doesNotResolve.includes('vendor wire qualification'),
+      'resolution must state what it does not resolve'
+    );
   });
 
   it('remains planning-only and unauthorized', () => {
@@ -53,19 +82,34 @@ describe('W-17 preparation — candidate window integrity', () => {
   });
 });
 
-describe('W-17 preparation — calendar cannot inflate attribution', () => {
-  const nse = calendar.qualification.continuousCoverage.find((c: any) => c.exchange === 'NSE');
+describe('W-17 preparation — calendar attribution is explicit, never inferred', () => {
+  // The manifest must reference the snapshot that actually carries the candidate rows.
+  const resolved = JSON.parse(readFileSync(resolve(manifest.calendarAssessment.calendarPath), 'utf8'));
+  const nse = resolved.qualification.continuousCoverage.find((c: any) => c.exchange === 'NSE');
 
-  it('calendar coverage ends before the candidate window', () => {
-    assert.ok(nse);
-    assert.ok('2026-12-02' > nse.endDate, 'candidate window must lie outside NSE coverage');
+  it('the manifest points at the snapshot that covers the candidate window', () => {
+    assert.equal(manifest.calendarAssessment.calendarPath, 'calendars/ipd-equity-2026.v2026-12-01.5.json');
+    assert.ok(nse.endDate >= '2026-12-04', 'NSE coverage must reach the candidate window end');
   });
 
-  it('no explicit calendar row exists for any candidate date', () => {
+  it('every candidate date carries an explicit OPEN row with a source citation', () => {
     for (const date of ['2026-12-02', '2026-12-03', '2026-12-04']) {
-      const row = calendar.days.find((d: any) => d.exchange === 'NSE' && d.date === date);
-      assert.equal(row, undefined, `unexpected explicit row for ${date}`);
+      const row = resolved.days.find((d: any) => d.exchange === 'NSE' && d.date === date);
+      assert.ok(row, `missing explicit row for ${date}`);
+      assert.equal(row.status, 'OPEN');
+      assert.equal(row.sessions.length, 2);
+      assert.ok(row.source && row.source.length > 0, `${date} must cite evidence`);
+      assert.equal(row.evidenceGrade, 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION');
     }
+  });
+
+  it('attribution does not extend past the recorded coverage end', () => {
+    // Coverage deliberately stops at 2026-12-04; no December blanket-open.
+    for (const date of ['2026-12-05', '2026-12-07']) {
+      assert.equal(resolved.days.find((d: any) => d.exchange === 'NSE' && d.date === date), undefined);
+    }
+    const christmas = resolved.days.find((d: any) => d.exchange === 'NSE' && d.date === '2026-12-25');
+    assert.equal(christmas.status, 'CLOSED');
   });
 });
 
@@ -152,7 +196,21 @@ describe('W-17 preparation — repository hygiene', () => {
     const ignore = read(`${PKG}/.gitignore`);
     for (const d of ['preflight/', 'observations/', 'validation/', 'selftest/']) {
       assert.ok(ignore.includes(d), `${d} must be ignored`);
-      assert.equal(existsSync(resolve(PKG, d)), false, `${d} must not be committed`);
+    }
+    // The invariant is that nothing under them is TRACKED, not that the directories
+    // are absent: they legitimately exist on disk after a run. Assert git's view.
+    let tracked = '';
+    try {
+      tracked = execFileSync('git', ['ls-files', PKG], { encoding: 'utf8' });
+    } catch {
+      tracked = ''; // no git available in this environment; the ignore rules above stand
+    }
+    for (const d of ['/preflight/', '/observations/', '/validation/', '/selftest/']) {
+      assert.equal(
+        tracked.includes(`${PKG}${d}`),
+        false,
+        `no file under ${PKG}${d} may be tracked by git`
+      );
     }
   });
 

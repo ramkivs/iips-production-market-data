@@ -82,9 +82,10 @@ function calendarDay(calendar, exchange, date) {
  * Attribution is decided per returned date from explicit rows only. No weekday
  * inference, no coverage extrapolation, no cross-venue fallback.
  */
-function attributeDates(calendar, coverage, dates) {
+function attributeDates(calendar, coverage, dates, rawDays = []) {
   return dates.map((date) => {
     const day = calendarDay(calendar, 'NSE', date);
+    const raw = rawDays.find((d) => d.exchange === 'NSE' && d.date === date);
     const inside = Boolean(coverage && date >= coverage.startDate && date <= coverage.endDate);
     if (!day) {
       return {
@@ -96,7 +97,20 @@ function attributeDates(calendar, coverage, dates) {
       };
     }
     if (day.status === 'OPEN') {
-      return { date, attribution: 'ATTRIBUTED_OPEN', reason: `explicit OPEN row for NSE on ${date}` };
+      const forward = String(raw?.evidenceGrade ?? '').includes('FORWARD_SESSION');
+      return {
+        date,
+        attribution: forward ? 'ATTRIBUTED_OPEN_FORWARD_SESSION' : 'ATTRIBUTED_OPEN',
+        dayKind: raw?.dayKind ?? null,
+        evidenceGrade: raw?.evidenceGrade ?? null,
+        // An OPEN row establishes that a session was SCHEDULED. It does not establish
+        // that the session traded, and it says nothing about the vendor response.
+        confirmsScheduledSession: true,
+        confirmsTradedSession: !forward,
+        reason: forward
+          ? `explicit OPEN row for NSE on ${date}, graded forward session — scheduled session confirmed, traded session still requires post-session re-confirmation`
+          : `explicit OPEN row for NSE on ${date}`,
+      };
     }
     return { date, attribution: 'ATTRIBUTED_CLOSED', reason: `explicit ${day.status} row for NSE on ${date}` };
   });
@@ -105,7 +119,9 @@ function attributeDates(calendar, coverage, dates) {
 function validateObservation(obsPath) {
   const checks = [];
   const obs = readJson(obsPath);
-  const calendar = readJson(PATHS.calendar);
+  // Raw document retains evidenceGrade/dayKind, which the frozen parser drops.
+  const calendarDocument = readJson(PATHS.calendar);
+  const calendar = calendarDocument;
   const nseCoverage = (calendar.qualification?.continuousCoverage ?? []).find((c) => c.exchange === 'NSE');
 
   const body = obs.response?.body ?? null;
@@ -335,28 +351,50 @@ function validateObservation(obsPath) {
 
   // ── calendar attribution (independent of the wire verdict) ────────────────
   const returnedDates = [...new Set(candles.map((c) => String(c.candleStart).slice(0, 10)))];
-  const attribution = attributeDates(calendar, nseCoverage, returnedDates.length > 0 ? returnedDates : [reqFrom, reqTo].filter(Boolean));
+  const attribution = attributeDates(
+    calendar,
+    nseCoverage,
+    returnedDates.length > 0 ? returnedDates : [reqFrom, reqTo].filter(Boolean),
+    calendar.days ?? []
+  );
   const unattributed = attribution.filter((a) => a.attribution === 'UNATTRIBUTED').length;
 
   checks.push(
     makeCheck(
       'VL-CAL-01',
       'Every returned/requested date attributed from explicit calendar rows',
-      unattributed === attribution.length ? STATUS.INFO : STATUS.PASS,
-      unattributed === attribution.length
-        ? `all ${attribution.length} date(s) UNATTRIBUTED: NSE coverage ends ${nseCoverage?.endDate}. This is the expected result for the merged window.`
-        : `${attribution.length - unattributed}/${attribution.length} date(s) attributed to explicit rows`
+      unattributed === 0 ? STATUS.PASS : STATUS.FAIL,
+      unattributed === 0
+        ? `all ${attribution.length} date(s) attributed to explicit NSE rows (coverage to ${nseCoverage?.endDate})`
+        : `${unattributed}/${attribution.length} date(s) UNATTRIBUTED — no explicit OPEN row covers them (coverage ends ${nseCoverage?.endDate})`
     )
   );
 
   checks.push(
     makeCheck(
       'VL-CAL-02',
-      'No trading-session completeness or eligibility claim is made',
+      'Calendar attribution is reported separately from vendor wire validity',
       STATUS.PASS,
-      'Attribution is reported separately from validation; a wire pass is not a session-coverage claim.'
+      'A wire pass does not make a date attributable, and an attributable date does not make the vendor response valid. ' +
+        'Neither establishes trading-session completeness of the returned series.'
     )
   );
+
+  // Forward-graded dates are attributable but not yet confirmed as traded sessions.
+  const forwardOnly = attribution.filter((a) => a.attribution === 'ATTRIBUTED_OPEN_FORWARD_SESSION');
+  if (attribution.length > 0) {
+    checks.push(
+      makeCheck(
+        'VL-CAL-03',
+        'Forward-session dates flagged as not yet re-confirmed',
+        forwardOnly.length === 0 ? STATUS.PASS : STATUS.INFO,
+        forwardOnly.length === 0
+          ? 'no returned date relies on a forward-session grade'
+          : `${forwardOnly.length} date(s) rest on a forward-session grade (${forwardOnly.map((d) => d.date).join(', ')}); ` +
+            'the scheduled session is attributed, but a traded session requires post-session re-confirmation against dated NSE reports'
+      )
+    );
+  }
 
   const summary = summariseChecks(checks);
 
@@ -376,16 +414,27 @@ function validateObservation(obsPath) {
       blocked: summary.blocked,
     },
     calendarAttribution: {
-      status: unattributed === attribution.length ? 'UNATTRIBUTED' : 'PARTIALLY_ATTRIBUTED',
+      status:
+        unattributed === attribution.length
+          ? 'UNATTRIBUTED'
+          : unattributed > 0
+            ? 'PARTIALLY_ATTRIBUTED'
+            : 'ATTRIBUTED',
+      calendarPath: PATHS.calendar,
+      calendarVersion: calendarDocument.version,
       coverage: nseCoverage ?? null,
       dates: attribution,
+      confirmsScheduledSessions: attribution.some((a) => a.confirmsScheduledSession === true),
+      confirmsTradedSessions: attribution.length > 0 && attribution.every((a) => a.confirmsTradedSession === true),
       claimsTradingSessionCompleteness: false,
     },
     qualification: {
       vendorStatus: 'NOT_VENDOR_QUALIFIED',
       note:
-        'A wire-level PASS plus UNATTRIBUTED dates does not qualify W-17. Qualification requires attributable sessions, ' +
-        'which requires explicit calendar coverage for the observed dates.',
+        'Wire validation and calendar attribution are independent axes. A wire-level PASS does not qualify W-17 on its own, ' +
+        'and attributable dates do not convert a failed or unobserved wire path into a qualified one. Qualification requires ' +
+        'both an observed, contract-conforming response AND dates attributable to explicit calendar rows that are confirmed ' +
+        'as traded sessions.',
     },
     summary,
     checks,
