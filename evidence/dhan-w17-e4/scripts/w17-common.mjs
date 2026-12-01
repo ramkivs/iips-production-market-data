@@ -70,7 +70,22 @@ export const PATHS = Object.freeze({
   observationsDir: resolve(PACKAGE_DIR, 'observations'),
   validationDir: resolve(PACKAGE_DIR, 'validation'),
   reportsDir: resolve(PACKAGE_DIR, 'reports'),
+  /**
+   * Raw vendor exchanges, written BY THE DAEMON at the transport seam. This is the
+   * directory `IIPS_DHAN_HTTP_CAPTURE_PATH` must point at. Kept separate from
+   * `observationsDir` because the two artifacts answer different questions: what the
+   * vendor sent, versus what IPD made of it.
+   */
+  rawExchangeDir: resolve(PACKAGE_DIR, 'observations/raw-exchanges'),
 });
+
+/**
+ * Environment variable naming the raw-capture directory.
+ *
+ * Declared here so the execute and validate legs agree on ONE name rather than each
+ * carrying its own copy that can drift.
+ */
+export const HTTP_CAPTURE_ENV = 'IIPS_DHAN_HTTP_CAPTURE_PATH';
 
 /** The transport bearer is read from the environment by NAME only. */
 export const TRANSPORT_TOKEN_ENV = 'IIPS_MARKET_DATA_TRANSPORT_TOKEN';
@@ -198,6 +213,68 @@ export function summariseChecks(checks) {
     blocked,
     info: count(STATUS.INFO),
     verdict: fail > 0 ? 'FAIL' : blocked > 0 ? 'INCOMPLETE' : 'PASS',
+  };
+}
+
+// ── raw vendor exchange capture ───────────────────────────────────────────────
+
+/**
+ * Lists raw exchanges in `dir`, newest capture first.
+ *
+ * Tolerant by design: a malformed capture document is returned with `parseError` set
+ * rather than throwing, because an unreadable capture is itself evidence and must not
+ * abort a validation run.
+ */
+export function readRawExchanges(dir) {
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const file of readdirSync(dir).filter((f) => f.startsWith('raw-exchange-') && f.endsWith('.json'))) {
+    const full = resolve(dir, file);
+    try {
+      const text = readFileSync(full, 'utf8');
+      out.push({ file, path: full, text, sha256: sha256(text), doc: JSON.parse(text), parseError: null });
+    } catch (err) {
+      out.push({ file, path: full, text: null, sha256: null, doc: null, parseError: String(err?.message ?? err) });
+    }
+  }
+  return out.sort((a, b) => {
+    const at = a.doc?.capturedAtUtc ?? '';
+    const bt = b.doc?.capturedAtUtc ?? '';
+    return bt.localeCompare(at) || b.file.localeCompare(a.file);
+  });
+}
+
+/**
+ * Joins a normalized observation to its raw exchange by correlation id.
+ *
+ * Returns EVERY matching exchange, not the first: one correlation id can legitimately
+ * cover several attempts (a 401 rejection and its bounded retry share an actionId), and
+ * collapsing them would hide the exchange that failed.
+ */
+export function correlateRawExchanges(rawExchanges, correlationId) {
+  if (typeof correlationId !== 'string' || correlationId === '') return [];
+  return rawExchanges.filter((r) => r.doc?.correlationId === correlationId);
+}
+
+/**
+ * Recomputes the digest of a captured body and compares it to the recorded digest.
+ *
+ * This is the check that makes a capture trustworthy evidence: if the file was edited
+ * after the fact, the recorded and recomputed digests diverge.
+ */
+export function verifyRawExchangeDigests(rawExchange) {
+  const doc = rawExchange?.doc;
+  if (!doc) return { requestBodyMatches: false, responseBodyMatches: false, detail: 'unparseable capture' };
+  const requestBodyMatches =
+    typeof doc.request?.body === 'string' && sha256(doc.request.body) === doc.request.bodySha256;
+  const responseBodyMatches =
+    typeof doc.response?.bodyText === 'string' && sha256(doc.response.bodyText) === doc.response.bodySha256;
+  return {
+    requestBodyMatches,
+    responseBodyMatches,
+    detail:
+      `request ${requestBodyMatches ? 'verified' : 'MISMATCH'}, ` +
+      `response ${doc.response ? (responseBodyMatches ? 'verified' : 'MISMATCH') : 'none captured'}`,
   };
 }
 

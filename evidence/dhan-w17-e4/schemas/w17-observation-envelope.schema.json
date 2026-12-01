@@ -25,6 +25,7 @@
     "generatedAtUtc": { "type": "string", "format": "date-time" },
     "repositoryHead": { "type": ["string", "null"] },
     "vendorStatus": { "const": "NOT_VENDOR_QUALIFIED" },
+    "correlationId": { "type": "string", "description": "Join key between this normalized observation and the raw vendor exchange. Lowercase UUIDv4, sent as the W-24 X-IIPS-Action-Id." },
     "invocation": {
       "type": "object",
       "required": ["route", "daemonBaseUrl", "interval", "requestsIssued", "retried"],
@@ -84,11 +85,43 @@
     },
     "rawVendorCapture": {
       "type": "object",
+      "description": "Raw vendor exchange(s) captured by the DAEMON at its transport seam and joined to this observation by correlationId. Separate artifacts from the normalized observation, each with its own digest.",
       "required": ["available"],
       "properties": {
-        "available": { "const": false },
+        "available": { "type": "boolean", "description": "True only when at least one capture matched this observation's correlationId." },
         "reason": { "type": "string" },
-        "substitute": { "type": "string" }
+        "captureRoot": { "type": "string" },
+        "correlationId": { "type": ["string", "null"] },
+        "exchangeCount": { "type": "integer", "minimum": 0 },
+        "vendorHttpStatusFromCapture": { "type": ["integer", "null"], "description": "Original vendor status recovered from the capture, independent of the daemon's mapping." },
+        "exchanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "digestVerification"],
+            "properties": {
+              "file": { "type": "string" },
+              "fileSha256": { "type": ["string", "null"] },
+              "exchangeSequence": { "type": ["integer", "null"], "description": "Orders exchanges when one correlationId spans several attempts (e.g. a 401 and its bounded retry)." },
+              "capturedAtUtc": { "type": ["string", "null"] },
+              "outcome": { "enum": ["RESPONSE_RECEIVED", "TRANSPORT_FAILURE", null] },
+              "httpStatus": { "type": ["integer", "null"] },
+              "requestBodySha256": { "type": ["string", "null"] },
+              "responseBodySha256": { "type": ["string", "null"] },
+              "parseableJson": { "type": ["boolean", "null"] },
+              "parseError": { "type": ["string", "null"] },
+              "digestVerification": {
+                "type": "object",
+                "required": ["requestBodyMatches", "responseBodyMatches"],
+                "properties": {
+                  "requestBodyMatches": { "type": "boolean" },
+                  "responseBodyMatches": { "type": "boolean" },
+                  "detail": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "calendarAttribution": {

@@ -18,7 +18,15 @@
  */
 
 import { createServer } from 'node:http';
+import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+
+import {
+  DHAN_HTTP_CAPTURE_REDACTION,
+  DHAN_HTTP_CAPTURE_SCHEMA_VERSION,
+  captureDigest,
+  writeHttpCapture,
+} from '../../../dist/src/providers/dhan/dhan_http_capture.js';
 
 import {
   PATHS,
@@ -125,6 +133,59 @@ const MODES = {
 
 let mode = 'success';
 
+/** Capture root for the current exercise; set per mode so runs cannot cross-contaminate. */
+let captureRoot = null;
+let exchangeSequence = 0;
+
+/**
+ * Writes a raw exchange capture for the synthetic daemon.
+ *
+ * Uses the REAL capture module so the document the selftest validates is shaped by
+ * production code, not by a parallel copy that could drift from it.
+ */
+function writeSyntheticCapture(req, requestBody, status, bodyText) {
+  if (captureRoot === null) return;
+  exchangeSequence += 1;
+  const correlationId = req.headers['x-iips-action-id'];
+  if (typeof correlationId !== 'string' || correlationId === '') return;
+  const receivedAt = Date.now();
+  writeHttpCapture(captureRoot, {
+    schemaVersion: DHAN_HTTP_CAPTURE_SCHEMA_VERSION,
+    recordId: 'DHAN-HTTP-RAW-EXCHANGE',
+    correlationId,
+    exchangeSequence,
+    capturedAtUtc: new Date(receivedAt).toISOString(),
+    outcome: 'RESPONSE_RECEIVED',
+    vendorStatus: 'NOT_VENDOR_QUALIFIED',
+    request: {
+      method: 'POST',
+      pathSuffix: '/charts/historical',
+      url: 'https://synthetic.invalid/charts/historical',
+      headers: Object.entries(req.headers).map(([name, value]) => ({
+        name,
+        value: /access-token|client-id/i.test(name) ? DHAN_HTTP_CAPTURE_REDACTION : String(value),
+      })),
+      redactedHeaderNames: ['access-token', 'client-id'],
+      body: requestBody,
+      bodyBytes: Buffer.byteLength(requestBody, 'utf8'),
+      bodySha256: captureDigest(requestBody),
+      sentAtUtc: new Date(receivedAt).toISOString(),
+      sentAtEpochMs: receivedAt,
+    },
+    response: {
+      receivedAtUtc: new Date(receivedAt).toISOString(),
+      receivedAtEpochMs: receivedAt,
+      latencyMs: 0,
+      httpStatus: status,
+      bodyText,
+      bodyBytes: Buffer.byteLength(bodyText, 'utf8'),
+      bodySha256: captureDigest(bodyText),
+      parseableJson: true,
+    },
+    transportFailure: null,
+  });
+}
+
 function startSyntheticDaemon() {
   const server = createServer((req, res) => {
     if (req.url === '/v1/health') {
@@ -148,8 +209,13 @@ function startSyntheticDaemon() {
           return;
         }
         const chosen = MODES[mode];
+        const bodyText = JSON.stringify(chosen.body());
         res.writeHead(chosen.status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(chosen.body()));
+        res.end(bodyText);
+        // Stand in for the real daemon's transport-seam capture: the same document
+        // shape, the same correlation id taken from the W-24 action header, written to
+        // the directory the execute leg will read afterwards.
+        writeSyntheticCapture(req, body, chosen.status, bodyText);
       });
       return;
     }
@@ -230,7 +296,17 @@ async function main() {
       const obsDir = join(OUT_DIR, `obs-${m}`);
       (await import('node:fs')).rmSync(obsDir, { recursive: true, force: true });
       (await import('node:fs')).rmSync(join(OUT_DIR, `val-${m}`), { recursive: true, force: true });
-      const ex = await runLeg('w17-execute.mjs', [...baseArgs, '--execute', '--out', obsDir, '--force'], env);
+      // A fresh capture root per mode, so a capture from one exercise can never satisfy
+      // another's correlation check.
+      const capDir = join(OUT_DIR, `raw-${m}`);
+      rmSync(capDir, { recursive: true, force: true });
+      captureRoot = capDir;
+      exchangeSequence = 0;
+      const ex = await runLeg(
+        'w17-execute.mjs',
+        [...baseArgs, '--execute', '--out', obsDir, '--capture-dir', capDir, '--force'],
+        env
+      );
       const obsPath = join(obsDir, 'observation-latest.json');
       const exists = (await import('node:fs')).existsSync(obsPath);
 
@@ -245,6 +321,24 @@ async function main() {
 
       checks.push(makeCheck(`ST-VL-${m}`, `Classification for '${m}' is ${want}`, rec.classification === want ? STATUS.PASS : STATUS.FAIL,
         `got ${rec.classification}`));
+
+      // ── raw exchange capture, for every mode that actually reached the daemon ──
+      const rawCheck = rec.checks.find((c) => c.id === 'VL-RAW-01');
+      checks.push(makeCheck(`ST-RAW-${m}`, `Raw vendor exchange captured and verified for '${m}'`,
+        rawCheck?.status === STATUS.PASS ? STATUS.PASS : STATUS.FAIL,
+        `${rawCheck?.status}: ${rawCheck?.detail}`));
+
+      // The observation and the raw exchange must be joinable by ONE identifier, and the
+      // captured body must be the daemon's response — not a copy of the normalized result.
+      const rawEvidence = rec.rawVendorEvidence ?? {};
+      const capturedStatus = rawEvidence.exchanges?.[0]?.httpStatus ?? null;
+      checks.push(makeCheck(`ST-RAW-CORR-${m}`, `Capture correlates to the observation for '${m}'`,
+        rawEvidence.available === true &&
+          rawEvidence.correlationId === rec.correlationId &&
+          capturedStatus !== null
+          ? STATUS.PASS
+          : STATUS.FAIL,
+        `correlationId=${rawEvidence.correlationId ?? '(none)'} exchange=${rawEvidence.exchangeCount ?? 0} vendorStatus=${capturedStatus}`));
 
       // The bad-OHLCV fixture must be caught by the structure checks, not the classifier.
       if (m === 'badOhlc') {

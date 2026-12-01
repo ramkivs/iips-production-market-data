@@ -51,9 +51,11 @@ node evidence/dhan-w17-e4/scripts/w17-preflight.mjs
 node evidence/dhan-w17-e4/scripts/w17-execute.mjs
 
 # 4. AUTHORIZED EXECUTION — exactly one historical request
+#    Raw capture happens in the DAEMON, so the capture variable must be set in the
+#    session that started it (see "On the Windows host" below), not just here.
 node evidence/dhan-w17-e4/scripts/w17-execute.mjs --execute
 
-# 5. validate the observation (offline)
+# 5. validate the observation (offline; also re-verifies the raw capture digests)
 node evidence/dhan-w17-e4/scripts/w17-validate.mjs --observation evidence/dhan-w17-e4/observations/observation-latest.json
 ```
 
@@ -71,6 +73,22 @@ The wrapper injects `IIPS_MARKET_DATA_TRANSPORT_TOKEN` into the daemon child and
 verifies the loopback listener and authenticated `/v1/health` before returning. Run
 the five Node commands above in the same session so they inherit that token.
 
+**Raw capture must be enabled in the daemon's environment.** The wrapper deliberately
+inherits `IIPS_DHAN_*` variables from the launching session rather than setting them
+itself, so that a missing operator variable cannot be masked by a stale default. Set it
+before starting the servers:
+
+```powershell
+$env:IIPS_DHAN_HTTP_CAPTURE_PATH = 'H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4\observations\raw-exchanges'
+powershell -ExecutionPolicy Bypass -File .\windows-setup\03-Start-IipsServers.ps1 `
+  -IpdRepoRoot 'H:\IIPS\iips-production-market-data'
+```
+
+If it is set only in the shell that runs `w17-execute.mjs`, the request still works but
+nothing is captured: the observation records `rawVendorCapture.available=false` and
+validation reports `VL-RAW-01` = `BLOCKED`. `PF-CAP-02` is the preflight check that
+tells you which of those two states you are in.
+
 Useful flags:
 
 | Script | Flag | Effect |
@@ -81,6 +99,7 @@ Useful flags:
 | execute | `--execute` | **authorize** one request |
 | execute | `--interval <1m\|5m\|15m\|1h\|1D>` | which interval to observe (default `1D`) |
 | execute | `--out <dir>` | override the observation directory |
+| execute | `--capture-dir <dir>` | where to READ the daemon's raw exchange captures from (default `observations/raw-exchanges`) |
 | validate | `--all` | validate every observation in `observations/` |
 | validate | `--json-only` | suppress the human summary |
 | all | `--force` | replace an existing artifact at the same stamp |
@@ -147,12 +166,18 @@ Classification: `SUCCESS`, `EMPTY`, `UNAVAILABLE`, `MALFORMED`, `FAILED`,
 |---|---|---|
 | `preflight/preflight-<stamp>.json` | preflight | all checks, resolved identity, calendar assessment, request model, raw-capture gap |
 | `preflight/preflight-latest.json` | preflight | same record, overwritten each run |
-| `observations/observation-<interval>-<stamp>.json` | execute `--execute` | the observation envelope (§schema) |
+| `observations/observation-<interval>-<stamp>.json` | execute `--execute` | the observation envelope (§schema), now carrying `correlationId` and `rawVendorCapture` |
 | `observations/observation-latest.json` | execute `--execute` | same record, overwritten each run |
-| `validation/validation-<obs>-<stamp>.json` | validate | wire verdict, attribution, classification |
+| `observations/raw-exchanges/raw-exchange-<correlationId>-e<n>.json` | **daemon** (transport seam) | the RAW vendor exchange: request body, original status, original body, both instants, correlation id, digests |
+| `validation/validation-<obs>-<stamp>.json` | validate | wire verdict, attribution, classification, and `rawVendorEvidence` with recomputed digests |
 | `selftest/selftest-latest.json` | selftest | synthetic offline proof of all classification paths |
 
-A dry run writes **no** observation artifact.
+A dry run writes **no** observation artifact and produces **no** raw exchange.
+
+The raw exchange is written by the *daemon*, not by the execute leg — that is the point
+of capturing at the transport seam. If `IIPS_DHAN_HTTP_CAPTURE_PATH` was unset when the
+daemon started, no raw exchange exists and both artifacts independently say so rather
+than substituting the daemon's canonical body for the vendor's.
 
 Following the NSE coverage extension to 2026-12-04
 (`calendars/ipd-equity-2026.v2026-12-01.5.json`), the expected validation outcome on a
@@ -191,31 +216,82 @@ independently returned `ATTRIBUTED`.
 
 ---
 
-## 7. Open prerequisite: raw vendor response capture
+## 7. Raw vendor request/response capture — IMPLEMENTED
 
-The requirement to "capture the raw Dhan response" is **not satisfiable on the
-daemon route as it stands**, and this package does not pretend otherwise.
+Earlier revisions of this package recorded raw capture as an unresolved prerequisite
+(`PF-CAP-01` = `BLOCKED`) because the daemon returns canonical results only. That gap is
+now closed at the transport seam.
 
-`DhanHistoricalAdapter.fetchDailyCandles` parses and normalizes the vendor body
-inside the adapter. The HTTP surface returns only `{ ok, result }` — canonical
-candles plus provenance. The verbatim `/v2/charts/historical` payload never crosses
-it, and the daemon's status is `502` for every governed failure, with an optional
-`vendorHttpStatus` for a named subset of codes. The existing
-`IIPS_DHAN_DEPTH_CAPTURE_*` mechanism is quote/depth-specific and deliberately does
-not touch the historical path.
+### 7.1 Where it happens
 
-What is retained instead, and why it is defensible: the full canonical candle series
-(lossless for OHLCV values, timestamps and ordering), the recursion-stable
-`provenance.revision.contentDigest` (SHA-256 over the canonical series), the
-retrieval instant, and the daemon's status and failure code. The digest makes a later
-byte-level capture cross-checkable against this observation.
+`DhanApiClient.executeJsonPost` calls `captureHttpExchange` **before** status mapping,
+timeout classification and JSON parsing. Capturing later would record IPD's
+interpretation rather than the vendor's answer, and a non-JSON body — often the most
+valuable evidence — is destroyed by parsing.
 
-**Provider change required for true byte-level capture.** An opt-in hook at the
-transport seam — `DhanApiClient.executeJsonPost`, scoped to the historical path and
-modelled on `dhan_depth_capture.ts` — writing the raw body to an operator-supplied
-path. That is provider code and is **out of scope** for this preparation task. It is
-reported here for separate approval and is recorded as `PF-CAP-01` = `BLOCKED` on
-every preflight run.
+Both paths are captured: a received response, and a transport failure (where the request
+crossed the wire but no response came back). A transport failure document is what makes
+the *absence* of a response provable instead of merely asserted.
+
+### 7.2 What is recorded
+
+| Field | Meaning |
+|---|---|
+| `request.body` (+ `bodyBytes`, `bodySha256`) | The exact outbound request body |
+| `request.headers` | Headers as sent, credential VALUES redacted |
+| `request.sentAtUtc` / `response.receivedAtUtc` | Both exchange instants |
+| `response.httpStatus` | The **original** Dhan status, before any IPD mapping |
+| `response.bodyText` (+ `bodyBytes`, `bodySha256`) | The **original** body, before normalization |
+| `response.parseableJson` | Whether it parsed — `false` is evidence, not a capture failure |
+| `correlationId` | Join key to the normalized observation |
+| `exchangeSequence` | Total order over exchanges; makes file names unique |
+
+### 7.3 Correlation
+
+The execute leg generates a lowercase UUIDv4 and sends it as the W-24
+`X-IIPS-Action-Id`. The daemon adopts it as the correlation id on the capture, and the
+historical adapter echoes it onto the normalized result. One identifier therefore spans
+execute → capture → observation → validation.
+
+`exchangeSequence` matters because **one correlation id can cover more than one
+exchange**: a 401 rejection and the single D-2 bounded retry that follows it share an
+actionId. Without a discriminator the retry would overwrite the rejection, silently
+destroying the most diagnostically useful exchange of the pair. Verified by test.
+
+### 7.4 Separation and digests
+
+The raw exchange and the normalized observation stay **separately identifiable
+artifacts**:
+
+- raw → `observations/raw-exchanges/raw-exchange-<correlationId>-e<n>.json`
+- normalized → `observations/observation-<interval>-<stamp>.json`
+
+Each carries its own metadata and SHA-256. The validate leg re-reads the capture from
+disk and **recomputes** both body digests rather than trusting the observation's own
+summary — a record that merely asserted `captured: true` would prove nothing. A
+re-normalization test confirms the captured body alone is sufficient to reproduce the
+canonical candles exactly.
+
+### 7.5 Security
+
+`access-token` and `client-id` values are replaced with `[REDACTED]` at document
+construction, so a captured document is safe to hold in memory. Header names are
+retained so a reviewer can see the credential was attached and redacted. The client
+additionally re-scans the serialized document before writing and drops it if any live
+credential value appears — so a future header added without being listed cannot leak.
+
+### 7.6 Failure posture
+
+Capture is diagnostic and can never change a call's outcome. Write failures are counted
+in `getHttpCaptureSummary().captureErrors` and swallowed; a test uses an unwritable
+destination to prove a successful vendor call still succeeds.
+
+### 7.7 Why this required a provider-code change
+
+This is the change section 7 previously described as out of scope, now made deliberately
+and reported as such. It is additive and inert by default: with
+`IIPS_DHAN_HTTP_CAPTURE_PATH` unset, `captureHttpExchange` returns immediately and the
+daemon behaves exactly as before.
 
 ---
 

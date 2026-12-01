@@ -39,13 +39,16 @@ import { basename, join, resolve } from 'node:path';
 import {
   PATHS,
   STATUS,
+  correlateRawExchanges,
   ensureDir,
   makeCheck,
   parseArgs,
   printChecks,
   readJson,
+  readRawExchanges,
   sha256,
   summariseChecks,
+  verifyRawExchangeDigests,
   writeArtifact,
 } from './w17-common.mjs';
 
@@ -351,6 +354,123 @@ function validateObservation(obsPath) {
 
   // ── calendar attribution (independent of the wire verdict) ────────────────
   const returnedDates = [...new Set(candles.map((c) => String(c.candleStart).slice(0, 10)))];
+  // ── Raw vendor exchange: independent verification of the captured wire evidence ──
+  //
+  // This leg re-reads the capture from disk and RECOMPUTES its digests. It does not
+  // trust the observation record's own summary of the capture: a record that merely
+  // asserted "captured: true" would prove nothing.
+  const rawCaptureRoot = obs.rawVendorCapture?.captureRoot ?? PATHS.rawExchangeDir;
+  const correlationId = obs.correlationId ?? obs.rawVendorCapture?.correlationId ?? null;
+  const allRaw = readRawExchanges(rawCaptureRoot);
+  const matchedRaw = correlateRawExchanges(allRaw, correlationId).sort(
+    (a, b) => (a.doc?.exchangeSequence ?? 0) - (b.doc?.exchangeSequence ?? 0)
+  );
+  let rawEvidence = {
+    available: false,
+    captureRoot: rawCaptureRoot,
+    correlationId,
+    exchanges: [],
+    note: 'no raw exchange verified',
+  };
+
+  if (correlationId === null) {
+    checks.push(
+      makeCheck(
+        'VL-RAW-01',
+        'Raw vendor exchange recoverable and digest-verified',
+        STATUS.BLOCKED,
+        'the observation carries no correlationId, so no raw exchange can be joined to it'
+      )
+    );
+  } else if (matchedRaw.length === 0) {
+    checks.push(
+      makeCheck(
+        'VL-RAW-01',
+        'Raw vendor exchange recoverable and digest-verified',
+        STATUS.BLOCKED,
+        allRaw.length === 0
+          ? `no raw exchange present in ${rawCaptureRoot}; the daemon captured nothing, so the wire is unverifiable offline`
+          : `${allRaw.length} capture(s) present but none matches ${correlationId}`
+      )
+    );
+  } else {
+    const exchanges = matchedRaw.map((r) => {
+      const doc = r.doc ?? {};
+      const digest = verifyRawExchangeDigests(r);
+      return {
+        file: r.file,
+        fileSha256: r.sha256,
+        exchangeSequence: doc.exchangeSequence ?? null,
+        capturedAtUtc: doc.capturedAtUtc ?? null,
+        outcome: doc.outcome ?? null,
+        httpStatus: doc.response?.httpStatus ?? null,
+        requestBody: doc.request?.body ?? null,
+        requestBodySha256: doc.request?.bodySha256 ?? null,
+        responseBodySha256: doc.response?.bodySha256 ?? null,
+        responseBodyBytes: doc.response?.bodyBytes ?? null,
+        parseableJson: doc.response?.parseableJson ?? null,
+        redactedHeaderNames: doc.request?.redactedHeaderNames ?? [],
+        digestVerification: digest,
+        parseError: r.parseError,
+      };
+    });
+
+    const ok = exchanges.every(
+      (e) =>
+        e.parseError === null &&
+        e.digestVerification.requestBodyMatches &&
+        e.digestVerification.responseBodyMatches
+    );
+    rawEvidence = {
+      available: true,
+      captureRoot: rawCaptureRoot,
+      correlationId,
+      exchangeCount: exchanges.length,
+      exchanges,
+      note: ok ? 'captured bodies re-hash to their recorded digests' : 'DIGEST MISMATCH',
+    };
+
+    checks.push(
+      makeCheck(
+        'VL-RAW-01',
+        'Raw vendor exchange recoverable and digest-verified',
+        ok ? STATUS.PASS : STATUS.FAIL,
+        `${exchanges.length} exchange(s) joined by ${correlationId}; ` +
+          exchanges.map((e) => `e${e.exchangeSequence}=HTTP ${e.httpStatus}`).join(', ') +
+          `; ${ok ? 'digests match' : 'RECOMPUTED DIGESTS DO NOT MATCH'}`
+      )
+    );
+
+    // The vendor's own status must agree with what the daemon reported, or the two
+    // artifacts are describing different exchanges.
+    const catpuredVendorStatus = exchanges[exchanges.length - 1]?.httpStatus ?? null;
+    const reportedVendorStatus = obs.outcome?.vendorHttpStatus ?? null;
+    checks.push(
+      makeCheck(
+        'VL-RAW-02',
+        'Captured vendor status agrees with the daemon-reported vendor status',
+        reportedVendorStatus === null || catpuredVendorStatus === reportedVendorStatus
+          ? STATUS.PASS
+          : STATUS.FAIL,
+        reportedVendorStatus === null
+          ? `capture says HTTP ${catpuredVendorStatus}; the daemon reported no vendor status (a local verdict or a daemon-level failure)`
+          : `capture HTTP ${catpuredVendorStatus} vs daemon-reported ${reportedVendorStatus}`
+      )
+    );
+
+    // Credentials must not have reached disk.
+    checks.push(
+      makeCheck(
+        'VL-RAW-03',
+        'Captured exchange carries no credential values',
+        exchanges.every((e) => e.redactedHeaderNames.length > 0) ? STATUS.PASS : STATUS.INFO,
+        exchanges.every((e) => e.redactedHeaderNames.length > 0)
+          ? `credential headers present but redacted: ${[...new Set(exchanges.flatMap((e) => e.redactedHeaderNames))].join(', ')}`
+          : 'no credential header was captured (request may have been rejected locally)'
+      )
+    );
+  }
+
   const attribution = attributeDates(
     calendar,
     nseCoverage,
@@ -413,6 +533,11 @@ function validateObservation(obsPath) {
       fail: summary.fail,
       blocked: summary.blocked,
     },
+    // The raw exchange is reported as its OWN artifact, not folded into the observation.
+    // `correlationId` is echoed at top level so the join key is visible without descending
+    // into either artifact.
+    correlationId,
+    rawVendorEvidence: rawEvidence,
     calendarAttribution: {
       status:
         unattributed === attribution.length
