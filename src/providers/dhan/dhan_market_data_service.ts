@@ -1754,6 +1754,10 @@ export class DhanMarketDataService {
           durationMs: Math.max(0, Date.now() - startMs),
         });
       }
+      // A cache hit issues no vendor call. The retained result's own provenance still
+      // identifies the exchange that produced it, but no NEW raw capture exists for this
+      // actionId — so no fresh correlation id is attached. Claiming one here would imply
+      // an exchange that did not happen.
       return { ok: true, result: retained.provenance ? this.asCachedServed(retained) : retained.result };
     }
 
@@ -1799,10 +1803,13 @@ export class DhanMarketDataService {
       });
     }
     const attemptStartMs = Date.now();
-    const result = await this.historical.fetchDailyCandles(
-      request,
-      cacheKey === null ? undefined : { priorContentDigest: this.historicalDigests.get(cacheKey) ?? null }
-    );
+    const result = await this.historical.fetchDailyCandles(request, {
+      ...(cacheKey === null ? {} : { priorContentDigest: this.historicalDigests.get(cacheKey) ?? null }),
+      // The W-24 actionId is the correlation id: it already identifies this work end to
+      // end, so reusing it is what lets the raw exchange captured at the transport seam
+      // be joined to the observation returned to the caller.
+      correlationId: actionId,
+    });
     if (!result.ok) {
       this.recordHistoricalRefresh('FAILURE');
       if (trace) {

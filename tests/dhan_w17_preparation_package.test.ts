@@ -188,8 +188,24 @@ describe('W-17 preparation — repository hygiene', () => {
 
   it('the envelope schema lives under schemas/, not as a capture template', () => {
     const schema = readJson(`${PKG}/schemas/w17-observation-envelope.schema.json`);
-    assert.equal(schema.properties.rawVendorCapture.properties.available.const, false);
     assert.equal(schema.properties.vendorStatus.const, 'NOT_VENDOR_QUALIFIED');
+
+    // Raw capture used to be modelled as permanently unavailable (`available: {const:false}`).
+    // It is now a real, capable field — but capability must never become a qualification
+    // claim, so `available` is a plain boolean and the schema still refuses to advertise
+    // anything stronger than NOT_VENDOR_QUALIFIED above.
+    const capture = schema.properties.rawVendorCapture;
+    assert.equal(capture.properties.available.type, 'boolean');
+    assert.equal(capture.properties.available.const, undefined);
+
+    // An exchange entry must declare its digest verification, so a capture cannot be
+    // reported as evidence without the digests that make it checkable.
+    const required = capture.properties.exchanges.items.required;
+    assert.ok(required.includes('digestVerification'), 'digest verification must be required per exchange');
+
+    // The correlation id is what joins the raw artifact to the normalized observation.
+    assert.equal(schema.properties.correlationId.type, 'string');
+    assert.ok(schema.required.includes('rawVendorCapture'));
   });
 
   it('generated output directories are git-ignored, not committed', () => {

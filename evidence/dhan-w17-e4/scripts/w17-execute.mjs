@@ -33,11 +33,13 @@
  *   node .../w17-execute.mjs --execute --force    # replace an existing artifact for this stamp
  */
 
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 import {
   DEFAULT_DAEMON_HOST,
   DEFAULT_DAEMON_PORT,
+  HTTP_CAPTURE_ENV,
   PATHS,
   STATUS,
   TRANSPORT_TOKEN_ENV,
@@ -45,11 +47,14 @@ import {
   makeCheck,
   parseArgs,
   printChecks,
+  correlateRawExchanges,
   readGitHead,
   readJson,
+  readRawExchanges,
   sha256,
   summariseChecks,
   transportTokenPresent,
+  verifyRawExchangeDigests,
   writeArtifact,
 } from './w17-common.mjs';
 
@@ -62,6 +67,12 @@ const INTERVAL = args.get('interval', '1D');
 const TIMEOUT_MS = Number(args.get('timeout-ms', '60000'));
 
 const manifest = readJson(PATHS.requestManifest);
+
+// Where the daemon writes raw exchanges. The daemon reads this from ITS environment, so
+// the value must name the same directory this leg reads afterwards — otherwise capture
+// would be silently unavailable exactly when it matters.
+const CAPTURE_ROOT = args.get('capture-dir', PATHS.rawExchangeDir);
+process.env[HTTP_CAPTURE_ENV] = CAPTURE_ROOT;
 const targetIdentity = readJson(PATHS.targetIdentity);
 const window = manifest.candidateWindow ?? {};
 const target = targetIdentity.target ?? {};
@@ -140,10 +151,20 @@ async function executeOnce() {
   const argvBody = JSON.stringify(requestBody);
 
   const stamp = new Date().toISOString();
+  // Lowercase UUIDv4, as the W-24 contract requires; randomUUID is exactly that.
+  const correlationId = randomUUID();
   const record = {
     schemaVersion: 1,
     recordId: 'DHAN-W17-E4-OBSERVATION',
     observationId: `W17-${stamp.replace(/[:.]/g, '').replace('Z', 'Z')}`,
+    /**
+     * The join key between this normalized observation and the raw vendor exchange.
+     *
+     * Sent as the W-24 `X-IIPS-Action-Id`, so the daemon uses it verbatim as the
+     * correlation id on the capture it writes at its transport seam. Emitting a separate
+     * id here would leave the two artifacts unjoinable.
+     */
+    correlationId,
     generatedAtUtc: stamp,
     repositoryHead: readGitHead(),
     vendorStatus: 'NOT_VENDOR_QUALIFIED',
@@ -182,12 +203,15 @@ async function executeOnce() {
       failureMessage: null,
       vendorHttpStatus: null,
     },
+    // Filled in after the exchange, from the capture the DAEMON wrote at its transport
+    // seam. Never synthesized here: if the daemon did not capture, this stays unavailable.
     rawVendorCapture: {
       available: false,
-      reason:
-        'The daemon returns canonical D02 results, not the vendor body. Raw /charts/historical capture requires a provider-code ' +
-        'change that is out of scope for W-17 preparation.',
-      substitute: 'Canonical candles plus provenance.revision.contentDigest are retained and are recomputable.',
+      captureRoot: CAPTURE_ROOT,
+      correlationId: null,
+      exchangeCount: 0,
+      exchanges: [],
+      reason: 'not yet attempted',
     },
     calendarAttribution: {
       status: 'PENDING',
@@ -214,6 +238,10 @@ async function executeOnce() {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        // W-24 trace contract: carrying our own actionId is what makes the daemon's raw
+        // capture correlatable with this observation.
+        'X-IIPS-Trace-Version': '1',
+        'X-IIPS-Action-Id': correlationId,
       },
       body: argvBody,
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -276,7 +304,92 @@ async function executeOnce() {
         (record.outcome.failureCode ? ` [${record.outcome.failureCode}]` : '')
     )
   );
+
+  collectRawCapture(record);
   return record;
+}
+
+/**
+ * Binds the raw vendor exchange(s) to this observation.
+ *
+ * Reads what the DAEMON captured at its transport seam and indexes it by the
+ * correlation id sent above. Nothing is synthesized: when the daemon had no capture
+ * directory configured, the record says so and stays unavailable rather than
+ * substituting the daemon's canonical body for the vendor's.
+ */
+function collectRawCapture(record) {
+  const id = record.correlationId;
+  const all = readRawExchanges(CAPTURE_ROOT);
+  const mine = correlateRawExchanges(all, id).sort(
+    (a, b) => (a.doc?.exchangeSequence ?? 0) - (b.doc?.exchangeSequence ?? 0)
+  );
+
+  if (mine.length === 0) {
+    record.rawVendorCapture = {
+      ...record.rawVendorCapture,
+      available: false,
+      correlationId: id,
+      exchangeCount: 0,
+      reason:
+        all.length === 0
+          ? `no raw exchange captured in ${CAPTURE_ROOT}. The daemon captures only when ${HTTP_CAPTURE_ENV} named this ` +
+            'directory in ITS OWN environment; set it before starting the daemon, not just before this script.'
+          : `${all.length} raw exchange(s) present in ${CAPTURE_ROOT} but none carries correlationId ${id}. ` +
+            'The capture is from a different invocation.',
+    };
+    checks.push(
+      makeCheck(
+        'EX-CAP-01',
+        'Raw vendor exchange captured and correlated',
+        STATUS.BLOCKED,
+        record.rawVendorCapture.reason
+      )
+    );
+    return;
+  }
+
+  const exchanges = mine.map((r) => {
+    const digest = verifyRawExchangeDigests(r);
+    const doc = r.doc ?? {};
+    return {
+      file: r.file,
+      fileSha256: r.sha256,
+      exchangeSequence: doc.exchangeSequence ?? null,
+      capturedAtUtc: doc.capturedAtUtc ?? null,
+      outcome: doc.outcome ?? null,
+      httpStatus: doc.response?.httpStatus ?? null,
+      responseBodySha256: doc.response?.bodySha256 ?? null,
+      requestBodySha256: doc.request?.bodySha256 ?? null,
+      parseableJson: doc.response?.parseableJson ?? null,
+      digestVerification: digest,
+      parseError: r.parseError,
+    };
+  });
+
+  const verified = exchanges.every(
+    (e) => e.parseError === null && e.digestVerification.requestBodyMatches && e.digestVerification.responseBodyMatches
+  );
+
+  record.rawVendorCapture = {
+    available: true,
+    captureRoot: CAPTURE_ROOT,
+    correlationId: id,
+    exchangeCount: exchanges.length,
+    // The vendor status is now known independently of the daemon's mapping.
+    vendorHttpStatusFromCapture: exchanges[exchanges.length - 1]?.httpStatus ?? null,
+    exchanges,
+  };
+
+  checks.push(
+    makeCheck(
+      'EX-CAP-01',
+      'Raw vendor exchange captured and correlated',
+      verified ? STATUS.PASS : STATUS.FAIL,
+      `${exchanges.length} exchange(s) for ${id}; ` +
+        exchanges.map((e) => `e${e.exchangeSequence}=HTTP ${e.httpStatus}`).join(', ') +
+        (verified ? '; digests verified' : '; DIGEST OR PARSE INTEGRITY FAILURE')
+    )
+  );
 }
 
 function safeJson(text) {

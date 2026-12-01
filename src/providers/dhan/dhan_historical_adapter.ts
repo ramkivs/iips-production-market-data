@@ -52,6 +52,13 @@ export interface DhanHistoricalNormalizationResult {
    * the governed path, in which case every instant stays explicitly unknown.
    */
   provenance?: DhanHistoricalProvenance | null;
+  /**
+   * Correlation id binding this normalized observation to its raw vendor exchange.
+   *
+   * Present only when the caller supplied one. It is an EVIDENCE JOIN KEY, not market
+   * data: it never participates in normalization, digesting or identity resolution.
+   */
+  correlationId?: string;
 }
 
 /**
@@ -205,7 +212,17 @@ export class DhanHistoricalAdapter {
 
   public async fetchDailyCandles(
     request: DhanHistoricalRequest,
-    options?: { priorContentDigest?: string | null }
+    options?: {
+      priorContentDigest?: string | null;
+      /**
+       * Correlation id for raw exchange capture.
+       *
+       * Threaded through to `executeJsonPost` so the raw transport document and the
+       * normalized observation carry the SAME identifier. Supplied by the caller that
+       * already owns one (the W-24 actionId at the daemon boundary).
+       */
+      correlationId?: string;
+    }
   ): Promise<DhanResult<DhanHistoricalNormalizationResult>> {
     const range = validateDhanHistoricalRequest(request);
     if (!range.ok) return range;
@@ -231,7 +248,10 @@ export class DhanHistoricalAdapter {
         fromDate: range.value.fromDate,
         toDate: range.value.toDate,
       }),
-      { deferSuccessRecording: true }
+      {
+        deferSuccessRecording: true,
+        ...(options?.correlationId !== undefined ? { correlationId: options.correlationId } : {}),
+      }
     );
     if (!call.ok) return call;
 
@@ -271,6 +291,10 @@ export class DhanHistoricalAdapter {
     }
 
     this.client.getStateRecorder().recordSuccess({ at, latencyMs });
-    return normalized;
+    // Echo the correlation id so the caller can join this normalized observation to
+    // the raw exchange the transport captured. Absent when the caller supplied none.
+    return options?.correlationId !== undefined
+      ? { ...normalized, value: { ...normalized.value, correlationId: options.correlationId } }
+      : normalized;
   }
 }

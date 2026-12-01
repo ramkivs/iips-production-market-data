@@ -35,6 +35,8 @@
  *  vendor call at all.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import {
   DhanCredentialResolver,
   DhanProviderConfig,
@@ -51,6 +53,15 @@ import {
   DhanMarketQuoteResponseDto,
   parseDhanMarketQuoteResponse,
 } from './dhan_dto.js';
+import {
+  DHAN_HTTP_CAPTURE_SCHEMA_VERSION,
+  DhanHttpCaptureDocument,
+  captureDigest,
+  captureIsSecretFree,
+  redactCaptureHeaders,
+  resolveHttpCapturePath,
+  writeHttpCapture,
+} from './dhan_http_capture.js';
 import {
   DHAN_DEPTH_CAPTURE_LABEL_ENV,
   DepthCaptureAttemptDiagnostic,
@@ -183,6 +194,11 @@ export interface DhanApiClientOptions {
    * default), `process.env` is read directly per request.
    */
   depthCaptureEnv?: Record<string, string | undefined>;
+  /**
+   * Optional environment source for raw HTTP exchange capture. Defaults to `process.env`,
+   * so the capability is inert unless `IIPS_DHAN_HTTP_CAPTURE_PATH` is set.
+   */
+  httpCaptureEnv?: Record<string, string | undefined>;
 }
 
 export interface DhanExecuteOptions {
@@ -191,6 +207,15 @@ export interface DhanExecuteOptions {
    * to complete vendor payload validation before recording a successful interaction.
    */
   readonly deferSuccessRecording?: boolean;
+  /**
+   * Correlation identifier for raw exchange capture.
+   *
+   * When the caller already owns a W-24 `actionId`, passing it here is what makes the
+   * raw exchange and the normalized observation correlatable across the daemon
+   * boundary — the same value travels back on the observation. When absent, the
+   * client generates its own id, and correlation is still exact but local to the call.
+   */
+  readonly correlationId?: string;
 }
 
 export interface DhanProbeOnceOptions {
@@ -212,6 +237,65 @@ export interface DhanQuoteCallOutcome {
 /**
  * Deterministic, credential-ready Dhan HTTP client.
  */
+// ---------------------------------------------------------------------------
+// Raw HTTP capture helpers (module scope: they must not depend on client state)
+// ---------------------------------------------------------------------------
+
+/** Reads an HTTP header value case-insensitively, for redaction defence in depth. */
+function credentialValue(headers: Record<string, string>, name: string): string | undefined {
+  const lower = name.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === lower) return value;
+  }
+  return undefined;
+}
+
+/**
+ * A short opaque id for a captured exchange when the caller supplied no correlation id.
+ *
+ * Deliberately NOT derived from the request body or from any credential: §4.6 rule 1
+ * forbids deriving identifiers from payload or secret material.
+ */
+function cryptoRandomId(): string {
+  return randomUUID();
+}
+
+/** True when the text parses as JSON. A non-JSON body is evidence, not an error. */
+function isParseableJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Error class name only.
+ *
+ * Messages can carry a URL, a carrier path or child-process output, so the class name
+ * is the only structurally safe identifier for a transport failure.
+ */
+function errorClassName(err: unknown): string {
+  if (err === null || err === undefined) return 'UNKNOWN';
+  const name = (err as { name?: unknown }).name;
+  if (typeof name === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(name)) return name;
+  return 'UNKNOWN';
+}
+
+/**
+ * Reduces a transport error to a bounded, non-identifying summary.
+ *
+ * Node's `fetch`/`http` errors embed hostnames and sometimes paths in `message`, so the
+ * capture records the errno code where one exists and otherwise only the class name.
+ */
+function sanitizeCaptureErrorMessage(err: unknown): string {
+  if (err === null || err === undefined) return '';
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code)) return code;
+  return errorClassName(err);
+}
+
 export class DhanApiClient {
   private readonly config: DhanProviderConfig;
   private readonly transport: DhanHttpTransport;
@@ -220,7 +304,14 @@ export class DhanApiClient {
   private readonly now: () => number;
   private readonly stateRecorder: DhanProviderStateRecorder;
   private readonly depthCaptureEnv?: Record<string, string | undefined>;
+  private readonly httpCaptureEnv?: Record<string, string | undefined>;
   private vendorRequestsTotal = 0;
+  /** Count of raw exchanges captured this process; observation-only. */
+  private httpCapturesWritten = 0;
+  /** Errors swallowed by the capture path; observation-only, never surfaced as failures. */
+  private httpCaptureErrors = 0;
+  /** Monotonic exchange counter; makes capture file names unique per attempt. */
+  private httpExchangeSequence = 0;
 
   constructor(options: DhanApiClientOptions) {
     this.config = options.config;
@@ -230,6 +321,7 @@ export class DhanApiClient {
     this.stateRecorder =
       options.stateRecorder ?? new DhanProviderStateRecorder({ now: this.now });
     this.depthCaptureEnv = options.depthCaptureEnv;
+    this.httpCaptureEnv = options.httpCaptureEnv;
     // D-2 / W-05: the session is the only caller of `credentialResolver.resolve()`. Nothing is
     // read at construction, so trigger (a) costs a vault read only when the first credentialed
     // request actually arrives.
@@ -571,6 +663,14 @@ export class DhanApiClient {
         const finishedAt = this.now();
         const latencyMs = Math.max(0, finishedAt - startedAt);
         const at = new Date(finishedAt).toISOString();
+        // A transport failure still crossed the wire: the request was built and sent.
+        // Capture it so the absence of a response is provable rather than asserted.
+        this.captureHttpExchange(pathSuffix, request, options, {
+          startedAt,
+          finishedAt,
+          response: null,
+          error: err,
+        });
         if (err instanceof DhanProductionNotAuthorizedError) {
           this.stateRecorder.recordFailure({ category: 'PRODUCTION_NOT_AUTHORIZED', at });
           return dhanFailure('PRODUCTION_NOT_AUTHORIZED', 'Production Dhan vendor egress is not authorized');
@@ -597,6 +697,18 @@ export class DhanApiClient {
       const finishedAt = this.now();
       const latencyMs = Math.max(0, finishedAt - startedAt);
       const at = new Date(finishedAt).toISOString();
+
+      // Raw exchange capture happens HERE — before status mapping, before timeout
+      // classification and before JSON parsing. Capturing later would mean recording
+      // IPD's interpretation of the response rather than the response itself, and a
+      // non-JSON body (which parsing destroys) is often the most valuable evidence.
+      this.captureHttpExchange(pathSuffix, request, options, {
+        startedAt,
+        finishedAt,
+        response,
+        error: null,
+      });
+
       const statusFailure = DhanApiClient.mapHttpStatus(response.status);
 
       if (statusFailure && statusFailure.failure.code === 'AUTHENTICATION_FAILURE') {
@@ -663,6 +775,129 @@ export class DhanApiClient {
 
       return dhanOk({ json: parsedJson, metrics: { latencyMs, httpStatus: response.status } });
     }
+  }
+
+  /**
+   * Raw HTTP exchange capture (transport-layer evidence).
+   *
+   * Records the outbound request body, the ORIGINAL vendor status, the ORIGINAL vendor
+   * body, both timestamps and a correlation id linking this exchange to the normalized
+   * observation that follows. Writes one document per exchange under
+   * `IIPS_DHAN_HTTP_CAPTURE_PATH`.
+   *
+   * Placement is deliberate: this runs at the transport seam, so what is recorded is
+   * what Dhan actually returned, not what the adapter made of it.
+   *
+   * Never throws. A capture failure is counted and dropped — evidence collection must
+   * not be able to change a call's classification or turn a success into a failure.
+   */
+  private captureHttpExchange(
+    pathSuffix: string,
+    request: DhanHttpRequest,
+    options: DhanExecuteOptions | undefined,
+    observed: {
+      startedAt: number;
+      finishedAt: number;
+      response: DhanHttpResponse | null;
+      error: unknown;
+    }
+  ): void {
+    try {
+      const runtimeEnv =
+        this.httpCaptureEnv ?? (typeof process !== 'undefined' && process.env ? process.env : {});
+      const rootDir = resolveHttpCapturePath(runtimeEnv);
+      // Undefined path = capture is off. This is the production default.
+      if (!rootDir) return;
+
+      // Correlation id: the caller's W-24 actionId when supplied, so the raw exchange
+      // and the normalized observation share one identifier end to end.
+      const correlationId = options?.correlationId ?? `local-${cryptoRandomId()}`;
+      const redacted = redactCaptureHeaders(request.headers);
+      const body = request.body ?? '';
+      const response = observed.response;
+
+      // Assigned before the write so the ordering reflects attempt order even if a later
+      // write fails.
+      const exchangeSequence = ++this.httpExchangeSequence;
+
+      const document: DhanHttpCaptureDocument = {
+        schemaVersion: DHAN_HTTP_CAPTURE_SCHEMA_VERSION,
+        recordId: 'DHAN-HTTP-RAW-EXCHANGE',
+        correlationId,
+        exchangeSequence,
+        capturedAtUtc: new Date(observed.finishedAt).toISOString(),
+        outcome: response ? 'RESPONSE_RECEIVED' : 'TRANSPORT_FAILURE',
+        vendorStatus: 'NOT_VENDOR_QUALIFIED',
+        request: {
+          method: 'POST',
+          pathSuffix,
+          url: request.url,
+          headers: redacted.headers,
+          redactedHeaderNames: redacted.redactedHeaderNames,
+          body,
+          bodyBytes: Buffer.byteLength(body, 'utf8'),
+          bodySha256: captureDigest(body),
+          sentAtUtc: new Date(observed.startedAt).toISOString(),
+          sentAtEpochMs: observed.startedAt,
+        },
+        response: response
+          ? {
+              receivedAtUtc: new Date(observed.finishedAt).toISOString(),
+              receivedAtEpochMs: observed.finishedAt,
+              latencyMs: Math.max(0, observed.finishedAt - observed.startedAt),
+              httpStatus: response.status,
+              bodyText: response.bodyText,
+              bodyBytes: Buffer.byteLength(response.bodyText, 'utf8'),
+              bodySha256: captureDigest(response.bodyText),
+              parseableJson: isParseableJson(response.bodyText),
+            }
+          : null,
+        transportFailure: response
+          ? null
+          : {
+              errorClass: errorClassName(observed.error),
+              message: sanitizeCaptureErrorMessage(observed.error),
+            },
+      };
+
+      // Defence in depth: the redaction above should make this unreachable, but a
+      // header added without being listed must not be able to leak a token to disk.
+      const serialized = JSON.stringify(document);
+      if (!captureIsSecretFree(serialized, [credentialValue(request.headers, 'access-token'), credentialValue(request.headers, 'client-id')])) {
+        this.httpCaptureErrors += 1;
+        return;
+      }
+
+      const written = writeHttpCapture(rootDir, document);
+      if (written.ok) {
+        this.httpCapturesWritten += 1;
+      } else {
+        this.httpCaptureErrors += 1;
+      }
+    } catch {
+      // Evidence collection is never allowed to affect the observed call.
+      this.httpCaptureErrors += 1;
+    }
+  }
+
+  /**
+   * Observation-only counters for the raw capture path (W-09 MAY-list style).
+   *
+   * Counters and booleans only: no path, no correlation id, no body. Reading this
+   * never touches the filesystem and never triggers a vendor call.
+   */
+  public getHttpCaptureSummary(): {
+    readonly enabled: boolean;
+    readonly capturesWritten: number;
+    readonly captureErrors: number;
+  } {
+    const runtimeEnv =
+      this.httpCaptureEnv ?? (typeof process !== 'undefined' && process.env ? process.env : {});
+    return {
+      enabled: resolveHttpCapturePath(runtimeEnv) !== undefined,
+      capturesWritten: this.httpCapturesWritten,
+      captureErrors: this.httpCaptureErrors,
+    };
   }
 
   /**

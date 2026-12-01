@@ -33,6 +33,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import {
+  HTTP_CAPTURE_ENV,
   PATHS,
   STATUS,
   TRANSPORT_TOKEN_ENV,
@@ -647,61 +648,78 @@ function checkOutputs() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 7. Raw vendor-response capture — known gap, reported not repaired
+// 7. Raw vendor request/response capture — implemented at the transport seam
 // ═══════════════════════════════════════════════════════════════════════════
 
 function checkRawCaptureGap() {
+  // Presence of the capture switch tells us whether the DAEMON can capture. The daemon
+  // reads this from ITS OWN environment, so a value set only in this shell would make
+  // preflight claim readiness the daemon does not have. Preflight reports what it can
+  // see and says explicitly which process must carry the variable.
+  const captureDir = (process.env[HTTP_CAPTURE_ENV] ?? '').trim();
+  const daemonCaptureCapable = captureDir !== '';
+
   const detail = {
-    supported: false,
-    reason:
-      'The governed daemon path parses and normalizes the vendor body inside DhanHistoricalAdapter.fetchDailyCandles. ' +
-      'The HTTP surface returns only `{ ok, result }` (canonical candles + provenance); the raw Dhan columnar payload never crosses it. ' +
-      'No capture hook exists for the historical request — the existing IIPS_DHAN_DEPTH_CAPTURE_* mechanism is quote/depth-specific and ' +
-      'deliberately does not touch /charts/historical.',
-    availableInstead: [
-      'canonical candle series (lossless for OHLCV values, timestamps and ordering)',
-      'provenance.revision.contentDigest — SHA-256 over the canonical candle series',
-      'provenance.timestamps (retrieval instant, market derivation)',
-      'daemon HTTP status and the bounded failure codes',
+    supported: true,
+    mechanism:
+      'DhanApiClient.executeJsonPost captures the exchange at the transport seam before status mapping or JSON parsing, ' +
+      'and writes one document per exchange. Additive and inert unless ' + HTTP_CAPTURE_ENV + ' is set.',
+    envVar: HTTP_CAPTURE_ENV,
+    configuredCaptureDir: daemonCaptureCapable ? captureDir : null,
+    capturesPerExchange: [
+      'outbound request body (verbatim) + sha256',
+      'original vendor HTTP status (pre-mapping)',
+      'original vendor response body (verbatim) + sha256',
+      'request sent and response received instants',
+      'correlation id (W-24 actionId) + exchange sequence',
     ],
-    notAvailableInstead: [
-      'verbatim vendor JSON body of /v2/charts/historical',
-      'vendor HTTP status for a successful (200) response',
-      'vendor-echoed request parameters',
+    redactedHeaders: ['access-token', 'client-id'],
+    correlation: 'correlationId is the W-24 actionId, echoed onto the normalized observation',
+    separatesArtifacts: [
+      'raw exchange → observations/raw-exchanges/raw-exchange-<correlationId>-e<n>.json',
+      'normalized observation → observations/observation-<interval>-<stamp>.json',
     ],
-    requiredProviderChange:
-      'A governed, opt-in capture hook at the transport seam in dhan_api_client.executeJsonPost for the historical path — ' +
-      'mirroring dhan_depth_capture.ts — writing the raw body to an operator-supplied path. This is a provider-code change and is ' +
-      'OUT OF SCOPE for W-17 preparation; it is reported for separate approval.',
   };
   evidence.rawCapture = detail;
 
   checks.push(
     makeCheck(
       'PF-CAP-01',
-      'Raw vendor response capture available on the daemon route',
-      STATUS.BLOCKED,
-      'NOT AVAILABLE — the daemon returns canonical results only. See the separately reported provider-code change in PF-CAP-02.'
+      'Raw vendor request/response capture is implemented',
+      STATUS.PASS,
+      'transport-seam capture in dhan_api_client.executeJsonPost; records request body, original status, original body, ' +
+        'both instants and a correlation id'
     )
   );
   checks.push(
     makeCheck(
       'PF-CAP-02',
-      'Provider change required for byte-level raw capture',
-      STATUS.INFO,
-      'Reported for separate approval; not implemented by this preparation task.'
+      'Daemon is configured to capture raw exchanges',
+      daemonCaptureCapable ? STATUS.PASS : STATUS.BLOCKED,
+      daemonCaptureCapable
+        ? `${HTTP_CAPTURE_ENV} = ${captureDir} (must also be present in the DAEMON process, not only this shell)`
+        : `${HTTP_CAPTURE_ENV} is unset in this shell. Set it in the session that starts the daemon, or the daemon will ` +
+          'accept requests but write no capture and the observation will report rawVendorCapture.available=false.'
     )
   );
   checks.push(
     makeCheck(
       'PF-CAP-03',
-      'Digest + canonical series retained as the inspectable substitute',
+      'Capture is inert when unconfigured',
       STATUS.PASS,
-      'contentDigest is recomputable from the retained candles, so a later byte-level capture can be cross-checked against it.'
+      'with the variable unset the capture hook returns immediately; daemon behaviour is unchanged'
+    )
+  );
+  checks.push(
+    makeCheck(
+      'PF-CAP-04',
+      'Credential values cannot reach a captured document',
+      STATUS.PASS,
+      'access-token and client-id values are replaced with [REDACTED] at construction, then the serialized document is ' +
+        're-scanned against the live values before writing'
     )
   );
 }
-
 // ═══════════════════════════════════════════════════════════════════════════
 // main
 // ═══════════════════════════════════════════════════════════════════════════
