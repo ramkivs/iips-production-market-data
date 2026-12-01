@@ -252,11 +252,24 @@ async function main() {
         checks.push(makeCheck('ST-VL-OHLC', 'Malformed OHLC relationships are caught', ohlcCheck?.status === STATUS.FAIL ? STATUS.PASS : STATUS.FAIL,
           `VL-STR-05=${ohlcCheck?.status}`));
       }
-      // Every fixture in the merged window must be UNATTRIBUTED.
+      // The merged window is now inside NSE coverage, so returned dates must be
+      // ATTRIBUTED — and, because the snapshot grades them as forward sessions, the
+      // attribution must say so rather than silently upgrading them to traded sessions.
       if (m === 'success' || m === 'badOhlc') {
-        checks.push(makeCheck(`ST-VL-ATTR-${m}`, 'Returned dates are UNATTRIBUTED for the merged window',
-          rec.calendarAttribution.status === 'UNATTRIBUTED' ? STATUS.PASS : STATUS.FAIL,
-          `attribution=${rec.calendarAttribution.status}`));
+        checks.push(makeCheck(`ST-VL-ATTR-${m}`, 'Returned dates are ATTRIBUTED to explicit calendar rows',
+          rec.calendarAttribution.status === 'ATTRIBUTED' ? STATUS.PASS : STATUS.FAIL,
+          `attribution=${rec.calendarAttribution.status} calendarVersion=${rec.calendarAttribution.calendarVersion}`));
+
+        const forward = rec.calendarAttribution.dates.filter((d) => d.attribution === 'ATTRIBUTED_OPEN_FORWARD_SESSION');
+        checks.push(makeCheck(`ST-VL-FWD-${m}`, 'Forward-graded dates are not upgraded to confirmed traded sessions',
+          forward.length === rec.calendarAttribution.dates.length &&
+            rec.calendarAttribution.confirmsTradedSessions === false
+            ? STATUS.PASS
+            : STATUS.FAIL,
+          `${forward.length}/${rec.calendarAttribution.dates.length} forward-graded; ` +
+            `confirmsScheduledSessions=${rec.calendarAttribution.confirmsScheduledSessions} ` +
+            `confirmsTradedSessions=${rec.calendarAttribution.confirmsTradedSessions}`));
+
         checks.push(makeCheck(`ST-VL-NOCLAIM-${m}`, 'No trading-session completeness claim is made',
           rec.calendarAttribution.claimsTradingSessionCompleteness === false ? STATUS.PASS : STATUS.FAIL,
           'claimsTradingSessionCompleteness=false'));

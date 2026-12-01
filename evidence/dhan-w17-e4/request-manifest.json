@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-REQUEST-MANIFEST",
-  "revision": "2026-12-01.candidate-date-correction.1",
+  "revision": "2026-12-01.calendar-attribution-resolution.2",
   "workItem": "W-17",
   "gate": "E4",
   "title": "W-17 historical wire qualification — candidate request window (planning record)",
@@ -63,17 +63,17 @@
     "wireSpanDays": 3
   },
   "calendarAssessment": {
-    "calendarPath": "calendars/ipd-equity-2026.v2026-11-27.4.json",
+    "calendarPath": "calendars/ipd-equity-2026.v2026-12-01.5.json",
     "calendarId": "IPD-EQUITY-2026-BOUNDED",
-    "calendarVersion": "2026-11-27.4",
-    "calendarAsOf": "2026-11-27",
-    "coverageEndsOn": "2026-11-27",
+    "calendarVersion": "2026-12-01.5",
+    "calendarAsOf": "2026-12-04",
+    "coverageEndsOn": "2026-12-04",
     "coverageByExchange": [
       {
         "exchange": "NSE",
         "segment": "NSE_EQ",
         "startDate": "2026-11-01",
-        "endDate": "2026-11-27"
+        "endDate": "2026-12-04"
       },
       {
         "exchange": "BSE",
@@ -82,42 +82,90 @@
         "endDate": "2026-11-19"
       }
     ],
-    "candidateWindowRelationToCoverage": "ENTIRELY_OUTSIDE_COVERAGE",
+    "candidateWindowRelationToCoverage": "INSIDE_COVERAGE",
     "candidateDates": [
       {
         "date": "2026-12-02",
-        "calendarStatus": "UNKNOWN",
-        "explicitRowPresent": false,
-        "eligible": false,
-        "basis": "No explicit row exists for this date in calendars/ipd-equity-2026.v2026-11-27.4.json. Continuous coverage ends 2026-11-27 (NSE) and 2026-11-19 (BSE). The calendar's outside-coverage policy forbids weekday inference, elapsed-time inference and cross-venue fallback, so the date cannot be treated as an eligible trading day."
+        "calendarStatus": "OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+        "explicitRowPresent": true,
+        "eligible": true,
+        "sessions": [
+          {
+            "opensAt": "2026-12-02T09:15:00+05:30",
+            "closesAt": "2026-12-02T15:35:00+05:30"
+          },
+          {
+            "opensAt": "2026-12-02T15:50:00+05:30",
+            "closesAt": "2026-12-02T16:00:00+05:30"
+          }
+        ],
+        "basis": "Explicit NSE row in calendars/ipd-equity-2026.v2026-12-01.5.json (coverage 2026-11-01..2026-12-04). Status rests on absence from the authoritative NSE 2026 equities closure list (CMTR71775 annual circular, api/holiday-master CM segment whose only December entry is 25-Dec-2026, and the published equities holidays table), plus a bounded 20-11-2026..04-12-2026 market-operations and all-department circular review that returned no closure, special-session or timing-change notice. Graded NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION because the snapshot was authored 2026-12-01, before these sessions occurred; post-session re-confirmation against dated NSE reports is still required.",
+        "attributionNote": "Calendar attribution is separate from vendor wire validity. An OPEN calendar row makes a returned candle ATTRIBUTABLE to a confirmed session; it does not make the vendor response valid, and a vendor candle does not by itself prove the session was eligible."
       },
       {
         "date": "2026-12-03",
-        "calendarStatus": "UNKNOWN",
-        "explicitRowPresent": false,
-        "eligible": false,
-        "basis": "No explicit row exists for this date in calendars/ipd-equity-2026.v2026-11-27.4.json. Continuous coverage ends 2026-11-27 (NSE) and 2026-11-19 (BSE). No inference is permitted outside coverage."
+        "calendarStatus": "OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+        "explicitRowPresent": true,
+        "eligible": true,
+        "sessions": [
+          {
+            "opensAt": "2026-12-03T09:15:00+05:30",
+            "closesAt": "2026-12-03T15:35:00+05:30"
+          },
+          {
+            "opensAt": "2026-12-03T15:50:00+05:30",
+            "closesAt": "2026-12-03T16:00:00+05:30"
+          }
+        ],
+        "basis": "Explicit NSE row in calendars/ipd-equity-2026.v2026-12-01.5.json (coverage 2026-11-01..2026-12-04). Status rests on absence from the authoritative NSE 2026 equities closure list (CMTR71775 annual circular, api/holiday-master CM segment whose only December entry is 25-Dec-2026, and the published equities holidays table), plus a bounded 20-11-2026..04-12-2026 market-operations and all-department circular review that returned no closure, special-session or timing-change notice. Graded NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION because the snapshot was authored 2026-12-01, before these sessions occurred; post-session re-confirmation against dated NSE reports is still required.",
+        "attributionNote": "Calendar attribution is separate from vendor wire validity. An OPEN calendar row makes a returned candle ATTRIBUTABLE to a confirmed session; it does not make the vendor response valid, and a vendor candle does not by itself prove the session was eligible."
       },
       {
         "date": "2026-12-04",
-        "calendarStatus": "UNKNOWN",
-        "explicitRowPresent": false,
-        "eligible": false,
-        "basis": "No explicit row exists for this date in calendars/ipd-equity-2026.v2026-11-27.4.json. Continuous coverage ends 2026-11-27 (NSE) and 2026-11-19 (BSE). No inference is permitted outside coverage."
+        "calendarStatus": "OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+        "explicitRowPresent": true,
+        "eligible": true,
+        "sessions": [
+          {
+            "opensAt": "2026-12-04T09:15:00+05:30",
+            "closesAt": "2026-12-04T15:35:00+05:30"
+          },
+          {
+            "opensAt": "2026-12-04T15:50:00+05:30",
+            "closesAt": "2026-12-04T16:00:00+05:30"
+          }
+        ],
+        "basis": "Explicit NSE row in calendars/ipd-equity-2026.v2026-12-01.5.json (coverage 2026-11-01..2026-12-04). Status rests on absence from the authoritative NSE 2026 equities closure list (CMTR71775 annual circular, api/holiday-master CM segment whose only December entry is 25-Dec-2026, and the published equities holidays table), plus a bounded 20-11-2026..04-12-2026 market-operations and all-department circular review that returned no closure, special-session or timing-change notice. Graded NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION because the snapshot was authored 2026-12-01, before these sessions occurred; post-session re-confirmation against dated NSE reports is still required.",
+        "attributionNote": "Calendar attribution is separate from vendor wire validity. An OPEN calendar row makes a returned candle ATTRIBUTABLE to a confirmed session; it does not make the vendor response valid, and a vendor candle does not by itself prove the session was eligible."
       }
     ],
     "candidateDateCount": 3,
-    "unknownCandidateDateCount": 3,
-    "confirmedEligibleDateCount": 0,
-    "summary": "Coverage ends 2026-11-27. All three candidate dates are UNKNOWN and the number of confirmed eligible dates is zero.",
-    "consequence": "A historical request over this window cannot be attributed to confirmed exchange sessions. Absent an authorized calendar extension that adds explicit rows, any response covering these dates must remain UNATTRIBUTED and cannot support a coverage or freshness claim.",
+    "unknownCandidateDateCount": 0,
+    "confirmedEligibleDateCount": 3,
+    "summary": "Coverage now extends to 2026-12-04. All three candidate dates carry explicit NSE OPEN rows on the ordinary session envelope and all three are confirmed eligible for calendar attribution. The wire qualification itself remains UNQUALIFIED until an authorized historic observation is made.",
+    "consequence": "A historical response over this window can now be attributed to explicit exchange sessions, subject to the forward-session caveat. Attribution still does not establish vendor wire validity, boundary acceptance, or trading-session completeness of the returned series.",
     "prohibitedResolutions": [
-      "extending the calendar in this change",
-      "inferring eligibility from weekday ordinariness",
-      "inferring eligibility from elapsed time or from a prior open date",
-      "inferring eligibility from another exchange or segment",
-      "treating a vendor candle's presence as proof that the date was an eligible session"
-    ]
+      "treating calendar eligibility as evidence of vendor wire validity",
+      "claiming trading-session completeness from a returned candle count",
+      "extending coverage beyond 2026-12-04 without a further versioned extension",
+      "inferring eligibility for any date lacking an explicit row",
+      "treating a vendor candle presence as proof that a date was an eligible session"
+    ],
+    "supersededAssessment": {
+      "calendarVersion": "2026-11-27.4",
+      "coverageEndsOn": "2026-11-27",
+      "relationToCoverage": "ENTIRELY_OUTSIDE_COVERAGE",
+      "confirmedEligibleDateCount": 0,
+      "resolution": "Superseded by the NSE coverage extension in calendars/ipd-equity-2026.v2026-12-01.5.json, which adds explicit rows for 2026-12-02..2026-12-04. The prior UNKNOWN classification is preserved here so the record shows what changed and why, rather than silently rewriting history."
+    },
+    "calendarAttributionStatus": "ATTRIBUTABLE",
+    "forwardSessionCaveat": "2026-12-02, 2026-12-03 and 2026-12-04 had not occurred when this snapshot was authored on 2026-12-01. They are graded forward sessions. Post-session re-confirmation against dated NSE reports is required before any of them is treated as a confirmed traded session, and a re-confirmation may require a further snapshot revision."
   },
   "intervals": [
     {
@@ -187,9 +235,10 @@
       "the observed per-request limit replaces the configured 365*5 guard as a documented effective limit by evidence"
     ],
     "closureBlockers": [
-      "candidate window lies outside calendar coverage (three dates UNKNOWN, zero confirmed eligible)",
       "no live window is authorized",
-      "zero /charts/historical calls have ever been made"
+      "zero /charts/historical calls have ever been made",
+      "the daily inclusive-to-exclusive boundary is unobserved at the vendor",
+      "the 1h interval token is absent from the documented vendor enum"
     ],
     "currentEvidenceState": "NO_OBSERVATION",
     "observationEvidenceGeneratedByThisRecord": false,
@@ -198,6 +247,13 @@
       "presentInThisChange": false,
       "modifiedByThisChange": false,
       "note": "Unchanged and out of scope. W-17 must not generate observation evidence until execution is authorized."
+    },
+    "calendarCoverageResolved": {
+      "resolvedBy": "calendars/ipd-equity-2026.v2026-12-01.5.json",
+      "resolvedOn": "2026-12-01",
+      "priorBlocker": "candidate window lay outside calendar coverage (three dates UNKNOWN, zero confirmed eligible)",
+      "result": "all three candidate dates now carry explicit NSE OPEN rows and are confirmed eligible for attribution",
+      "doesNotResolve": "vendor wire qualification, boundary acceptance, interval-token qualification, or trading-session completeness"
     }
   },
   "explicitlyNotPerformed": [
@@ -213,8 +269,8 @@
   "references": [
     {
       "kind": "calendar",
-      "path": "calendars/ipd-equity-2026.v2026-11-27.4.json",
-      "claim": "Coverage ends 2026-11-27 for NSE_EQ and 2026-11-19 for BSE_EQ; no explicit row exists for any December date except 2026-12-25."
+      "path": "calendars/ipd-equity-2026.v2026-12-01.5.json",
+      "claim": "NSE_EQ coverage runs 2026-11-01..2026-12-04 with explicit OPEN rows for all three candidate dates; BSE_EQ coverage remains 2026-11-01..2026-11-19; 2026-12-25 remains CLOSED."
     },
     {
       "kind": "code",
@@ -231,5 +287,15 @@
       "path": "docs/integration/DHAN-W17-HISTORICAL-WIRE-QUALIFICATION-EXECUTION-PLAN-2026-12-02.md",
       "claim": "Narrative execution plan for this record."
     }
-  ]
+  ],
+  "calendarResolution": {
+    "kind": "NSE_COVERAGE_EXTENSION",
+    "fromVersion": "2026-11-27.4",
+    "toVersion": "2026-12-01.5",
+    "path": "calendars/ipd-equity-2026.v2026-12-01.5.json",
+    "resolutionDate": "2026-12-01",
+    "effect": "The W-17 candidate window 2026-12-02..2026-12-04 moved from ENTIRELY_OUTSIDE_COVERAGE to inside coverage, with an explicit NSE OPEN row per date.",
+    "preserved": "BSE rows, coverage boundaries and all prior calendar information are unchanged; only NSE coverage was extended, and only to 2026-12-04.",
+    "documentation": "docs/integration/IIPS-W06-NSE-1204-CALENDAR-COVERAGE-2026-12-01.md"
+  }
 }

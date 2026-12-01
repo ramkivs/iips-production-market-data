@@ -154,10 +154,29 @@ Classification: `SUCCESS`, `EMPTY`, `UNAVAILABLE`, `MALFORMED`, `FAILED`,
 
 A dry run writes **no** observation artifact.
 
-For the merged window the expected validation outcome on a wire-valid response is
-`classification: SUCCESS` with `calendarAttribution.status: UNATTRIBUTED`. That
-combination is **not** a qualification: a wire pass plus unattributed dates leaves
-W-17 open.
+Following the NSE coverage extension to 2026-12-04
+(`calendars/ipd-equity-2026.v2026-12-01.5.json`), the expected validation outcome on a
+wire-valid response is `classification: SUCCESS` with
+`calendarAttribution.status: ATTRIBUTED`, and each date carrying
+`attribution: ATTRIBUTED_OPEN_FORWARD_SESSION`.
+
+Attribution being resolved is **not** a qualification. The three candidate dates are
+graded forward sessions: they were authored before the sessions occurred, so the
+calendar confirms the session was *scheduled*, not that it *traded*.
+`confirmsTradedSessions` therefore stays `false` until post-session re-confirmation
+against dated NSE reports, and `claimsTradingSessionCompleteness` is always `false`.
+
+The two axes stay independent, and the validator reports both:
+
+| | wire-level | calendar |
+|---|---|---|
+| pass | `classification: SUCCESS` | `status: ATTRIBUTED` |
+| fail | `UNAVAILABLE` / `MALFORMED` / `FAILED` | `UNATTRIBUTED` / `PARTIALLY_ATTRIBUTED` |
+
+A green wire result does not make a date attributable, and an attributable date does
+not make the vendor response valid. Verified end-to-end against the real daemon on
+2026-12-01: the pre-access wire path returned `UNAVAILABLE` while attribution
+independently returned `ATTRIBUTED`.
 
 ---
 
@@ -167,7 +186,7 @@ W-17 open.
 |---|---|
 | Execution route | **Managed daemon** `POST /v1/historical`, started through `windows-setup/03-Start-IipsServers.ps1`. No second direct-provider route; no duplicate historical requests. |
 | Candidate window | **2026-12-02 … 2026-12-04** caller-inclusive, vendor-exclusive **2026-12-05**, per the merged correction. |
-| Attribution | Returned observations are recorded **UNATTRIBUTED**, because calendar coverage ends 2026-11-27 and all three candidate dates are UNKNOWN. Wire-level validation is reported separately from calendar attribution. No trading-session completeness or eligibility claim is made. |
+| Attribution | **Resolved.** NSE coverage was extended to 2026-12-04 in `calendars/ipd-equity-2026.v2026-12-01.5.json`, so all three candidate dates now carry explicit OPEN rows and are attributable. They remain forward-graded, so `confirmsTradedSessions` stays false pending post-session re-confirmation. Wire-level validation is still reported separately from calendar attribution, and no trading-session completeness claim is made. |
 | `capture-template.json` | **Left absent**, consistent with the merged W-17 record. The envelope schema lives under `schemas/` instead. |
 
 ---
@@ -197,6 +216,19 @@ modelled on `dhan_depth_capture.ts` — writing the raw body to an operator-supp
 path. That is provider code and is **out of scope** for this preparation task. It is
 reported here for separate approval and is recorded as `PF-CAP-01` = `BLOCKED` on
 every preflight run.
+
+---
+
+## 7a. Calendar snapshot resolution
+
+`w17-common.mjs` resolves the calendar to the **highest version present in
+`calendars/`** rather than a pinned filename. A pin rots the moment a coverage
+extension lands: the preflight would verify an obsolete snapshot while the daemon
+loaded a newer one. The resolved path and version are written into every artifact, so
+whichever snapshot was used is explicit.
+
+Ordering is lexicographic on the version date, then numeric on the suffix — so
+`2026-12-01.5` is newer than `2026-11-27.4`, and a future `.10` sorts after `.5`.
 
 ---
 
