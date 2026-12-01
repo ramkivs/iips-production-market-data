@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "1.0",
+  "workItem": "DHAN-W-17",
+  "artifactStatus": "EMPTY_TEMPLATE_NOT_EXECUTED",
+  "manifestPath": "evidence/dhan-w17-e4/request-manifest.json",
+  "authorizationRecord": null,
+  "execution": {
+    "startedAtUtc": null,
+    "endedAtUtc": null,
+    "operator": null,
+    "repositoryCommit": null,
+    "daemonBuildCommit": null,
+    "daemonStartedAtUtc": null,
+    "serviceMode": null,
+    "providerEgressMode": null,
+    "credentialReadinessStatus": null,
+    "notes": "Do not populate by inference. Keep this template unchanged until authorized execution. Never include secret values or authorization headers."
+  },
+  "identityResolution": {
+    "companyId": "EQ_INFY_IN",
+    "securityIdentity": "ISIN:INE009A01021:EQ",
+    "exchangeSegment": "NSE_EQ",
+    "dhanSecurityId": "1594",
+    "mappingSource": "evidence/dhan-p7/qualification-manifest.json",
+    "resolvedBeforeRequest": null,
+    "mappingEvidenceReference": null
+  },
+  "observations": [
+    {"observationId":"H01","interval":"1D","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
+    {"observationId":"H02","interval":"1m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
+    {"observationId":"H03","interval":"5m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
+    {"observationId":"H04","interval":"15m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
+    {"observationId":"H05","interval":"1h","status":"NOT_EXECUTED_GATED_CANDIDATE","request":null,"attempts":[],"conclusion":null},
+    {"observationId":"H06","interval":"5m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null}
+  ],
+  "attemptRecordSchema": {
+    "attemptId": "string",
+    "attemptNumber": "integer",
+    "endpoint": "string",
+    "localRequestAtUtc": "ISO-8601 UTC string",
+    "vendorAttemptStartedAtUtc": "ISO-8601 UTC string or null if unavailable",
+    "vendorAttemptCompletedAtUtc": "ISO-8601 UTC string or null if unavailable",
+    "requestBody": "sanitized exact JSON body; never auth/token",
+    "httpStatusLocal": "integer or null",
+    "vendorHttpStatus": "integer or null",
+    "typedFailureCode": "string or null",
+    "latencyMs": "integer or null",
+    "transportErrorCategory": "sanitized enum or null",
+    "vendorRequestsBefore": "integer or null",
+    "vendorRequestsAfter": "integer or null",
+    "vendorRequestDelta": "integer or null",
+    "cacheDisposition": "CACHE_MISS_VENDOR_ATTEMPT | CACHE_HIT_NO_VENDOR_ATTEMPT | UNKNOWN",
+    "responseShape": {
+      "topLevelKeys": [],
+      "seriesKeys": [],
+      "fieldTypes": {},
+      "arrayLengths": {},
+      "emptySeries": null,
+      "rawResponseRetained": false,
+      "sanitizedBodyDigest": null
+    },
+    "timestampEvidence": {
+      "rawEpochValues": [],
+      "unitsConclusion": "UNRESOLVED",
+      "startOrEndConclusion": "UNRESOLVED",
+      "utcInstants": [],
+      "istInstants": [],
+      "sessionDates": [],
+      "timezoneConclusion": "UNRESOLVED"
+    },
+    "dateBoundaryEvidence": {
+      "callerFromDate": null,
+      "callerToDateInclusive": null,
+      "wireFromDate": null,
+      "wireToDate": null,
+      "firstReturnedCandleUtc": null,
+      "lastReturnedCandleUtc": null,
+      "endSessionIncluded": null,
+      "outOfRangeCandles": null,
+      "conclusion": "UNRESOLVED"
+    },
+    "adjustmentEvidence": {
+      "vendorFlagPresent": null,
+      "vendorFlagValue": null,
+      "independentCorporateActionComparisonReference": null,
+      "comparisonConclusion": "UNRESOLVED",
+      "isAdjustedClaimAllowed": false
+    },
+    "candleChecks": {
+      "chronological": null,
+      "duplicateTimestampCount": null,
+      "ohlcInvariantPass": null,
+      "intervalSpacingObserved": null,
+      "coverageClaim": "ACCESS_PENDING_UNVERIFIED"
+    },
+    "evidenceRefs": []
+  },
+  "summary": {
+    "manifestObservations": 6,
+    "completedUniqueObservations": 0,
+    "vendorAttempts": 0,
+    "failedAttempts": 0,
+    "retryAttempts": 0,
+    "remainingRetryAllowance": 2,
+    "overallStatus": "NOT_EXECUTED",
+    "unresolvedQuestions": ["interval support", "endpoint routing", "timestamp units", "timestamp convention", "timezone/session mapping", "daily/intraday date boundaries", "adjustment behavior", "vendor depth limit"]
+  }
+}
