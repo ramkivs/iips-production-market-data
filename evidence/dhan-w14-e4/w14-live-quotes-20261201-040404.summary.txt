@@ -1,0 +1,137 @@
+W-14 SCOPE B SEQUENTIAL CAPTURE SUMMARY — Generated at 2026-12-01T04:04:04.2353825Z (UTC)
+Daemon endpoint : POST http://127.0.0.1:8791/v1/quotes  { companyId, securityId, exchangeSegment }
+Identities      : 96 (BSE_EQ=48 NSE_EQ=48) — preflight PASSED (48/48, distinct ISINs=48, TXT cross-check OK)
+Sources         : H:\IIPS\iips-production-market-data\evidence\dhan-w14-e4\w14-scope-b-96-identities.json
+                | H:\IIPS\iips-production-market-data\evidence\dhan-w14-e4\w14-scope-b-96-identities.txt
+Started (UTC)   : 2026-12-01T04:04:04.2445107Z
+Ended (UTC)     : 2026-12-01T04:05:57.9961279Z
+Duration        : 113752 ms (avg 1185 ms/quote, throttle 1100ms between)
+Mode            : SEQUENTIAL — 96 × POST /v1/quotes (only supported execution path; BatchMode is diagnostic-probe-only and is blocked)
+
+Sweep status   : COMPLETED
+Accounting (do NOT conflate local requests with vendor requests; STALE not counted as success):
+  Local requests made        : 96
+  Local HTTP 200 responses   : 0
+  HTTP error (non-200)       : 96
+  Transport failures (null)  : 0
+  Fresh/current (CURRENT)      : 0   (counted as success — identity matched, ltp>0, freshness=CURRENT)
+  Stale kept (STALE)           : 0   (kept in evidence, NOT counted as success — cached beyond threshold)
+  Invalid/failed quotes      : 96   (transport/HTTP/validation failures — excludes STALE)
+  Evidence persisted         : 96/96 per-instrument files + aggregate + summary — COMPLETE (no write failures)
+  Confirmed vendor refreshes : 0 — CANNOT_CONFIRM_FROM_ENVELOPE: quote envelope does not expose cache vs vendor egress; see /v1/diagnostics quoteCache for indirect evidence. No local 200 is proof of a live Dhan vendor call.
+
+Artifacts (mirrored to 2 mandatory location(s)):
+  Aggregated    : w14-live-quotes-20261201-040404.json — H:\IIPS\runtime\logs | H:\IIPS\iips-production-market-data\evidence\dhan-w14-e4 — persisted OK
+  Per-instrument: w14-live-quote-<companyId>-<segment>-20261201-040404.json in same dirs
+  Summary       : w14-live-quotes-20261201-040404.summary.txt
+
+
+Per-instrument detail (HTTP status null-safe; transport failures cannot crash summary; evidence write distinct from transport):
+   502  EQ_BEL_IN            ISIN:INE263A01024:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  4843ms  at 2026-12-01T04:04:04.2608497Z (UTC)
+   502  EQ_CIPLA_IN          ISIN:INE059A01026:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  36ms  at 2026-12-01T04:04:10.2784737Z (UTC)
+   502  EQ_SBIN_IN           ISIN:INE062A01020:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  56ms  at 2026-12-01T04:04:11.4396050Z (UTC)
+   502  EQ_TITAN_IN          ISIN:INE280A01028:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:04:12.6036691Z (UTC)
+   502  EQ_HDFCBANK_IN       ISIN:INE040A01034:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  27ms  at 2026-12-01T04:04:13.7323354Z (UTC)
+   502  EQ_HEROMOTOCO_IN     ISIN:INE158A01026:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  19ms  at 2026-12-01T04:04:14.8608207Z (UTC)
+   502  EQ_AGI_IN            ISIN:INE415A01038:B      BSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:04:15.9966774Z (UTC)
+   502  EQ_INFY_IN           ISIN:INE009A01021:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  29ms  at 2026-12-01T04:04:17.1042236Z (UTC)
+   502  EQ_JSWSTEEL_IN       ISIN:INE019A01038:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  19ms  at 2026-12-01T04:04:18.2401495Z (UTC)
+   502  EQ_TRENT_IN          ISIN:INE849A01020:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  41ms  at 2026-12-01T04:04:19.3703937Z (UTC)
+   502  EQ_GRASIM_IN         ISIN:INE047A01021:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  34ms  at 2026-12-01T04:04:20.5334805Z (UTC)
+   502  EQ_ONGC_IN           ISIN:INE213A01029:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:04:21.6810008Z (UTC)
+   502  EQ_RELIANCE_IN       ISIN:INE002A01018:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  26ms  at 2026-12-01T04:04:22.8223561Z (UTC)
+   502  EQ_HINDALCO_IN       ISIN:INE038A01020:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  23ms  at 2026-12-01T04:04:23.9558995Z (UTC)
+   502  EQ_TATASTEEL_IN      ISIN:INE081A01020:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  26ms  at 2026-12-01T04:04:25.0867378Z (UTC)
+   502  EQ_LT_IN             ISIN:INE018A01030:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  47ms  at 2026-12-01T04:04:26.2231146Z (UTC)
+   502  EQ_BPCL_IN           ISIN:INE029A01011:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  18ms  at 2026-12-01T04:04:27.3793078Z (UTC)
+   502  EQ_TMPV_IN           ISIN:INE155A01022:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  18ms  at 2026-12-01T04:04:28.5072864Z (UTC)
+   502  EQ_HINDUNILVR_IN     ISIN:INE030A01027:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:04:29.6343640Z (UTC)
+   502  EQ_NESTLEIND_IN      ISIN:INE239A01024:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  23ms  at 2026-12-01T04:04:30.7496073Z (UTC)
+   502  EQ_TATACONSUM_IN     ISIN:INE192A01025:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  25ms  at 2026-12-01T04:04:31.8790388Z (UTC)
+   502  EQ_ASIANPAINT_IN     ISIN:INE021A01026:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  32ms  at 2026-12-01T04:04:33.0222353Z (UTC)
+   502  EQ_BRITANNIA_IN      ISIN:INE216A01030:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  17ms  at 2026-12-01T04:04:34.1666181Z (UTC)
+   502  EQ_ITC_IN            ISIN:INE154A01025:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  33ms  at 2026-12-01T04:04:35.2985356Z (UTC)
+   502  EQ_EICHERMOT_IN      ISIN:INE066A01021:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  16ms  at 2026-12-01T04:04:36.4457498Z (UTC)
+   502  EQ_WIPRO_IN          ISIN:INE075A01022:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  28ms  at 2026-12-01T04:04:37.5752565Z (UTC)
+   502  EQ_APOLLOHOSP_IN     ISIN:INE437A01024:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  16ms  at 2026-12-01T04:04:38.7107528Z (UTC)
+   502  EQ_ADANIENT_IN       ISIN:INE423A01024:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  76ms  at 2026-12-01T04:04:39.8330662Z (UTC)
+   502  EQ_SUNPHARMA_IN      ISIN:INE044A01036:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  17ms  at 2026-12-01T04:04:41.0231161Z (UTC)
+   502  EQ_ICICIBANK_IN      ISIN:INE090A01021:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  25ms  at 2026-12-01T04:04:42.1430922Z (UTC)
+   502  EQ_INDUSINDBK_IN     ISIN:INE095A01012:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  27ms  at 2026-12-01T04:04:43.2784830Z (UTC)
+   502  EQ_AXISBANK_IN       ISIN:INE238A01034:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  46ms  at 2026-12-01T04:04:44.4140669Z (UTC)
+   502  EQ_BHARTIARTL_IN     ISIN:INE397D01024:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  16ms  at 2026-12-01T04:04:45.5619913Z (UTC)
+   502  EQ_DIVISLAB_IN       ISIN:INE361B01024:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  65ms  at 2026-12-01T04:04:46.6879290Z (UTC)
+   502  EQ_MARUTI_IN         ISIN:INE585B01010:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  19ms  at 2026-12-01T04:04:47.8616900Z (UTC)
+   502  EQ_ULTRACEMCO_IN     ISIN:INE481G01011:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  24ms  at 2026-12-01T04:04:48.9825302Z (UTC)
+   502  EQ_TCS_IN            ISIN:INE467B01029:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  13ms  at 2026-12-01T04:04:50.1187313Z (UTC)
+   502  EQ_NTPC_IN           ISIN:INE733E01010:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:04:51.2438130Z (UTC)
+   502  EQ_TECHM_IN          ISIN:INE669C01036:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  92ms  at 2026-12-01T04:04:52.3731215Z (UTC)
+   502  EQ_POWERGRID_IN      ISIN:INE752E01010:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  21ms  at 2026-12-01T04:04:53.5817562Z (UTC)
+   502  EQ_ADANIPORTS_IN     ISIN:INE742F01042:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  50ms  at 2026-12-01T04:04:54.7094559Z (UTC)
+   502  EQ_BAJAJAUTO_IN      ISIN:INE917I01010:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:04:55.8608581Z (UTC)
+   502  EQ_BAJAJFINSV_IN     ISIN:INE918I01026:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  23ms  at 2026-12-01T04:04:56.9800828Z (UTC)
+   502  EQ_COALINDIA_IN      ISIN:INE522F01014:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  13ms  at 2026-12-01T04:04:58.1029322Z (UTC)
+   502  EQ_AIIL_IN           ISIN:INE206F01022:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  196ms  at 2026-12-01T04:04:59.2087899Z (UTC)
+   502  EQ_LTM_IN            ISIN:INE214T01019:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:05:00.5274088Z (UTC)
+   502  EQ_SBILIFE_IN        ISIN:INE123W01016:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:05:01.6545031Z (UTC)
+   502  EQ_HDFCLIFE_IN       ISIN:INE795G01014:A      BSE_EQ   ✗ HTTP_ERROR  fresh=—  29ms  at 2026-12-01T04:05:02.7865806Z (UTC)
+   502  EQ_BHARTIARTL_IN     ISIN:INE397D01024:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  15ms  at 2026-12-01T04:05:03.9339709Z (UTC)
+   502  EQ_DIVISLAB_IN       ISIN:INE361B01024:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:05:05.0566079Z (UTC)
+   502  EQ_MARUTI_IN         ISIN:INE585B01010:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  17ms  at 2026-12-01T04:05:06.1913257Z (UTC)
+   502  EQ_LT_IN             ISIN:INE018A01030:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  52ms  at 2026-12-01T04:05:07.3224495Z (UTC)
+   502  EQ_ULTRACEMCO_IN     ISIN:INE481G01011:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  21ms  at 2026-12-01T04:05:08.4703394Z (UTC)
+   502  EQ_TCS_IN            ISIN:INE467B01029:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  633ms  at 2026-12-01T04:05:09.6028833Z (UTC)
+   502  EQ_NTPC_IN           ISIN:INE733E01010:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:05:11.3569900Z (UTC)
+   502  EQ_JSWSTEEL_IN       ISIN:INE019A01038:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:05:12.4887490Z (UTC)
+   502  EQ_GRASIM_IN         ISIN:INE047A01021:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:05:13.6093634Z (UTC)
+   502  EQ_HDFCBANK_IN       ISIN:INE040A01034:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  41ms  at 2026-12-01T04:05:14.7453687Z (UTC)
+   502  EQ_HEROMOTOCO_IN     ISIN:INE158A01026:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  17ms  at 2026-12-01T04:05:15.9008747Z (UTC)
+   502  EQ_TECHM_IN          ISIN:INE669C01036:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  28ms  at 2026-12-01T04:05:17.0290750Z (UTC)
+   502  EQ_HINDALCO_IN       ISIN:INE038A01020:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  25ms  at 2026-12-01T04:05:18.1594589Z (UTC)
+   502  EQ_HINDUNILVR_IN     ISIN:INE030A01027:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  16ms  at 2026-12-01T04:05:19.2823710Z (UTC)
+   502  EQ_AGI_IN            ISIN:INE415A01038:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:05:20.4151493Z (UTC)
+   502  EQ_POWERGRID_IN      ISIN:INE752E01010:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:05:21.5452592Z (UTC)
+   502  EQ_ADANIPORTS_IN     ISIN:INE742F01042:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  23ms  at 2026-12-01T04:05:22.6806904Z (UTC)
+   502  EQ_APOLLOHOSP_IN     ISIN:INE437A01024:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  57ms  at 2026-12-01T04:05:23.8252100Z (UTC)
+   502  EQ_INFY_IN           ISIN:INE009A01021:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  15ms  at 2026-12-01T04:05:24.9870774Z (UTC)
+   502  EQ_ITC_IN            ISIN:INE154A01025:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  23ms  at 2026-12-01T04:05:26.1196666Z (UTC)
+   502  EQ_BAJAJAUTO_IN      ISIN:INE917I01010:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  16ms  at 2026-12-01T04:05:27.2474458Z (UTC)
+   502  EQ_BAJAJFINSV_IN     ISIN:INE918I01026:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  23ms  at 2026-12-01T04:05:28.3837542Z (UTC)
+   502  EQ_LTM_IN            ISIN:INE214T01019:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  47ms  at 2026-12-01T04:05:29.5219718Z (UTC)
+   502  EQ_NESTLEIND_IN      ISIN:INE239A01024:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  26ms  at 2026-12-01T04:05:30.6773798Z (UTC)
+   502  EQ_TRENT_IN          ISIN:INE849A01020:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  29ms  at 2026-12-01T04:05:31.8219643Z (UTC)
+   502  EQ_COALINDIA_IN      ISIN:INE522F01014:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  26ms  at 2026-12-01T04:05:32.9678561Z (UTC)
+   502  EQ_SBILIFE_IN        ISIN:INE123W01016:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  16ms  at 2026-12-01T04:05:34.1052016Z (UTC)
+   502  EQ_AIIL_IN           ISIN:INE206F01022:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:05:35.2214643Z (UTC)
+   502  EQ_ASIANPAINT_IN     ISIN:INE021A01026:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  14ms  at 2026-12-01T04:05:36.3365325Z (UTC)
+   502  EQ_ONGC_IN           ISIN:INE213A01029:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  15ms  at 2026-12-01T04:05:37.4671100Z (UTC)
+   502  EQ_ADANIENT_IN       ISIN:INE423A01024:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  24ms  at 2026-12-01T04:05:38.6017545Z (UTC)
+   502  EQ_RELIANCE_IN       ISIN:INE002A01018:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  17ms  at 2026-12-01T04:05:39.7476273Z (UTC)
+   502  EQ_SBIN_IN           ISIN:INE062A01020:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  24ms  at 2026-12-01T04:05:40.8739090Z (UTC)
+   502  EQ_SUNPHARMA_IN      ISIN:INE044A01036:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  53ms  at 2026-12-01T04:05:42.0182062Z (UTC)
+   502  EQ_TATACONSUM_IN     ISIN:INE192A01025:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  17ms  at 2026-12-01T04:05:43.1852760Z (UTC)
+   502  EQ_TMPV_IN           ISIN:INE155A01022:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  25ms  at 2026-12-01T04:05:44.3221303Z (UTC)
+   502  EQ_TATASTEEL_IN      ISIN:INE081A01020:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  12ms  at 2026-12-01T04:05:45.4655033Z (UTC)
+   502  EQ_TITAN_IN          ISIN:INE280A01028:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  30ms  at 2026-12-01T04:05:46.5841315Z (UTC)
+   502  EQ_WIPRO_IN          ISIN:INE075A01022:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  23ms  at 2026-12-01T04:05:47.7311290Z (UTC)
+   502  EQ_BEL_IN            ISIN:INE263A01024:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  28ms  at 2026-12-01T04:05:48.8637804Z (UTC)
+   502  EQ_HDFCLIFE_IN       ISIN:INE795G01014:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  10ms  at 2026-12-01T04:05:50.0073712Z (UTC)
+   502  EQ_ICICIBANK_IN      ISIN:INE090A01021:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  15ms  at 2026-12-01T04:05:51.1288044Z (UTC)
+   502  EQ_INDUSINDBK_IN     ISIN:INE095A01012:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  45ms  at 2026-12-01T04:05:52.2604336Z (UTC)
+   502  EQ_BPCL_IN           ISIN:INE029A01011:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  25ms  at 2026-12-01T04:05:53.4114334Z (UTC)
+   502  EQ_BRITANNIA_IN      ISIN:INE216A01030:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  16ms  at 2026-12-01T04:05:54.5470185Z (UTC)
+   502  EQ_AXISBANK_IN       ISIN:INE238A01034:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  22ms  at 2026-12-01T04:05:55.6735893Z (UTC)
+   502  EQ_CIPLA_IN          ISIN:INE059A01026:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  61ms  at 2026-12-01T04:05:56.8040310Z (UTC)
+   502  EQ_EICHERMOT_IN      ISIN:INE066A01021:EQ     NSE_EQ   ✗ HTTP_ERROR  fresh=—  20ms  at 2026-12-01T04:05:57.9750885Z (UTC)
+
+Notes:
+  • HTTP 200 alone is NOT counted as success — each 200 is validated for identity match, usable ltp, and freshness.
+  • STALE responses are kept in evidence but NOT counted as fresh/current success; only CURRENT counts toward valid fresh success.
+  • Identity verification uses existing contract fields only (envelope.companyId, envelope.domain, envelope.securityId, payload.companyId, payload.securityIdentity.securityId) — contradiction fails, absence recorded as limitation.
+  • DaemonBaseUrl loopback protection: bearer token is only sent to 127.0.0.1/::1/localhost; remote hosts are rejected before any request.
+  • Evidence-file write failures are tracked separately from transport failures and reported as INCOMPLETE EVIDENCE; run with incomplete persistence must be re-run.
+  • Transport failures (HTTP null) are captured with error text and do not crash summary generation.
+  • All timestamps are UTC (ISO-8601 Z) and labelled as such; no local timezone is implied.
+  • Vendor refresh cannot be proven from the quote envelope alone — cache-served vs vendor-refreshed is not distinguished. See daemon /v1/diagnostics quoteCache for indirect evidence.
+  • Existing cache/retry behavior is untouched — 96 local requests are NOT claimed as 96 Dhan vendor requests.
+  • Per-instrument daemon bodies were displayed above AND mirrored to file(s) where persistence succeeded.
