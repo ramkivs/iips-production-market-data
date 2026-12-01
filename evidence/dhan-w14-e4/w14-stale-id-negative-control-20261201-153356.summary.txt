@@ -1,0 +1,5 @@
+W-14 stale-ID negative control: PASS
+HTTP status: 502; failure code: UNRESOLVED_INSTRUMENT
+Vendor request counter: before=1 after=1 delta=0
+Exactly one POST /v1/quotes was sent; GET diagnostics snapshots bracketed the POST.
+Issues: none

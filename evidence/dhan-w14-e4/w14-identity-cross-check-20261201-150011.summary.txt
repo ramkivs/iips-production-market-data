@@ -1,0 +1,5 @@
+W-14 identity cross-check: PASS
+Identities: 96; aggregate results: 96; per-instrument records: 96
+Independent reference: NOT_SUPPLIED
+Unverifiable from response fields: requested ISIN/series (no securityId/securityIdentity echo); canonical exchangeSegment (only NSE/BSE venue label returned).
+Issues: none

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0",
+  "task": "W-14 stale-ID negative control",
+  "status": "PASS",
+  "endpoint": "http://127.0.0.1:8791/v1/quotes",
+  "method": "POST",
+  "requestBody": {
+    "companyId": "EQ_RELIANCE_IN",
+    "securityId": "ISIN:INE002A01018:BE",
+    "exchangeSegment": "NSE_EQ"
+  },
+  "startedAtUtc": "2026-12-01T10:03:57.0003133+00:00",
+  "completedAtUtc": "2026-12-01T10:03:57.0034148+00:00",
+  "httpStatus": 502,
+  "responseBodyRaw": "{\"error\":{\"code\":\"UNRESOLVED_INSTRUMENT\",\"message\":\"UNMAPPED_COMPANY_ID: No Dhan instrument mapping registered for exact security identity ISIN:INE002A01018:BE of companyId 'EQ_RELIANCE_IN' on segment NSE_EQ.\"}}",
+  "failureCode": "UNRESOLVED_INSTRUMENT",
+  "transportError": null,
+  "vendorRequestsTotalBefore": 1,
+  "vendorRequestsTotalAfter": 1,
+  "vendorRequestsTotalDelta": 0,
+  "exactlyOneQuotePost": true,
+  "issues": []
+}
