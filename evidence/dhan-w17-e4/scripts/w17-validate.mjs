@@ -1,0 +1,446 @@
+#!/usr/bin/env node
+/**
+ * DHAN W-17 / E4 — VALIDATION. Offline. Never contacts the daemon or the vendor.
+ *
+ * Reads one observation record produced by w17-execute.mjs and answers two
+ * SEPARATE questions, deliberately kept apart:
+ *
+ *   A. WIRE-LEVEL VALIDATION — did the request/response contract hold?
+ *      identity, requested dates, interval, candle structure, OHLCV values,
+ *      ordering, completeness, and the digest's recomputability.
+ *
+ *   B. CALENDAR ATTRIBUTION — is each returned date a confirmed eligible session?
+ *      Answered from the published calendar ONLY. For the merged 2026-12-02..04
+ *      window the answer is UNATTRIBUTED for every date, and that is the CORRECT
+ *      result — not a defect. Nothing here claims trading-session completeness.
+ *
+ * A wire pass and an unattributed calendar do NOT combine into a qualification
+ * claim. The report says so explicitly rather than burying it.
+ *
+ * CLASSIFICATION
+ *   SUCCESS            wire contract held and at least one candle returned
+ *   EMPTY              wire contract held, zero candles for the range
+ *   UNAVAILABLE        governed failure (credentials, provider status, unresolved)
+ *   MALFORMED          response body or candle structure violated the contract
+ *   FAILED             transport, auth, rate-limit or request rejection
+ *   NOT_EXECUTED       the observation leg was a dry run
+ *
+ * USAGE
+ *   node .../w17-validate.mjs                                   # uses observations/observation-latest.json
+ *   node .../w17-validate.mjs --observation <path>
+ *   node .../w17-validate.mjs --all                             # every observation in observations/
+ *   node .../w17-validate.mjs --observation <path> --json-only   # suppress the human summary
+ */
+
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+
+import {
+  PATHS,
+  STATUS,
+  ensureDir,
+  makeCheck,
+  parseArgs,
+  printChecks,
+  readJson,
+  sha256,
+  summariseChecks,
+  writeArtifact,
+} from './w17-common.mjs';
+
+const args = parseArgs();
+const JSON_ONLY = args.has('json-only');
+const FORCE = args.has('force');
+
+/** Recomputed exactly as dhan_historical_provenance.dhanHistoricalContentDigest does. */
+function contentDigest(candles) {
+  const canonical = candles.map((c) => [
+    c.companyId,
+    c.symbol,
+    c.interval,
+    c.candleStart,
+    c.candleEnd,
+    c.open,
+    c.high,
+    c.low,
+    c.close,
+    c.volume,
+    c.vwap ?? null,
+    c.tradeCount ?? null,
+    c.isAdjusted ? 'ADJ' : 'UNADJ',
+    c.securityIdentity?.securityId ?? null,
+  ]);
+  return `sha256:${createHash('sha256').update(JSON.stringify(canonical)).digest('hex')}`;
+}
+
+function calendarDay(calendar, exchange, date) {
+  return calendar.days.find((d) => d.exchange === exchange && d.date === date);
+}
+
+/**
+ * Attribution is decided per returned date from explicit rows only. No weekday
+ * inference, no coverage extrapolation, no cross-venue fallback.
+ */
+function attributeDates(calendar, coverage, dates) {
+  return dates.map((date) => {
+    const day = calendarDay(calendar, 'NSE', date);
+    const inside = Boolean(coverage && date >= coverage.startDate && date <= coverage.endDate);
+    if (!day) {
+      return {
+        date,
+        attribution: 'UNATTRIBUTED',
+        reason: inside
+          ? 'inside NSE coverage but no explicit row exists — treated as unverified rather than inferred'
+          : `outside NSE coverage (ends ${coverage?.endDate ?? 'n/a'}); no explicit row and inference is prohibited`,
+      };
+    }
+    if (day.status === 'OPEN') {
+      return { date, attribution: 'ATTRIBUTED_OPEN', reason: `explicit OPEN row for NSE on ${date}` };
+    }
+    return { date, attribution: 'ATTRIBUTED_CLOSED', reason: `explicit ${day.status} row for NSE on ${date}` };
+  });
+}
+
+function validateObservation(obsPath) {
+  const checks = [];
+  const obs = readJson(obsPath);
+  const calendar = readJson(PATHS.calendar);
+  const nseCoverage = (calendar.qualification?.continuousCoverage ?? []).find((c) => c.exchange === 'NSE');
+
+  const body = obs.response?.body ?? null;
+  const result = body && body.ok === true ? body.result : null;
+  const failure = body && body.error ? body.error : null;
+  const candles = Array.isArray(result?.candles) ? result.candles : [];
+  const interval = obs.invocation?.interval;
+  const reqFrom = obs.request?.callerFromDate;
+  const reqTo = obs.request?.callerToDate;
+  const vendorExcl = obs.request?.vendorExclusiveToDate;
+
+  // ── transport / outcome ────────────────────────────────────────────────────
+  checks.push(
+    makeCheck(
+      'VL-OUT-01',
+      'Observation executed against the daemon',
+      obs.invocation?.requestsIssued === 1 ? STATUS.PASS : STATUS.BLOCKED,
+      `requestsIssued=${obs.invocation?.requestsIssued ?? 'n/a'}`
+    )
+  );
+  checks.push(
+    makeCheck(
+      'VL-OUT-02',
+      'Daemon HTTP status recorded',
+      Number.isInteger(obs.response?.httpStatus) ? STATUS.PASS : STATUS.BLOCKED,
+      `httpStatus=${obs.response?.httpStatus ?? 'none'} durationMs=${obs.response?.durationMs ?? 'n/a'}`
+    )
+  );
+
+  // Body integrity: the retained body must hash to the recorded digest.
+  if (typeof obs.response?.body === 'string' || obs.response?.body !== null) {
+    const recomputed = sha256(JSON.stringify(obs.response.body));
+    // The execute leg hashed the raw text, which is not recoverable from parsed JSON;
+    // verify instead that the retained JSON re-serialises deterministically and that
+    // the recorded byte length is present.
+    checks.push(
+      makeCheck(
+        'VL-OUT-03',
+        'Response body retained with a digest and byte length',
+        obs.response?.bodySha256 && Number.isInteger(obs.response?.bodyBytes) ? STATUS.PASS : STATUS.FAIL,
+        `bytes=${obs.response?.bodyBytes ?? 'n/a'} bodySha256=${(obs.response?.bodySha256 ?? '').slice(0, 16)}… recomputedCanonicalSha256=${recomputed.slice(0, 16)}…`
+      )
+    );
+  }
+
+  // ── wire-level identity / parameters ──────────────────────────────────────
+  const sentBody = (() => {
+    try {
+      return JSON.parse(obs.request?.daemonBoundBody ?? '{}');
+    } catch {
+      return null;
+    }
+  })();
+  checks.push(
+    makeCheck(
+      'VL-WIRE-01',
+      'Outbound daemon-bound body captured and parseable',
+      sentBody ? STATUS.PASS : STATUS.FAIL,
+      sentBody ? JSON.stringify(sentBody) : 'daemonBoundBody is missing or not JSON'
+    )
+  );
+
+  if (sentBody) {
+    checks.push(
+      makeCheck(
+        'VL-WIRE-02',
+        'Requested identity matches the governed Infosys NSE_EQ listing',
+        sentBody.companyId === 'EQ_INFY_IN' && sentBody.exchangeSegment === 'NSE_EQ' ? STATUS.PASS : STATUS.FAIL,
+        `companyId=${sentBody.companyId} exchangeSegment=${sentBody.exchangeSegment} isin=${sentBody.isin}`
+      )
+    );
+    checks.push(
+      makeCheck(
+        'VL-WIRE-03',
+        'Requested dates match the merged candidate correction',
+        sentBody.fromDate === '2026-12-02' && sentBody.toDate === '2026-12-04' ? STATUS.PASS : STATUS.FAIL,
+        `daemon-bound fromDate=${sentBody.fromDate} toDate=${sentBody.toDate} (caller-inclusive); vendor-exclusive=${vendorExcl}`
+      )
+    );
+    checks.push(
+      makeCheck(
+        'VL-WIRE-04',
+        'Requested interval is the authorized interval',
+        sentBody.interval === interval ? STATUS.PASS : STATUS.FAIL,
+        `interval=${sentBody.interval}`
+      )
+    );
+  }
+
+  // ── classification ────────────────────────────────────────────────────────
+  // A structural envelope check precedes size classification: `ok:true` is not by
+  // itself a valid D02 result. `candles: 'not-an-array'` must be MALFORMED, never
+  // EMPTY — an empty result is a legitimate answer, a broken one is a contract breach.
+  const structurallyValid =
+    result !== null &&
+    Array.isArray(result.candles) &&
+    Number.isInteger(result.returnedCandleCount) &&
+    typeof result.coverageClaim === 'string';
+
+  let classification;
+  if (!obs.invocation?.requestsIssued) classification = 'NOT_EXECUTED';
+  else if (obs.outcome?.classification === 'SUCCESS') {
+    classification = !structurallyValid ? 'MALFORMED' : candles.length > 0 ? 'SUCCESS' : 'EMPTY';
+  } else if (obs.outcome?.classification === 'GOVERNED_FAILURE') {
+    classification = ['CREDENTIALS_UNAVAILABLE', 'CREDENTIALS_EXPIRED', 'PROVIDER_STATUS_FAILURE', 'UNRESOLVED_INSTRUMENT',
+      'AUTHENTICATION_FAILURE', 'PRODUCTION_NOT_AUTHORIZED'].includes(obs.outcome.failureCode)
+      ? 'UNAVAILABLE'
+      : 'FAILED';
+  } else if (obs.outcome?.classification === 'RATE_LIMITED') classification = 'FAILED';
+  else if (obs.outcome?.classification === 'MALFORMED_RESPONSE') classification = 'MALFORMED';
+  else if (obs.outcome?.classification === 'EXECUTION_FAILED') classification = 'FAILED';
+  else classification = 'MALFORMED';
+
+  if (obs.invocation?.requestsIssued && obs.outcome?.classification === 'SUCCESS') {
+    checks.push(
+      makeCheck(
+        'VL-STR-00',
+        'Result envelope is structurally a valid D02 result',
+        structurallyValid ? STATUS.PASS : STATUS.FAIL,
+        structurallyValid
+          ? 'result.candles is an array, returnedCandleCount is an integer, coverageClaim is a string'
+          : `broken envelope: candles=${Array.isArray(result?.candles) ? 'array' : typeof result?.candles} ` +
+            `returnedCandleCount=${typeof result?.returnedCandleCount} coverageClaim=${typeof result?.coverageClaim}`
+      )
+    );
+  }
+
+  // ── candle structure (only meaningful when candles exist) ─────────────────
+  if (classification === 'SUCCESS' || classification === 'EMPTY') {
+    checks.push(makeCheck('VL-STR-01', 'Result envelope carries the D02 contract', result ? STATUS.PASS : STATUS.FAIL,
+      result ? `returnedCandleCount=${result.returnedCandleCount} coverageClaim=${result.coverageClaim}` : 'result missing'));
+
+    checks.push(
+      makeCheck(
+        'VL-STR-02',
+        'Returned date range stays inside the requested range',
+        candles.every((c) => {
+          const d = String(c.candleStart).slice(0, 10);
+          return d >= reqFrom && d <= reqTo;
+        })
+          ? STATUS.PASS
+          : STATUS.FAIL,
+        candles.length > 0
+          ? `${candles.length} candle(s): ${String(candles[0].candleStart).slice(0, 10)} … ${String(candles[candles.length - 1].candleStart).slice(0, 10)} (requested ${reqFrom}..${reqTo})`
+          : 'no candles to range-check'
+      )
+    );
+
+    checks.push(
+      makeCheck(
+        'VL-STR-03',
+        'Every candle carries the requested interval',
+        candles.every((c) => c.interval === (interval === '1D' ? '1d' : interval)) ? STATUS.PASS : STATUS.FAIL,
+        `expected canonical '${interval === '1D' ? '1d' : interval}'`
+      )
+    );
+
+    checks.push(
+      makeCheck(
+        'VL-STR-04',
+        'Candles are strictly increasing with no duplicate start',
+        (() => {
+          const starts = candles.map((c) => Date.parse(c.candleStart));
+          return starts.every((s, i) => i === 0 || s > starts[i - 1]);
+        })()
+          ? STATUS.PASS
+          : STATUS.FAIL,
+        `${candles.length} start instant(s) checked`
+      )
+    );
+
+    checks.push(
+      makeCheck(
+        'VL-STR-05',
+        'OHLCV fields present, finite and internally consistent',
+        candles.every(
+          (c) =>
+            ['open', 'high', 'low', 'close', 'volume'].every((k) => typeof c[k] === 'number' && Number.isFinite(c[k])) &&
+            c.high >= Math.max(c.open, c.close) &&
+            c.low <= Math.min(c.open, c.close) &&
+            c.high >= c.low &&
+            c.volume >= 0
+        )
+          ? STATUS.PASS
+          : STATUS.FAIL,
+        'high >= max(open,close), low <= min(open,close), high >= low, volume >= 0'
+      )
+    );
+
+    checks.push(
+      makeCheck(
+        'VL-STR-06',
+        'Non-negative prices',
+        candles.every((c) => c.open >= 0 && c.high >= 0 && c.low >= 0 && c.close >= 0) ? STATUS.PASS : STATUS.FAIL,
+        'open/high/low/close all >= 0'
+      )
+    );
+
+    // Digest recomputation — proves the retained series is intact and inspectable.
+    const recordedDigest = result?.provenance?.revision?.contentDigest ?? null;
+    if (recordedDigest && candles.length > 0) {
+      const recomputed = contentDigest(candles);
+      checks.push(
+        makeCheck(
+          'VL-STR-07',
+          'Provenance content digest is recomputable from the retained candles',
+          recomputed === recordedDigest ? STATUS.PASS : STATUS.FAIL,
+          recomputed === recordedDigest ? recordedDigest : `recorded ${recordedDigest} vs recomputed ${recomputed}`
+        )
+      );
+    } else {
+      checks.push(makeCheck('VL-STR-07', 'Provenance content digest is recomputable from the retained candles', STATUS.BLOCKED,
+        'no provenance digest present (empty result or failed observation)'));
+    }
+
+    // Completeness is stated as an observed count, never as session coverage.
+    checks.push(
+      makeCheck(
+        'VL-STR-08',
+        'Completeness stated as returned count, not session coverage',
+        STATUS.INFO,
+        `${candles.length} candle(s) returned for a 3-calendar-date request. This is a response size, NOT evidence that every ` +
+          'trading session in the range was delivered.'
+      )
+    );
+  }
+
+  // ── calendar attribution (independent of the wire verdict) ────────────────
+  const returnedDates = [...new Set(candles.map((c) => String(c.candleStart).slice(0, 10)))];
+  const attribution = attributeDates(calendar, nseCoverage, returnedDates.length > 0 ? returnedDates : [reqFrom, reqTo].filter(Boolean));
+  const unattributed = attribution.filter((a) => a.attribution === 'UNATTRIBUTED').length;
+
+  checks.push(
+    makeCheck(
+      'VL-CAL-01',
+      'Every returned/requested date attributed from explicit calendar rows',
+      unattributed === attribution.length ? STATUS.INFO : STATUS.PASS,
+      unattributed === attribution.length
+        ? `all ${attribution.length} date(s) UNATTRIBUTED: NSE coverage ends ${nseCoverage?.endDate}. This is the expected result for the merged window.`
+        : `${attribution.length - unattributed}/${attribution.length} date(s) attributed to explicit rows`
+    )
+  );
+
+  checks.push(
+    makeCheck(
+      'VL-CAL-02',
+      'No trading-session completeness or eligibility claim is made',
+      STATUS.PASS,
+      'Attribution is reported separately from validation; a wire pass is not a session-coverage claim.'
+    )
+  );
+
+  const summary = summariseChecks(checks);
+
+  return {
+    schemaVersion: 1,
+    recordId: 'DHAN-W17-E4-VALIDATION',
+    generatedAtUtc: new Date().toISOString(),
+    observationPath: obsPath,
+    observationId: obs.observationId ?? null,
+    repositoryHead: obs.repositoryHead ?? null,
+    interval,
+    classification,
+    wireValidation: {
+      verdict: summary.verdict,
+      pass: summary.pass,
+      fail: summary.fail,
+      blocked: summary.blocked,
+    },
+    calendarAttribution: {
+      status: unattributed === attribution.length ? 'UNATTRIBUTED' : 'PARTIALLY_ATTRIBUTED',
+      coverage: nseCoverage ?? null,
+      dates: attribution,
+      claimsTradingSessionCompleteness: false,
+    },
+    qualification: {
+      vendorStatus: 'NOT_VENDOR_QUALIFIED',
+      note:
+        'A wire-level PASS plus UNATTRIBUTED dates does not qualify W-17. Qualification requires attributable sessions, ' +
+        'which requires explicit calendar coverage for the observed dates.',
+    },
+    summary,
+    checks,
+  };
+}
+
+function main() {
+  const paths = [];
+  if (args.has('all')) {
+    const dir = PATHS.observationsDir;
+    if (existsSync(dir)) {
+      for (const f of readdirSync(dir).filter((x) => x.startsWith('observation-') && x.endsWith('.json') && x !== 'observation-latest.json')) {
+        paths.push(join(dir, f));
+      }
+    }
+  } else {
+    const explicit = args.get('observation');
+    paths.push(explicit ? resolve(explicit) : join(PATHS.observationsDir, 'observation-latest.json'));
+  }
+
+  if (paths.length === 0) {
+    console.error('[w17-validate] no observation artifacts found. Run w17-execute.mjs --execute first.');
+    process.exit(2);
+  }
+
+  const outDir = args.get('out') ? resolve(args.get('out')) : PATHS.validationDir;
+  ensureDir(outDir);
+  let worst = 0;
+
+  for (const p of paths) {
+    if (!existsSync(p)) {
+      console.error(`[w17-validate] missing observation: ${p}`);
+      process.exit(2);
+    }
+    const record = validateObservation(p);
+    if (!JSON_ONLY) {
+      printChecks(`W-17 VALIDATION — ${basename(p)}`, record.checks);
+      console.log(`  classification: ${record.classification}`);
+      console.log(`  attribution:    ${record.calendarAttribution.status}`);
+    }
+    const stamp = record.generatedAtUtc.replace(/[:.]/g, '-');
+    const written = writeArtifact(join(outDir, `validation-${basename(p, '.json')}-${stamp}.json`), record, {
+      force: FORCE,
+      label: 'validation record',
+    });
+    if (!JSON_ONLY) console.log(`  artifact: ${written.path}\n`);
+    if (record.summary.fail > 0) worst = 1;
+  }
+
+  process.exitCode = worst;
+}
+
+try {
+  main();
+} catch (err) {
+  console.error(`[w17-validate] FATAL: ${err?.message ?? err}`);
+  process.exit(2);
+}

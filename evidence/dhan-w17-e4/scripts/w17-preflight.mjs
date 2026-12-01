@@ -1,0 +1,739 @@
+#!/usr/bin/env node
+/**
+ * DHAN W-17 / E4 — PREFLIGHT. Read-only. Makes NO vendor request.
+ *
+ * Verifies the seven prerequisites the operator needs before any authorized
+ * historical observation can be attempted:
+ *
+ *   1. repository / build prerequisites and required configuration
+ *   2. Dhan credential + provider configuration reachability (never the value)
+ *   3. the resolved Infosys identity and instrument mapping
+ *   4. published NSE calendar eligibility and the approved candidate dates
+ *   5. endpoint, request parameters, interval vocabulary and date-boundary conversion
+ *   6. output-directory readiness and existing evidence
+ *   7. (reported, never repaired) the known gap in raw vendor-response capture
+ *
+ * DESIGN CONSTRAINTS
+ *   - The ONLY network call this leg may make is GET /v1/health on the loopback
+ *     daemon. That route is documented as purely observational and never triggers a
+ *     vendor call. Any other route would consume request budget, so it is not touched.
+ *   - Credential material is never read, decrypted, printed or written. Readiness is
+ *     reported from the daemon's own `/v1/health` projection and the local DPAPI
+ *     credential-file PRESENCE — never its contents.
+ *   - Every finding is machine-readable and persisted under `preflight/`.
+ *
+ * USAGE
+ *   node evidence/dhan-w17-e4/scripts/w17-preflight.mjs
+ *   node evidence/dhan-w17-e4/scripts/w17-preflight.mjs --daemon-host 127.0.0.1 --daemon-port 8791
+ *   node evidence/dhan-w17-e4/scripts/w17-preflight.mjs --no-daemon     # skip the loopback probe
+ *   node evidence/dhan-w17-e4/scripts/w17-preflight.mjs --out <dir>     # override output directory
+ */
+
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import {
+  PATHS,
+  STATUS,
+  TRANSPORT_TOKEN_ENV,
+  DEFAULT_DAEMON_HOST,
+  DEFAULT_DAEMON_PORT,
+  ensureDir,
+  makeCheck,
+  parseArgs,
+  printChecks,
+  readGitHead,
+  readJson,
+  sha256,
+  summariseChecks,
+  transportTokenPresent,
+  writeArtifact,
+} from './w17-common.mjs';
+
+const args = parseArgs();
+const DAEMON_HOST = args.get('daemon-host', DEFAULT_DAEMON_HOST);
+const DAEMON_PORT = Number(args.get('daemon-port', String(DEFAULT_DAEMON_PORT)));
+const SKIP_DAEMON = args.has('no-daemon');
+const OUT_DIR = args.get('out') ? resolve(args.get('out')) : PATHS.preflightDir;
+const FORCE = args.has('force');
+
+const checks = [];
+const evidence = {};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 1. Repository / build prerequisites and required configuration
+// ═══════════════════════════════════════════════════════════════════════════
+
+function checkRepositoryPrerequisites() {
+  const head = readGitHead();
+  evidence.repository = { head, root: PATHS.repoRoot };
+
+  checks.push(
+    makeCheck(
+      'PF-REPO-01',
+      'Repository root resolves and is a git checkout',
+      existsSync(resolve(PATHS.repoRoot, '.git')) ? STATUS.PASS : STATUS.FAIL,
+      existsSync(resolve(PATHS.repoRoot, '.git')) ? `root=${PATHS.repoRoot} head=${head ?? 'UNREADABLE'}` : 'no .git directory at the resolved root'
+    )
+  );
+
+  // The daemon runs from compiled output; src changes without a build would make
+  // the observed behaviour disagree with the repository it claims to represent.
+  const daemonBuilt = existsSync(PATHS.daemonEntry);
+  checks.push(
+    makeCheck(
+      'PF-REPO-02',
+      'Compiled daemon entrypoint present (dist built)',
+      daemonBuilt ? STATUS.PASS : STATUS.FAIL,
+      daemonBuilt ? PATHS.daemonEntry : `missing ${PATHS.daemonEntry} — run: npm run build`
+    )
+  );
+
+  const dtoBuilt = existsSync(PATHS.historicalDto);
+  checks.push(
+    makeCheck(
+      'PF-REPO-03',
+      'Compiled historical DTO boundary present',
+      dtoBuilt ? STATUS.PASS : STATUS.FAIL,
+      dtoBuilt ? PATHS.historicalDto : `missing ${PATHS.historicalDto} — run: npm run build`
+    )
+  );
+
+  // Build staleness: the compiled daemon must not be older than the source it derives from.
+  const sourcePath = resolve(PATHS.repoRoot, 'src/providers/dhan/dhan_local_daemon.ts');
+  if (daemonBuilt && existsSync(sourcePath)) {
+    const builtAt = statSync(PATHS.daemonEntry).mtimeMs;
+    const sourceAt = statSync(sourcePath).mtimeMs;
+    const stale = builtAt < sourceAt;
+    checks.push(
+      makeCheck(
+        'PF-REPO-04',
+        'Compiled output is not older than its source',
+        stale ? STATUS.FAIL : STATUS.PASS,
+        stale
+          ? `dist daemon (${new Date(builtAt).toISOString()}) predates src (${new Date(sourceAt).toISOString()}) — run: npm run build`
+          : 'dist daemon is at least as new as the daemon source'
+      )
+    );
+  } else {
+    checks.push(makeCheck('PF-REPO-04', 'Compiled output is not older than its source', STATUS.BLOCKED, 'build artifact or source missing'));
+  }
+
+  // Required non-secret provider configuration keys (names only).
+  const requiredKeys = [
+    'IIPS_DHAN_CLIENT_ID_SECRET_PATH',
+    'IIPS_DHAN_ACCESS_TOKEN_SECRET_PATH',
+    'IIPS_DHAN_SECRET_VERSION',
+    'IIPS_DHAN_SECRET_STATUS',
+    'IIPS_DHAN_ACCESS_TOKEN_EXPIRES_AT',
+  ];
+  const missing = requiredKeys.filter((k) => !process.env[k] || String(process.env[k]).trim() === '');
+  evidence.providerConfigKeys = { required: requiredKeys, present: requiredKeys.filter((k) => !missing.includes(k)).length, missing };
+  checks.push(
+    makeCheck(
+      'PF-CFG-01',
+      'Non-secret Dhan provider configuration keys present',
+      missing.length === 0 ? STATUS.PASS : STATUS.BLOCKED,
+      missing.length === 0
+        ? `all ${requiredKeys.length} keys present in the operator environment (values never read into evidence)`
+        : `missing: ${missing.join(', ')} — the daemon will report CREDENTIALS_UNAVAILABLE`
+    )
+  );
+
+  const production = ['production'].includes(String(process.env.NODE_ENV ?? '').toLowerCase()) ||
+    ['production'].includes(String(process.env.IIPS_DEPLOYMENT_ENV ?? '').toLowerCase());
+  checks.push(
+    makeCheck(
+      'PF-CFG-02',
+      'Non-production execution posture',
+      production ? STATUS.FAIL : STATUS.PASS,
+      production
+        ? 'NODE_ENV/IIPS_DEPLOYMENT_ENV is production — IPD refuses production Dhan egress fail-closed'
+        : 'environment is non-production, which is the only authorized posture for Stage 1'
+    )
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 2. Dhan connectivity + credential readiness (no secret exposure)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Reads the daemon's own readiness projection. `/v1/health` is observational and
+ * never triggers a vendor call, so this probe cannot consume request budget.
+ */
+async function checkDaemonAndCredentials() {
+  const present = transportTokenPresent();
+  evidence.transportToken = {
+    envVarName: TRANSPORT_TOKEN_ENV,
+    present,
+    note: 'presence only; the value is never read into an artifact',
+  };
+  checks.push(
+    makeCheck(
+      'PF-CRED-01',
+      'Loopback transport bearer present in the operator environment',
+      present ? STATUS.PASS : STATUS.BLOCKED,
+      present
+        ? `${TRANSPORT_TOKEN_ENV} is set (value not read)`
+        : `${TRANSPORT_TOKEN_ENV} is unset — the daemon fails closed at start and every route returns 401`
+    )
+  );
+
+  // DPAPI credential file PRESENCE (Windows host). Never opened.
+  const installRoot = args.get('install-root', 'H:\\IIPS');
+  const dpapiPath = join(installRoot, 'runtime', 'secrets', 'market-data-transport-token.dpapi');
+  const dpapiPresent = existsSync(dpapiPath);
+  evidence.transportCredentialFile = { path: dpapiPath, present: dpapiPresent, contentsRead: false };
+  checks.push(
+    makeCheck(
+      'PF-CRED-02',
+      'DPAPI transport credential file present (presence only)',
+      dpapiPresent ? STATUS.PASS : STATUS.INFO,
+      dpapiPresent
+        ? `${dpapiPath} exists; contents were NOT read by this preflight`
+        : `${dpapiPath} not found — expected when running outside the Windows host; the operator shell must supply ${TRANSPORT_TOKEN_ENV}`
+    )
+  );
+
+  // Vendor credential readiness. The DPAPI access token is a Dhan secret; this
+  // preflight never resolves it. It reports what the daemon says instead.
+  const vaultBackend = process.env.IIPS_DHAN_VAULT_BACKEND;
+  evidence.vendorCredential = { vaultBackendSelector: vaultBackend ?? null, tokenValueRead: false };
+
+  if (SKIP_DAEMON) {
+    checks.push(makeCheck('PF-CRED-03', 'Daemon reports Dhan credential readiness', STATUS.BLOCKED, 'skipped (--no-daemon): readiness unknown'));
+    checks.push(makeCheck('PF-CRED-04', 'Daemon reachable on loopback', STATUS.BLOCKED, 'skipped (--no-daemon)'));
+    checks.push(makeCheck('PF-CRED-05', 'Live vendor egress enabled by the daemon', STATUS.BLOCKED, 'skipped (--no-daemon)'));
+    return;
+  }
+
+  const base = `http://${DAEMON_HOST}:${DAEMON_PORT}`;
+  const token = process.env[TRANSPORT_TOKEN_ENV] ?? '';
+  let health = null;
+  let healthError = null;
+  try {
+    const res = await fetch(`${base}/v1/health`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      signal: AbortSignal.timeout(10_000),
+    });
+    const text = await res.text();
+    if (res.ok) health = JSON.parse(text);
+    else healthError = `HTTP ${res.status}: ${text.slice(0, 200)}`;
+  } catch (err) {
+    healthError = String(err?.message ?? err);
+  }
+
+  evidence.daemon = { baseUrl: base, health };
+  checks.push(
+    makeCheck(
+      'PF-CRED-04',
+      'Daemon reachable on loopback',
+      health ? STATUS.PASS : STATUS.BLOCKED,
+      health ? `${base}/v1/health responded` : `${base}/v1/health unreachable: ${healthError}`
+    )
+  );
+
+  if (health) {
+    const configured = health.providerConfiguration === 'CONFIGURED';
+    checks.push(
+      makeCheck(
+        'PF-CRED-03',
+        'Daemon reports Dhan credential readiness',
+        configured ? STATUS.PASS : STATUS.BLOCKED,
+        `providerConfiguration=${health.providerConfiguration}`
+      )
+    );
+    const egress = health.liveProviderConnectivity === 'CONNECTED_LIVE';
+    checks.push(
+      makeCheck(
+        'PF-CRED-05',
+        'Live vendor egress enabled by the daemon',
+        egress ? STATUS.PASS : STATUS.BLOCKED,
+        `liveProviderConnectivity=${health.liveProviderConnectivity} providerQualification=${health.providerQualification} — ` +
+          (egress ? 'daemon may reach Dhan' : 'daemon will answer CREDENTIALS_UNAVAILABLE with no vendor call')
+      )
+    );
+  } else {
+    checks.push(makeCheck('PF-CRED-03', 'Daemon reports Dhan credential readiness', STATUS.BLOCKED, 'daemon unreachable; readiness unknown'));
+    checks.push(makeCheck('PF-CRED-05', 'Live vendor egress enabled by the daemon', STATUS.BLOCKED, 'daemon unreachable; egress unknown'));
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 3. Infosys identity and instrument mapping
+// ═══════════════════════════════════════════════════════════════════════════
+
+function checkInfosysIdentity(manifest) {
+  const targetIdentity = readJson(PATHS.targetIdentity);
+  const target = targetIdentity.target ?? {};
+  const companyId = target.companyId;
+  const segment = target.exchangeSegment;
+  const isin = target.isin;
+  if (!companyId || !segment || !isin) {
+    checks.push(makeCheck('PF-ID-00', 'Target identity artifact is complete', STATUS.FAIL,
+      'target-identity.json must declare companyId, exchangeSegment and isin'));
+    return;
+  }
+  checks.push(makeCheck('PF-ID-00', 'Target identity artifact is complete', STATUS.PASS,
+    `${companyId} / ${segment} / ${isin} (declared, not inferred)`));
+
+  const p7 = readJson(PATHS.p7Manifest);
+  const records = Array.isArray(p7.records) ? p7.records : [];
+  const matches = records.filter((r) => r.companyId === companyId);
+
+  evidence.infosys = {
+    requested: { companyId, exchangeSegment: segment, isin },
+    p7GeneratedAtUtc: p7.generatedAtUtc ?? null,
+    p7QualifiedCount: p7.totals?.qualified ?? null,
+    mappingsForCompany: matches.map((r) => ({
+      exchangeSegment: r.mapping?.exchangeSegment ?? null,
+      dhanSecurityId: r.dhanSecurityId ?? null,
+      isin: r.isin ?? null,
+      series: r.series ?? null,
+      symbol: r.mapping?.symbol ?? null,
+      disposition: r.disposition ?? null,
+    })),
+  };
+
+  // EQ_INFY_IN is dual-listed. A request without exchangeSegment resolves AMBIGUOUS_MAPPING
+  // at the vendor boundary — this was empirically confirmed against the local daemon.
+  checks.push(
+    makeCheck(
+      'PF-ID-01',
+      'Infosys company identity maps in the governed P7 registry',
+      matches.length > 0 ? STATUS.PASS : STATUS.FAIL,
+      matches.length > 0 ? `${matches.length} mapping(s) for ${companyId}` : `${companyId} is absent from the P7 registry`
+    )
+  );
+
+  const listing = matches.find((r) => (r.mapping?.exchangeSegment ?? '') === segment);
+  evidence.infosys.resolvedListing = listing
+    ? {
+        exchangeSegment: listing.mapping.exchangeSegment,
+        dhanSecurityId: listing.dhanSecurityId,
+        isin: listing.isin,
+        series: listing.series,
+        symbol: listing.mapping?.symbol ?? null,
+        securityId: listing.securityIdentity?.securityId ?? null,
+      }
+    : null;
+
+  checks.push(
+    makeCheck(
+      'PF-ID-02',
+      `Resolved ${segment} listing exists and is unambiguous`,
+      listing ? STATUS.PASS : STATUS.FAIL,
+      listing
+        ? `${segment} → dhanSecurityId=${listing.dhanSecurityId} isin=${listing.isin} series=${listing.series}`
+        : `no ${segment} mapping; without exchangeSegment a dual-listed company resolves AMBIGUOUS_MAPPING`
+    )
+  );
+
+  const isinMatches = listing ? listing.isin === isin : false;
+  checks.push(
+    makeCheck(
+      'PF-ID-03',
+      'ISIN agrees with the manifest target',
+      isinMatches ? STATUS.PASS : STATUS.FAIL,
+      isinMatches ? `${isin} confirmed on the ${segment} listing` : `manifest target ${isin} does not match resolved ${listing?.isin ?? '(none)'}`
+    )
+  );
+
+  // Security identity must be the canonical D114 form, never a bare vendor id.
+  const securityId = listing?.securityIdentity?.securityId ?? null;
+  const canonical = typeof securityId === 'string' && /^ISIN:[A-Z0-9]{12}:[A-Z0-9]+$/.test(securityId);
+  const declaredVendorId = target.dhanSecurityId ?? null;
+  checks.push(
+    makeCheck(
+      'PF-ID-05',
+      'Declared vendor security id agrees with the governed registry',
+      listing && String(listing.dhanSecurityId) === String(declaredVendorId) ? STATUS.PASS : STATUS.FAIL,
+      `target-identity.json declares ${declaredVendorId}; registry resolves ${listing?.dhanSecurityId ?? '(none)'}`
+    )
+  );
+
+  checks.push(
+    makeCheck(
+      'PF-ID-04',
+      'Canonical D114 security identity present',
+      canonical ? STATUS.PASS : STATUS.FAIL,
+      canonical ? securityId : `unexpected securityId form: ${String(securityId)}`
+    )
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 4. Calendar eligibility + approved candidate dates
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function checkCalendar(manifest) {
+  const calendarRaw = readJson(PATHS.calendar);
+  const calSha = sha256(JSON.stringify(calendarRaw));
+
+  // Use the governed parser so an invalid calendar fails here rather than at request time.
+  let calendar = null;
+  let parseError = null;
+  try {
+    const mod = await import(PATHS.tradingCalendarModule);
+    calendar = mod.parseTradingCalendar(calendarRaw);
+  } catch (err) {
+    parseError = String(err?.message ?? err);
+  }
+
+  const coverage = calendarRaw.qualification?.continuousCoverage ?? [];
+  const nseCoverage = coverage.find((c) => c.exchange === 'NSE');
+  const bseCoverage = coverage.find((c) => c.exchange === 'BSE');
+
+  const window = manifest.candidateWindow ?? {};
+  const approved = window.callerDates ?? [];
+
+  evidence.calendar = {
+    path: PATHS.calendar,
+    id: calendarRaw.id,
+    version: calendarRaw.version,
+    asOf: calendarRaw.qualification?.asOf ?? null,
+    sha256OfParsedDocument: calSha,
+    coverage: { NSE: nseCoverage ?? null, BSE: bseCoverage ?? null },
+    parsedByGovernedParser: calendar !== null,
+    parseError,
+    approvedCandidateDates: approved,
+    candidateAssessment: [],
+  };
+
+  checks.push(
+    makeCheck(
+      'PF-CAL-01',
+      'Published calendar validates against the governed parser',
+      calendar ? STATUS.PASS : STATUS.FAIL,
+      calendar ? `${calendar.id} v${calendar.version} parsed; ${calendar.days.length} explicit day rows` : parseError
+    )
+  );
+
+  checks.push(
+    makeCheck(
+      'PF-CAL-02',
+      'Calendar file agrees with the manifest record',
+      calendarRaw.version === (manifest.calendarAssessment?.calendarVersion ?? '') ? STATUS.PASS : STATUS.FAIL,
+      `file v${calendarRaw.version} vs manifest ${manifest.calendarAssessment?.calendarVersion}`
+    )
+  );
+
+  // The decisive finding: are the approved candidate dates actually covered?
+  const findDay = (exchange, date) =>
+    calendar ? calendar.days.find((d) => d.exchange === exchange && d.date === date) : undefined;
+
+  let within = 0;
+  for (const date of approved) {
+    const day = findDay('NSE', date);
+    const inCoverage = Boolean(
+      nseCoverage && date >= nseCoverage.startDate && date <= nseCoverage.endDate
+    );
+    const status = day ? day.status : 'UNKNOWN';
+    if (inCoverage && day?.status === 'OPEN') within += 1;
+    evidence.calendar.candidateAssessment.push({
+      date,
+      explicitRow: Boolean(day),
+      rowStatus: day?.status ?? null,
+      insideNseCoverage: inCoverage,
+      eligible: Boolean(inCoverage && day?.status === 'OPEN'),
+    });
+  }
+
+  const coverageEnd = nseCoverage?.endDate ?? '(none)';
+  checks.push(
+    makeCheck(
+      'PF-CAL-03',
+      'NSE coverage extends over the approved candidate dates',
+      within === approved.length && approved.length > 0 ? STATUS.PASS : STATUS.INFO,
+      within === approved.length
+        ? `all ${approved.length} candidate dates fall inside NSE coverage and are OPEN`
+        : `NSE coverage ends ${coverageEnd}; ${within}/${approved.length} candidate dates are eligible. ` +
+          'The daemon will still issue the request, but every returned date must be recorded UNATTRIBUTED ' +
+          '(this is the expected state for the merged 2026-12-02..04 window).'
+    )
+  );
+
+  const unknown = evidence.calendar.candidateAssessment.filter((c) => c.rowStatus !== 'OPEN' && !c.explicitRow).length;
+  checks.push(
+    makeCheck(
+      'PF-CAL-04',
+      'Candidate dates classified for attribution',
+      STATUS.INFO,
+      `${unknown} of ${approved.length} candidate dates have no explicit calendar row and will be recorded UNATTRIBUTED`
+    )
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 5. Endpoint, request parameters, interval vocabulary, date-boundary conversion
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function checkRequestModel(manifest) {
+  const window = manifest.candidateWindow ?? {};
+  const callerFrom = window.callerFromDate;
+  const callerTo = window.callerToDate;
+  const vendorExcl = window.vendorExclusiveToDate;
+
+  // Exercise the REAL governed boundary conversion rather than re-implementing it.
+  const dto = await import(PATHS.historicalDto);
+  const daily = JSON.parse(
+    dto.buildDhanHistoricalRequestBody({
+      dhanSecurityId: '1594',
+      exchangeSegment: 'NSE_EQ',
+      interval: '1D',
+      fromDate: callerFrom,
+      toDate: callerTo,
+    })
+  );
+
+  evidence.requestModel = {
+    path: dto.DHAN_HISTORICAL_PATH,
+    maxWindowDays: dto.DHAN_MAX_HISTORICAL_WINDOW_DAYS,
+    supportedIntervals: [...dto.DHAN_SUPPORTED_HISTORICAL_INTERVALS],
+    dailyWire: daily,
+  };
+
+  checks.push(
+    makeCheck(
+      'PF-REQ-01',
+      'Daily inclusive end converts to the documented exclusive wire end',
+      daily.toDate === vendorExcl ? STATUS.PASS : STATUS.FAIL,
+      `caller ${callerFrom}..${callerTo} → wire toDate=${daily.toDate} (expected ${vendorExcl})`
+    )
+  );
+
+  checks.push(
+    makeCheck(
+      'PF-REQ-02',
+      'Wire securityId is a string and instrument is EQUITY',
+      typeof daily.securityId === 'string' && daily.instrument === 'EQUITY' ? STATUS.PASS : STATUS.FAIL,
+      `securityId=${JSON.stringify(daily.securityId)} (${typeof daily.securityId}) instrument=${daily.instrument}`
+    )
+  );
+
+  const range = dto.validateDhanHistoricalRequest({
+    companyId: 'EQ_INFY_IN',
+    interval: '1D',
+    fromDate: callerFrom,
+    toDate: callerTo,
+  });
+  evidence.requestModel.validatedRange = range.ok ? range.value : range.failure;
+  checks.push(
+    makeCheck(
+      'PF-REQ-03',
+      'Request range validates inside the configured window cap',
+      range.ok ? STATUS.PASS : STATUS.FAIL,
+      range.ok ? `spanDays=${range.value.spanDays} (cap ${dto.DHAN_MAX_HISTORICAL_WINDOW_DAYS})` : JSON.stringify(range.failure)
+    )
+  );
+
+  // Interval vocabulary: 1h is carried by IPD but absent from Dhan's documented enum.
+  const intervals = manifest.intervals ?? [];
+  const provisional = intervals.filter((i) => i.endBoundaryStatus !== 'DOCUMENTED_EXCLUSIVE_END_IMPLEMENTED');
+  evidence.requestModel.intervalNotes = intervals.map((i) => ({
+    interval: i.interval,
+    canonical: i.canonicalInterval,
+    boundaryStatus: i.endBoundaryStatus,
+  }));
+  checks.push(
+    makeCheck(
+      'PF-REQ-04',
+      'Interval vocabulary is supported by the local boundary',
+      intervals.every((i) => dto.DHAN_SUPPORTED_HISTORICAL_INTERVALS.includes(i.interval)) ? STATUS.PASS : STATUS.FAIL,
+      `supported: ${[...dto.DHAN_SUPPORTED_HISTORICAL_INTERVALS].join(', ')}`
+    )
+  );
+
+  checks.push(
+    makeCheck(
+      'PF-REQ-05',
+      'Non-daily intervals leave the wire end date untouched',
+      (() => {
+        for (const iv of ['1m', '5m', '15m', '1h']) {
+          const body = JSON.parse(
+            dto.buildDhanHistoricalRequestBody({
+              dhanSecurityId: '1594', exchangeSegment: 'NSE_EQ', interval: iv, fromDate: callerFrom, toDate: callerTo,
+            })
+          );
+          if (body.toDate !== callerTo) return false;
+        }
+        return true;
+      })()
+        ? STATUS.PASS
+        : STATUS.FAIL,
+      `1m/5m/15m/1h keep the caller toDate ${callerTo}; only 1D converts to ${vendorExcl}`
+    )
+  );
+
+  checks.push(
+    makeCheck(
+      'PF-REQ-06',
+      'Provisional intervals recorded as unqualified',
+      STATUS.INFO,
+      `${provisional.length} of ${intervals.length} intervals still carry non-daily boundary status; ` +
+        'their wire semantics remain unobserved, including the 1h token which is absent from the documented vendor enum'
+    )
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 6. Output-directory readiness and existing evidence
+// ═══════════════════════════════════════════════════════════════════════════
+
+function checkOutputs() {
+  const dirs = {
+    preflight: PATHS.preflightDir,
+    observations: PATHS.observationsDir,
+    validation: PATHS.validationDir,
+    reports: PATHS.reportsDir,
+  };
+  const created = [];
+  for (const [name, dir] of Object.entries(dirs)) {
+    if (!existsSync(dir)) {
+      ensureDir(dir);
+      created.push(name);
+    }
+  }
+  evidence.outputs = { dirs, created };
+
+  checks.push(
+    makeCheck(
+      'PF-OUT-01',
+      'Output directories ready',
+      Object.values(dirs).every((d) => existsSync(d)) ? STATUS.PASS : STATUS.FAIL,
+      created.length > 0 ? `created: ${created.join(', ')}` : 'all output directories already present'
+    )
+  );
+
+  // Existing evidence must not be silently overwritten by a new observation.
+  const existing = existsSync(PATHS.observationsDir)
+    ? readdirSync(PATHS.observationsDir).filter((f) => f.endsWith('.json'))
+    : [];
+  evidence.outputs.existingObservations = existing;
+  checks.push(
+    makeCheck(
+      'PF-OUT-02',
+      'Existing observation evidence inventoried',
+      STATUS.INFO,
+      existing.length === 0
+        ? 'no prior observation artifacts — this would be the first W-17 observation'
+        : `${existing.length} prior observation artifact(s) present; the execute leg refuses to overwrite without --force`
+    )
+  );
+
+  const captureTemplate = resolve(PATHS.packageDir, 'capture-template.json');
+  checks.push(
+    makeCheck(
+      'PF-OUT-03',
+      'capture-template.json left absent (per merged W-17 record)',
+      existsSync(captureTemplate) ? STATUS.INFO : STATUS.PASS,
+      existsSync(captureTemplate)
+        ? 'present on disk — the merged record describes this path as absent and out of scope; reconcile before relying on it'
+        : 'absent by design; the observation envelope schema lives at schemas/observation-envelope.schema.json instead'
+    )
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 7. Raw vendor-response capture — known gap, reported not repaired
+// ═══════════════════════════════════════════════════════════════════════════
+
+function checkRawCaptureGap() {
+  const detail = {
+    supported: false,
+    reason:
+      'The governed daemon path parses and normalizes the vendor body inside DhanHistoricalAdapter.fetchDailyCandles. ' +
+      'The HTTP surface returns only `{ ok, result }` (canonical candles + provenance); the raw Dhan columnar payload never crosses it. ' +
+      'No capture hook exists for the historical request — the existing IIPS_DHAN_DEPTH_CAPTURE_* mechanism is quote/depth-specific and ' +
+      'deliberately does not touch /charts/historical.',
+    availableInstead: [
+      'canonical candle series (lossless for OHLCV values, timestamps and ordering)',
+      'provenance.revision.contentDigest — SHA-256 over the canonical candle series',
+      'provenance.timestamps (retrieval instant, market derivation)',
+      'daemon HTTP status and the bounded failure codes',
+    ],
+    notAvailableInstead: [
+      'verbatim vendor JSON body of /v2/charts/historical',
+      'vendor HTTP status for a successful (200) response',
+      'vendor-echoed request parameters',
+    ],
+    requiredProviderChange:
+      'A governed, opt-in capture hook at the transport seam in dhan_api_client.executeJsonPost for the historical path — ' +
+      'mirroring dhan_depth_capture.ts — writing the raw body to an operator-supplied path. This is a provider-code change and is ' +
+      'OUT OF SCOPE for W-17 preparation; it is reported for separate approval.',
+  };
+  evidence.rawCapture = detail;
+
+  checks.push(
+    makeCheck(
+      'PF-CAP-01',
+      'Raw vendor response capture available on the daemon route',
+      STATUS.BLOCKED,
+      'NOT AVAILABLE — the daemon returns canonical results only. See the separately reported provider-code change in PF-CAP-02.'
+    )
+  );
+  checks.push(
+    makeCheck(
+      'PF-CAP-02',
+      'Provider change required for byte-level raw capture',
+      STATUS.INFO,
+      'Reported for separate approval; not implemented by this preparation task.'
+    )
+  );
+  checks.push(
+    makeCheck(
+      'PF-CAP-03',
+      'Digest + canonical series retained as the inspectable substitute',
+      STATUS.PASS,
+      'contentDigest is recomputable from the retained candles, so a later byte-level capture can be cross-checked against it.'
+    )
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// main
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function main() {
+  const manifest = readJson(PATHS.requestManifest);
+
+  checkRepositoryPrerequisites();
+  await checkDaemonAndCredentials();
+  checkInfosysIdentity(manifest);
+  await checkCalendar(manifest);
+  await checkRequestModel(manifest);
+  checkOutputs();
+  checkRawCaptureGap();
+
+  const summary = printChecks('W-17 PREFLIGHT', checks);
+
+  const record = {
+    schemaVersion: 1,
+    recordId: 'DHAN-W17-E4-PREFLIGHT',
+    generatedAtUtc: new Date().toISOString(),
+    repositoryHead: readGitHead(),
+    vendorRequestPerformed: false,
+    networkCallsMade: SKIP_DAEMON ? [] : [`GET http://${DAEMON_HOST}:${DAEMON_PORT}/v1/health (observational, no vendor call)`],
+    candidateWindow: manifest.candidateWindow,
+    summary,
+    checks,
+    evidence,
+  };
+
+  ensureDir(OUT_DIR);
+  const stamp = record.generatedAtUtc.replace(/[:.]/g, '-');
+  const written = writeArtifact(join(OUT_DIR, `preflight-${stamp}.json`), record, { force: FORCE, label: 'preflight record' });
+  writeArtifact(join(OUT_DIR, 'preflight-latest.json'), record, { force: true, label: 'preflight latest' });
+
+  console.log(`\n  artifact: ${written.path}`);
+  console.log(`  sha256:   ${written.sha256}`);
+
+  process.exitCode = summary.fail > 0 ? 1 : 0;
+}
+
+main().catch((err) => {
+  console.error(`[w17-preflight] FATAL: ${err?.message ?? err}`);
+  process.exit(2);
+});

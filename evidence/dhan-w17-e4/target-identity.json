@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-TARGET-IDENTITY",
+  "revision": "2026-12-01.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "purpose": "The single instrument identity the W-17 historical wire observation is scoped to. Declared explicitly so the execution leg never invents an identity and the validation leg has a fixed reference to check against.",
+  "target": {
+    "companyId": "EQ_INFY_IN",
+    "exchangeSegment": "NSE_EQ",
+    "isin": "INE009A01021",
+    "series": "EQ",
+    "dhanSecurityId": "1594",
+    "symbol": "INFOSYS LIMITED",
+    "canonicalSecurityId": "ISIN:INE009A01021:EQ"
+  },
+  "resolutionBasis": {
+    "source": "evidence/dhan-p7/qualification-manifest.json",
+    "p7GeneratedAtUtc": "2026-11-15T15:13:23.620Z",
+    "p7PipelineCommit": "325266d684f857a377d55b147e7306e02c7a495a",
+    "p7TotalsQualified": 4680,
+    "disposition": "QUALIFIED",
+    "reason": "exact P04 D114 identity qualified",
+    "mappingProvenance": "DHAN_INSTRUMENT_MASTER"
+  },
+  "segmentIsMandatory": {
+    "required": true,
+    "reason": "EQ_INFY_IN is dual-listed in the governed registry. Observed against the local daemon on 2026-12-01: a historical request without exchangeSegment returns HTTP 502 UNRESOLVED_INSTRUMENT with message AMBIGUOUS_MAPPING (\"companyId 'EQ_INFY_IN' has 2 mapped securities; a complete security identity (segment + ISIN) is required\").",
+    "otherListing": {
+      "exchangeSegment": "BSE_EQ",
+      "isin": "INE009A01021",
+      "series": "A",
+      "dhanSecurityId": "500209",
+      "symbol": "INFOSYS LTD.",
+      "selected": false,
+      "note": "Present in the registry and deliberately NOT the observation target. Recorded so that the NSE selection is visible as a choice rather than an omission."
+    }
+  },
+  "wireShape": {
+    "securityIdType": "string",
+    "note": "The governed request builder emits securityId as a JSON string (\"1594\"), not a number. Confirmed by executing buildDhanHistoricalRequestBody and capturing the outbound body locally; this remains UNQUALIFIED at the vendor until an authorized observation confirms acceptance.",
+    "instrumentField": "EQUITY",
+    "historicalPath": "/v2/charts/historical",
+    "observedBodyTemplate": "{\"securityId\":\"1594\",\"exchangeSegment\":\"NSE_EQ\",\"instrument\":\"EQUITY\",\"interval\":\"1D\",\"fromDate\":\"2026-12-02\",\"toDate\":\"2026-12-05\"}"
+  },
+  "noVendorActivityByThisRecord": {
+    "liveRequestPerformed": false,
+    "credentialReadPerformed": false,
+    "observationEvidenceGenerated": false
+  }
+}
