@@ -1,0 +1,14 @@
+# Generated output — produced by the scripts at run time, never committed.
+#
+# Rationale: these directories hold PREPARATION-TIME output (offline self-test runs and
+# preflight runs against a locally started daemon). Committing them would let synthetic
+# or non-Windows results be mistaken for genuine W-17 vendor evidence. Real observations
+# are retained deliberately, per run, once an authorized execution has produced them.
+preflight/
+observations/
+validation/
+reports/
+selftest/
+
+# Never commit credential material of any kind.
+*.dpapi

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iips.local/schemas/w17-observation-envelope.schema.json",
+  "title": "DHAN W-17 / E4 observation envelope",
+  "description": "Shape of one W-17 historical wire observation. Deliberately distinct from capture-template.json, which the merged W-17 record states is absent and out of scope. This schema is the validation contract for observations/*.json.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "recordId",
+    "observationId",
+    "generatedAtUtc",
+    "vendorStatus",
+    "invocation",
+    "request",
+    "response",
+    "outcome",
+    "rawVendorCapture",
+    "calendarAttribution"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "recordId": { "const": "DHAN-W17-E4-OBSERVATION" },
+    "observationId": { "type": "string", "minLength": 1 },
+    "generatedAtUtc": { "type": "string", "format": "date-time" },
+    "repositoryHead": { "type": ["string", "null"] },
+    "vendorStatus": { "const": "NOT_VENDOR_QUALIFIED" },
+    "invocation": {
+      "type": "object",
+      "required": ["route", "daemonBaseUrl", "interval", "requestsIssued", "retried"],
+      "properties": {
+        "route": { "const": "POST /v1/historical" },
+        "daemonBaseUrl": { "type": "string" },
+        "interval": { "enum": ["1m", "5m", "15m", "1h", "1D"] },
+        "authorizationFlag": { "type": "string" },
+        "requestsIssued": { "type": "integer", "minimum": 0, "maximum": 1 },
+        "retried": { "const": false }
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["daemonBoundBody", "daemonBoundBodySha256", "callerFromDate", "callerToDate", "vendorExclusiveToDate"],
+      "properties": {
+        "daemonBoundBody": { "type": "string", "minLength": 2 },
+        "daemonBoundBodySha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "callerFromDate": { "type": "string", "format": "date" },
+        "callerToDate": { "type": "string", "format": "date" },
+        "vendorExclusiveToDate": { "type": "string", "format": "date" },
+        "boundaryNote": { "type": "string" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["httpStatus", "durationMs", "body"],
+      "properties": {
+        "httpStatus": { "type": ["integer", "null"] },
+        "contentType": { "type": ["string", "null"] },
+        "durationMs": { "type": ["integer", "null"] },
+        "receivedAtUtc": { "type": ["string", "null"] },
+        "body": { "type": ["object", "null"] },
+        "bodyBytes": { "type": ["integer", "null"] },
+        "bodySha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "required": ["classification", "ok"],
+      "properties": {
+        "classification": {
+          "enum": [
+            "SUCCESS",
+            "GOVERNED_FAILURE",
+            "RATE_LIMITED",
+            "MALFORMED_RESPONSE",
+            "EXECUTION_FAILED",
+            "NOT_EXECUTED"
+          ]
+        },
+        "ok": { "type": "boolean" },
+        "failureCode": { "type": ["string", "null"] },
+        "failureMessage": { "type": ["string", "null"] },
+        "vendorHttpStatus": { "type": ["integer", "null"] }
+      }
+    },
+    "rawVendorCapture": {
+      "type": "object",
+      "required": ["available"],
+      "properties": {
+        "available": { "const": false },
+        "reason": { "type": "string" },
+        "substitute": { "type": "string" }
+      }
+    },
+    "calendarAttribution": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["PENDING", "UNATTRIBUTED", "PARTIALLY_ATTRIBUTED", "ATTRIBUTED"] },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
