@@ -4,9 +4,13 @@
 **Repository:** IPD (`ramkivs/iips-production-market-data`)
 **Scope:** Reconcile committed IPD authority/status records only. No vendor call, credential access, live evidence generation, new approval, or owner confirmation was made or inferred.
 
-## Determination
+## Current status after standing-scope reconciliation
 
-**W-17 cannot commence live observation.** The actual records show (a) W-06 M1 is substantively achieved but formally pending one owner confirmation, and (b) sequence 15 remains an owner decision gate, not a standing authorization for W-17. The separate D-4 D02/IPD acceptance record explicitly marks a bounded historical E4 probe **NOT AUTHORIZED**. The old BLK-2 `96 expected / 288 ceiling` concerns the quote E4 proposal; it neither authorizes historical requests nor transfers to W-17.
+**This document's original determination below is a historical snapshot and is superseded for governance/acceptance status by `IIPS-CURRENT-PORTFOLIO-EXECUTION-ROADMAP.md` and the 2026-12-01 PA/PO direction recorded in `DHAN-W14-SCOPE-B-LIVE-CAPTURE-VERIFICATION-2026-12-01.md` §7.** The standing decision establishes one principal, removes ordinary separate-approver/owner-confirmation loops, makes existing published evidence final, and declines further evidence generation for the single-user, local, personal-use, non-production application. Thus W-06's extra M1 confirmation and W-17's additional evidence/authorization gates are not open governance actions; no new evidence run is authorized or needed. W-17 remains **not executed / not vendor-qualified**, and its proposed 1D test package is not authorization. Historical D-4 `NOT AUTHORIZED` remains an accurate record of that earlier probe decision, but it is not a request to reopen an evidence or approval loop under the current product-scope closure.
+
+## Historical determination at publication time (superseded)
+
+**W-17 cannot commence live observation.** The then-reviewed records showed (a) W-06 M1 substantively achieved but formally pending one owner confirmation, and (b) sequence 15 as an owner decision gate, not a standing authorization for W-17. The separate D-4 D02/IPD acceptance record explicitly marked a bounded historical E4 probe **NOT AUTHORIZED**. The old BLK-2 `96 expected / 288 ceiling` concerns the quote E4 proposal; it neither authorized historical requests nor transferred to W-17.
 
 The W-14 scope-bounded closure is not a W-17 authorization. Its PA/PO direction also states that no further evidence-generation activity is authorized and the existing W-14 evidence is final. No later committed authorization lifting that restriction for W-17 was found. Therefore the only action supported by the existing record is documentary reconciliation/preparation; no W-17 vendor request is supported.
 

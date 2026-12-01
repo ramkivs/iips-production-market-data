@@ -58,7 +58,20 @@ export interface DhanHistoricalRequest {
   isin?: string;
 }
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** Reject Date.parse rollover (for example 2026-02-30) instead of accepting a rewritten date. */
+function isRealCalendarDate(value: string): boolean {
+  const match = ISO_DATE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= daysInMonth[month - 1]!;
+}
 
 export interface DhanNormalizedDateRange {
   fromDate: string;
@@ -83,8 +96,8 @@ export function validateDhanHistoricalRequest(
       field: 'interval',
     });
   }
-  if (!ISO_DATE.test(request.fromDate || '') || !ISO_DATE.test(request.toDate || '')) {
-    return dhanFailure('INVALID_DATE_RANGE', 'fromDate and toDate must be ISO calendar dates (YYYY-MM-DD)', {
+  if (!isRealCalendarDate(request.fromDate || '') || !isRealCalendarDate(request.toDate || '')) {
+    return dhanFailure('INVALID_DATE_RANGE', 'fromDate and toDate must be real ISO calendar dates (YYYY-MM-DD)', {
       field: 'fromDate/toDate',
     });
   }

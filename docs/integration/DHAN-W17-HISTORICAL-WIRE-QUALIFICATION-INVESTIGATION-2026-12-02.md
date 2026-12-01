@@ -1,5 +1,7 @@
 # W-17 — Dhan Historical Wire Qualification: Current-State Investigation
 
+> **Current disposition (2026-12-02):** This investigation's readiness and authorization gates are a historical technical analysis, superseded as current governance actions by `IIPS-CURRENT-PORTFOLIO-EXECUTION-ROADMAP.md` and the 2026-12-01 PA/PO scope/evidence-closure direction. W-17 remains **NOT EXECUTED / NOT VENDOR-QUALIFIED**; no live request, approval chase, or further evidence generation is planned under the current personal-use scope. Do not read the historical blockers below as open requirements. See `DHAN-W17-W06-SEQ15-PREREQUISITE-RECONCILIATION-2026-12-02.md` for current status.
+
 **Date:** 2026-12-02  
 **Repository:** `ramkivs/iips-production-market-data`  
 **Scope:** Read-only review of current IPD source, tests, committed evidence and governing roadmap/authorization records. No implementation changes, live requests or credentials were used for this report.
@@ -64,4 +66,4 @@ Current service uses a shared limiter of 60 requests per 60 seconds. `getHistori
 
 ## Readiness and recommended next step
 
-**Current W-17 status: NOT STARTED / NOT EXECUTION-READY; E4 AUTHORIZATION BLOCKED.** The code foundation and offline tests are usable for a governed test, but every vendor-dependent qualification criterion remains outstanding. The next step is **not a live request**: reconcile W-06 formal M1 and sequence-15 authorization status, then obtain an explicit W-17-specific bounded E4 authorization before any Windows-host execution. If that authorization is not granted, leave W-17 unqualified and keep W-12 historical, W-18 and M3a/M3 dependent statuses open. This investigation itself makes no request, changes no code and confers no approval.
+**Historical technical status at investigation time:** W-17 was not started, not execution-ready, and vendor qualification was outstanding. The listed M1/sequence-15 approvals were then treated as gates; that governance conclusion is superseded by the standing IIPS scope/evidence-closure decision. **Current status:** W-17 remains not executed and not vendor-qualified, with no additional evidence generation planned under the current scope. This investigation made no live request.

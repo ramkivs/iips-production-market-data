@@ -255,13 +255,13 @@ This section is the BLK-3–required grep publication. Its output is **sanitised
 2. **Grep published:** §3, with exact patterns, commands, scope, zero-match results and unresolved disclosure openly stated.
 3. **Reconciliation:** IPD and IRR now agree — IPD no longer contradicts itself (the sole `COMPLETE` on an orphan is withdrawn), and IRR's header claim (`W-06 is COMPLETE — OWNER ATTESTED` at `617fab0`) is shown to point to a non-`main` commit that waives the scan. **IRR must be updated** (see §4.3).
 
-**BLK-3 is therefore RESOLVED — closed as a *record* blocker. Its technical substance (M1 formal) advances to owner confirmation (see §4.2).**
+**BLK-3 is RESOLVED as a record blocker. M1's evidence limitation is documented; no further owner-confirmation loop is required for the standing single-user, local, non-production personal-use scope (see §4.2 and the standing IIPS roadmap).**
 
 ### 4.2 M1 formal milestone disposition (and M2a / M2)
 
 | Milestone | Definition (roadmap §10.1/§10.3) | Disposition after this record | Evidence |
 |---|---|---|---|
-| **M1 — First live authentication** | One authenticated vendor interaction completes; daemon startup line shows live backend, readiness and `IPD_SERVER_HTTPS`; both secrets and all location strings absent from every artefact | **SUBSTANTIALLY ACHIEVED** (operator-reported HTTP 200 at `26855625` + envelope/lineage consistency in `DHAN-LIVE-RELIANCE-QUOTE-OPERATOR-ACCEPTANCE-2026-11-18.md`); **FORMALLY PENDING — READY FOR OWNER CONFIRMATION** of the published grep (no new vendor request). The historical daemon console for the 13 Nov observation was not retained, but the currently published artefacts are clean; the formal criterion is now the owner's acceptance of §3's grep as satisfying the “every artefact” conjunct for the *published* artefacts. **BLK-3 no longer blocks M1; the blocker is now a single governance act (owner confirms §3).** | `26855625` acceptance `HTTP 200 ... qualityState: GOOD` (IPD `main`), plus §3 grep |
+| **M1 — First live authentication** | One authenticated vendor interaction completes; daemon startup line shows live backend, readiness and `IPD_SERVER_HTTPS`; both secrets and all location strings absent from every artefact | **SUBSTANTIVELY ACHIEVED; SCOPE-BOUNDED CLOSURE under the standing IIPS principal decision.** The retained HTTP 200 and startup output meet the supported substantive facts; the published-tree grep covers published records. The complete 13 Nov startup-to-shutdown transcript and shutdown output are not retained; no unpublished Arena/host artifact is identified, so no cleanliness claim is made for one. Under `IIPS-CURRENT-PORTFOLIO-EXECUTION-ROADMAP.md`, ordinary separate owner/approver gates are not prerequisites; and the 2026-12-01 PA/PO direction makes existing evidence final and prohibits further evidence generation. Accordingly, the governance loop requesting another owner confirmation is waived for this scoped personal-use closure. This does not claim broad vendor qualification or complete historical transcript coverage. See `DHAN-W06-M1-HISTORICAL-CONSOLE-REASSESSMENT-2026-12-02.md`. | `26855625` acceptance, retained W-06 startup excerpts, §3 published-tree grep, standing IIPS roadmap and 2026-12-01 PA/PO direction |
 | **M2a — First live quote response** | A real quote response parses into a valid D01 envelope. Explicitly not a qualification | **OBSERVED, OPERATOR-REPORTED; source E4 evidence/readback pending IPD capture** — per IRR assessment `eea3a93` §M2a, unchanged | Same `26855625` envelope, not independently verified beyond transcription |
 | **M2 — First qualified live quote** | Values and identity cross-checked independently; timestamp correct; normalization verified against observed payload; unresolved/malformed still fail closed; absent depth reported as unavailable; mapping evidence for the sample | **NOT ACHIEVED** — requires W-12/W-13/W-14 | Roadmap §W-12/13/14 |
 
@@ -269,13 +269,11 @@ This section is the BLK-3–required grep publication. Its output is **sanitised
 
 ### 4.3 IRR reconciliation
 
-IRR's current roadmap (`ramkivs/iips-review-recovered` `main` `be8b85f`, header after `ee6c...`) asserts `W-06 is COMPLETE — OWNER ATTESTED` at `617fab0` and that `no scan is claimed ... no additional W-06 evidence is required`. After this IPD disposition:
+**Historical note:** the recommendations below were written before the standing IIPS roadmap and the 2026-12-01 PA/PO scope/evidence-closure direction were applied to W-06. They are not current requirements. Current IPD disposition: M1 is closed scope-bounded; no further owner confirmation or evidence generation is required for this declared personal-use scope. This checkout does not contain the IRR repository, so IRR's current roadmap/work-item status cannot be verified or changed here. The cross-repository consistency claim remains unverified until its authoritative records are inspected; no new IRR action is requested by this record.
 
-- That header **must be corrected** to reflect that `617fab0` is not on IPD `main` and waives the scan that W-06/M1 require.
-- IRR's **assessment** (`eea3a93` — `W-06 PARTIALLY COMPLETE` pending scan, M1 reported but formal pending, M2a observed) is **preserved** — it was the correct pre-attestation position and it agrees with this disposition.
-- The header should be updated to: `W-06 — M1 substantively achieved (HTTP 200 at 26855625), M1 formally pending owner confirmation of IPD's published grep (BLK-3 resolved); M2a observed; M2 not achieved` with a pointer to this IPD record's merge SHA.
+IRR's roadmap snapshot cited below (`main` `be8b85f`, header after `ee6c...`) asserted `W-06 is COMPLETE — OWNER ATTESTED` at `617fab0` and that `no scan is claimed ... no additional W-06 evidence is required`. The then-current proposed reconciliation was:
 
-This record does not modify IRR — IRR owns that update. The IPD side is now consistent: `W06 remains IN PROGRESS / NOT ACCEPTED` (PR #193) is superseded only to the extent that this disposition withdraws the orphan `COMPLETE` and records the grep; IPD does not unilaterally flip itself to `COMPLETE`.
+These were the then-proposed cross-repository reconciliation steps and are **historical, not current instructions**. The standing IIPS principal decision and PA/PO evidence-closure direction remove the additional owner-confirmation loop for this bounded personal-use scope. This IPD checkout contains no IRR files, so it cannot establish whether IRR's current header and work-item records were reconciled. No new IRR action is required or requested by this IPD disposition. The old IPD `IN PROGRESS / NOT ACCEPTED` and orphan `COMPLETE` records remain historical context; current IPD W-06 M1 status is the scope-bounded disposition in §4.2.
 
 ### 4.4 Roadmap update
 
@@ -346,8 +344,8 @@ gh api repos/ramkivs/iips-production-market-data/contents/docs/integration/DHAN-
 
 | Blocker | After this record | Next step |
 |---|---|---|
-| **BLK-3** | **RESOLVED 2026-11-26** — record published on `main` at named SHA, grep published, reconciled | Owner confirms §3 satisfies M1's “every artefact” conjunct for *published* artefacts — then M1 formally closes without a new vendor request |
-| M1 formal | **Pending owner confirmation** (governance, not technical) | One-sentence owner acceptance of this grep as the historical-console limitation statement |
+| **BLK-3** | **RESOLVED 2026-11-26** — record published on `main` at named SHA, grep published, reconciled | Closed; the remaining historical-console limit is disclosed in `DHAN-W06-M1-HISTORICAL-CONSOLE-REASSESSMENT-2026-12-02.md`; no reproduction is warranted |
+| M1 scoped closure | **CLOSED — SCOPE-BOUNDED** under the standing IIPS principal decision and 2026-12-01 no-further-evidence direction | No separate owner confirmation or additional evidence generation; retain the limitation and do not claim vendor qualification |
 | M2a / M2 | **M2a observed, M2 not achieved** | W-12 qualification using already-available information (no new request assumed) → W-13 → W-14 |
 | W-12 / W-13 / W-14 | Still gated on W-06 formal | Now unblocked once M1 formally closes |
 | IRR header | **Needs IRR update** | IRR corrects `W-06 COMPLETE` header to `M1 substantively achieved, formally pending` with pointer to this record |

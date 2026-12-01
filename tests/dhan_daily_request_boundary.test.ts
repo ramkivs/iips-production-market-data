@@ -8,6 +8,17 @@ const base = { dhanSecurityId: '123', exchangeSegment: 'NSE_EQ', interval: '1D' 
 const wire = (toDate: string) => JSON.parse(buildDhanHistoricalRequestBody({ ...base, toDate }));
 
 describe('Daily inclusive caller range to documented exclusive Dhan end', () => {
+  it('rejects impossible calendar dates even when Date.parse would roll them into an otherwise ordered range', () => {
+    for (const request of [
+      { companyId: 'SYNTH', interval: '1D' as const, fromDate: '2026-02-30', toDate: '2026-03-03' },
+      { companyId: 'SYNTH', interval: '1D' as const, fromDate: '2026-02-28', toDate: '2026-02-30' },
+      { companyId: 'SYNTH', interval: '1D' as const, fromDate: '2024-02-29', toDate: '2024-02-29' },
+    ]) {
+      const result = validateDhanHistoricalRequest(request);
+      assert.equal(result.ok, request.fromDate === '2024-02-29');
+      if (!result.ok) assert.equal(result.failure.code, 'INVALID_DATE_RANGE');
+    }
+  });
   for (const [end, exclusive] of [
     ['2026-09-23', '2026-09-24'],
     ['2026-01-31', '2026-02-01'],

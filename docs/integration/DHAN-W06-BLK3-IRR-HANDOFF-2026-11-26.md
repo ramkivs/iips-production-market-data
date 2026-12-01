@@ -1,5 +1,7 @@
 # W-06 BLK-3 — IRR Handoff (IPD disposition published, IRR header patch staged)
 
+> **Superseding IPD status (2026-12-02):** This handoff's owner-confirmation loop and requested IRR status update are historical recommendations, superseded for the declared single-user, local, personal-use, non-production scope by `IIPS-CURRENT-PORTFOLIO-EXECUTION-ROADMAP.md` and the 2026-12-01 PA/PO evidence-closure direction. IPD records M1 **CLOSED — SCOPE-BOUNDED**, with the historical-console limitation disclosed; no further evidence generation or owner confirmation is required. This IPD checkout does not include IRR, so IRR's present adoption/recording remains unverified; this note does not direct a new IRR act.
+
 **Date:** 2026-11-26
 **Type:** Cross-repository handoff. No source code, credential or live call was modified to produce this record.
 **Controlling blocker:** BLK-3 — W-06 acceptance record missing (IPD publication / scan-grep requirement)
