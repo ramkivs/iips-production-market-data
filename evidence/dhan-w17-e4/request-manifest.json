@@ -1,16 +1,28 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "workItem": "DHAN-W-17",
+  "objective": "Qualify daily 1D historical OHLCV only for a single-user, local, non-production long-term personal investment application.",
   "packageStatus": "PREPARATION_ONLY_NOT_AUTHORIZED",
   "preparedAt": "2026-12-02",
+  "scope": {
+    "includedIntervals": ["1D"],
+    "excludedIntervals": ["1m", "5m", "15m", "1h"],
+    "excludedEndpoints": ["/charts/intraday"],
+    "route": "/charts/historical",
+    "minimumUniqueObservations": 1,
+    "transientFailureRetryAllowance": 1,
+    "proposedMaximumVendorAttempts": 2,
+    "budgetAuthorized": false
+  },
   "authorization": {
     "status": "NOT_FOUND",
+    "boundedHistoricalE4Probe": "NOT_AUTHORIZED_IN_D4_ACCEPTANCE_RECORD",
     "sequence15E4Gate": "NOT_CONFIRMED",
     "w06FormalM1": "PENDING_OWNER_CONFIRMATION_OR_EXPLICIT_DISPOSITION",
     "sequence16W14": "CLOSED_SCOPE_BOUNDED_VENDOR_QUALIFICATION_NOT_VERIFIED",
+    "impossibleDateGuard": "OPEN_READINESS_PREREQUISITE_IN_D4_ACCEPTANCE_RECORD_SECTION_6_ITEM_4",
     "liveRequestsAuthorized": false,
-    "proposedMaxVendorAttempts": 8,
-    "note": "This manifest is not execution authority. D-4 historical E4 probe is recorded NOT AUTHORIZED."
+    "note": "This manifest is not execution authority."
   },
   "identity": {
     "companyId": "EQ_INFY_IN",
@@ -27,14 +39,21 @@
   },
   "callerDateRange": {
     "fromDate": "2026-11-24",
-    "toDate": "2026-11-26",
-    "publicContractInterpretation": "inclusive",
+    "toDateInclusive": "2026-11-26",
     "sessionDatesMustBeCheckedAgainstCommittedCalendarAtAuthorizedExecution": true
   },
-  "transport": {
+  "localRequest": {
     "method": "POST",
-    "localUrl": "http://127.0.0.1:8791/v1/historical",
-    "auth": "Authorization: Bearer <existing IIPS_MARKET_DATA_TRANSPORT_TOKEN; do not record>",
+    "url": "http://127.0.0.1:8791/v1/historical",
+    "body": {
+      "companyId": "EQ_INFY_IN",
+      "exchangeSegment": "NSE_EQ",
+      "isin": "INE009A01021",
+      "interval": "1D",
+      "fromDate": "2026-11-24",
+      "toDate": "2026-11-26"
+    },
+    "auth": "Existing IIPS_MARKET_DATA_TRANSPORT_TOKEN bearer; never persist token/header value",
     "contentType": "application/json",
     "maxBodyBytes": 16384,
     "localTimeoutMs": 10000,
@@ -43,108 +62,59 @@
     "sequentialOnly": true,
     "noAutomaticHistoricalRetry": true
   },
-  "candidateWireContract": {
-    "vendorEndpoints": {
-      "daily": "/charts/historical",
-      "minute": "/charts/intraday"
-    },
-    "documentationLimit": "The available repository's Dhan documentation assessment identifies endpoint families only; it does not define request schemas or interval enum values.",
-    "currentAdapterRoutesAllIntervalsTo": "/charts/historical",
-    "currentVendorBodyTemplate": {
+  "candidateVendorRequest": {
+    "method": "POST",
+    "endpoint": "/charts/historical",
+    "body": {
       "securityId": "1594",
       "exchangeSegment": "NSE_EQ",
       "instrument": "EQUITY",
-      "interval": "<interval>",
+      "interval": "1D",
       "fromDate": "2026-11-24",
-      "toDate": "<wire upper bound>"
+      "toDate": "2026-11-27"
     },
-    "securityIdWireType": "string (current candidate only; vendor type unverified)",
-    "isAdjusted": "omitted: not in DhanHistoricalRequest or current vendor body",
-    "intradayRouteBody": "Candidate only, using the current body shape; not represented as documented or accepted. The current /v1/historical daemon path cannot select /charts/intraday."
+    "securityIdWireType": "string; current implementation only, vendor acceptance unverified",
+    "toDateRule": "Current adapter adds one UTC calendar day for 1D based on documented exclusive vendor end; behavior unqualified live",
+    "isAdjusted": "Not sent; absent from current DhanHistoricalRequest and builder. Response DTO has no adjustment flag."
   },
   "plannedObservations": [
     {
-      "observationId": "H01",
+      "observationId": "H01-1D-DAILY",
       "interval": "1D",
-      "intervalDisposition": "documented_daily_family_spelling_unqualified",
-      "candidateVendorEndpoint": "/charts/historical",
-      "localRequestBody": {"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"1D","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "candidateVendorBody": {"securityId":"1594","exchangeSegment":"NSE_EQ","instrument":"EQUITY","interval":"1D","fromDate":"2026-11-24","toDate":"2026-11-27"},
-      "toDateRule": "Current builder adds one UTC calendar day for 1D, based on documented exclusive vendor upper bound; service behavior not live-qualified.",
-      "requiresSeparateIntradayDispatchMechanism": false,
-      "status": "BLOCKED_NOT_AUTHORIZED"
-    },
-    {
-      "observationId": "H02",
-      "interval": "1m",
-      "intervalDisposition": "minute_family_only_spelling_unqualified",
-      "candidateVendorEndpoint": "/charts/intraday",
-      "localRequestBody": {"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"1m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "candidateVendorBody": {"securityId":"1594","exchangeSegment":"NSE_EQ","instrument":"EQUITY","interval":"1m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "toDateRule": "Current builder would forward unchanged on /charts/historical; /charts/intraday semantics undocumented.",
-      "requiresSeparateIntradayDispatchMechanism": true,
-      "status": "BLOCKED_NOT_AUTHORIZED"
-    },
-    {
-      "observationId": "H03",
-      "interval": "5m",
-      "intervalDisposition": "minute_family_only_spelling_unqualified",
-      "candidateVendorEndpoint": "/charts/intraday",
-      "localRequestBody": {"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"5m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "candidateVendorBody": {"securityId":"1594","exchangeSegment":"NSE_EQ","instrument":"EQUITY","interval":"5m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "toDateRule": "Current builder would forward unchanged on /charts/historical; /charts/intraday semantics undocumented.",
-      "requiresSeparateIntradayDispatchMechanism": true,
-      "status": "BLOCKED_NOT_AUTHORIZED"
-    },
-    {
-      "observationId": "H04",
-      "interval": "15m",
-      "intervalDisposition": "minute_family_only_spelling_unqualified",
-      "candidateVendorEndpoint": "/charts/intraday",
-      "localRequestBody": {"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"15m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "candidateVendorBody": {"securityId":"1594","exchangeSegment":"NSE_EQ","instrument":"EQUITY","interval":"15m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "toDateRule": "Current builder would forward unchanged on /charts/historical; /charts/intraday semantics undocumented.",
-      "requiresSeparateIntradayDispatchMechanism": true,
-      "status": "BLOCKED_NOT_AUTHORIZED"
-    },
-    {
-      "observationId": "H05",
-      "interval": "1h",
-      "intervalDisposition": "UNSUPPORTED_BY_AVAILABLE_DOCUMENTATION_IPD_ONLY_PROVISIONAL_CANDIDATE",
-      "candidateVendorEndpoint": "/charts/intraday",
-      "localRequestBody": {"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"1h","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "candidateVendorBody": {"securityId":"1594","exchangeSegment":"NSE_EQ","instrument":"EQUITY","interval":"1h","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "toDateRule": "Current builder would forward unchanged on /charts/historical; candidate endpoint/format are not documented.",
-      "requiresSeparateIntradayDispatchMechanism": true,
-      "status": "GATED_CANDIDATE_NOT_AUTHORIZED"
-    },
-    {
-      "observationId": "H06",
-      "interval": "5m",
-      "intervalDisposition": "paired_route_comparison_against_H03",
-      "candidateVendorEndpoint": "/charts/historical",
-      "localRequestBody": {"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"5m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "candidateVendorBody": {"securityId":"1594","exchangeSegment":"NSE_EQ","instrument":"EQUITY","interval":"5m","fromDate":"2026-11-24","toDate":"2026-11-26"},
-      "toDateRule": "Unchanged by current builder for non-daily intervals.",
-      "requiresSeparateIntradayDispatchMechanism": false,
+      "vendorEndpoint": "/charts/historical",
+      "localRequestBody": {
+        "companyId": "EQ_INFY_IN",
+        "exchangeSegment": "NSE_EQ",
+        "isin": "INE009A01021",
+        "interval": "1D",
+        "fromDate": "2026-11-24",
+        "toDate": "2026-11-26"
+      },
+      "candidateVendorBody": {
+        "securityId": "1594",
+        "exchangeSegment": "NSE_EQ",
+        "instrument": "EQUITY",
+        "interval": "1D",
+        "fromDate": "2026-11-24",
+        "toDate": "2026-11-27"
+      },
+      "expectedEvidence": ["successful vendor attempt distinct from cache", "daily OHLCV column arrays and exact keys/types", "epoch units and candle timestamp convention", "UTC and IST timestamp/session date interpretation", "inclusive caller end vs documented exclusive vendor end", "adjustment flag presence or explicit UNKNOWN if absent"],
       "status": "BLOCKED_NOT_AUTHORIZED"
     }
   ],
   "requestBudget": {
-    "uniqueObservationsMinimum": 6,
-    "intervalCoverageRows": 5,
-    "routeComparisonRows": 1,
-    "transientFailureRetryAllowance": 2,
-    "hardAttemptCeilingProposedNotApproved": 8,
-    "retryPolicy": "Manual retry only for transient timeout/transport/5xx, at most two across matrix; do not retry auth, identity, malformed, rate-limit or other non-transient failure.",
+    "minimumUniqueObservations": 1,
+    "transientFailureRetryAllowance": 1,
+    "proposedHardAttemptCeiling": 2,
     "actualAuthorizedBudget": null,
+    "retryPolicy": "One manually initiated retry only for transient timeout, transport failure or server 5xx. No retry for authentication, malformed request, unresolved identity or rate limit.",
     "authorizationStatus": "NOT_AUTHORIZED"
   },
   "executionConstraints": [
-    "No live calls until explicit W-17 E4 authorization and sequencing prerequisites are documented.",
-    "Single request in flight; at least one second between attempts; no automatic retry.",
-    "Stop on auth, identity, malformed request, rate-limit, or unexpected vendor-call outcome.",
-    "No raw vendor error body, token or authorization header in evidence.",
-    "No scope/date/identity expansion under this manifest without revised authorization."
+    "No live call until explicit W-17 E4 authorization and prerequisites are documented.",
+    "One request in flight; at least one second between attempts; no automatic retries.",
+    "Stop on auth, identity, malformed request, rate-limit or unexpected vendor-call outcome.",
+    "No raw vendor error body, credential, bearer token or authorization header in evidence.",
+    "No interval, endpoint, identity or date-range expansion under this manifest."
   ]
 }

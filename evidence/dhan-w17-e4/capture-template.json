@@ -1,6 +1,7 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "1.1",
   "workItem": "DHAN-W-17",
+  "objective": "Daily 1D historical OHLCV only",
   "artifactStatus": "EMPTY_TEMPLATE_NOT_EXECUTED",
   "manifestPath": "evidence/dhan-w17-e4/request-manifest.json",
   "authorizationRecord": null,
@@ -14,7 +15,7 @@
     "serviceMode": null,
     "providerEgressMode": null,
     "credentialReadinessStatus": null,
-    "notes": "Do not populate by inference. Keep this template unchanged until authorized execution. Never include secret values or authorization headers."
+    "notes": "Do not populate by inference. Keep empty until explicitly authorized execution. Never include secret values or auth headers."
   },
   "identityResolution": {
     "companyId": "EQ_INFY_IN",
@@ -25,14 +26,16 @@
     "resolvedBeforeRequest": null,
     "mappingEvidenceReference": null
   },
-  "observations": [
-    {"observationId":"H01","interval":"1D","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
-    {"observationId":"H02","interval":"1m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
-    {"observationId":"H03","interval":"5m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
-    {"observationId":"H04","interval":"15m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null},
-    {"observationId":"H05","interval":"1h","status":"NOT_EXECUTED_GATED_CANDIDATE","request":null,"attempts":[],"conclusion":null},
-    {"observationId":"H06","interval":"5m","status":"NOT_EXECUTED","request":null,"attempts":[],"conclusion":null}
-  ],
+  "observation": {
+    "observationId": "H01-1D-DAILY",
+    "interval": "1D",
+    "status": "NOT_EXECUTED",
+    "endpoint": "/charts/historical",
+    "callerRequest": null,
+    "candidateVendorRequest": null,
+    "attempts": [],
+    "conclusion": null
+  },
   "attemptRecordSchema": {
     "attemptId": "string",
     "attemptNumber": "integer",
@@ -40,7 +43,7 @@
     "localRequestAtUtc": "ISO-8601 UTC string",
     "vendorAttemptStartedAtUtc": "ISO-8601 UTC string or null if unavailable",
     "vendorAttemptCompletedAtUtc": "ISO-8601 UTC string or null if unavailable",
-    "requestBody": "sanitized exact JSON body; never auth/token",
+    "requestBody": "sanitized exact JSON body; no auth/token",
     "httpStatusLocal": "integer or null",
     "vendorHttpStatus": "integer or null",
     "typedFailureCode": "string or null",
@@ -59,50 +62,55 @@
       "rawResponseRetained": false,
       "sanitizedBodyDigest": null
     },
-    "timestampEvidence": {
+    "dailyTimestampEvidence": {
       "rawEpochValues": [],
       "unitsConclusion": "UNRESOLVED",
-      "startOrEndConclusion": "UNRESOLVED",
+      "candleStartOrEnd": "UNRESOLVED",
       "utcInstants": [],
       "istInstants": [],
       "sessionDates": [],
-      "timezoneConclusion": "UNRESOLVED"
+      "dailyBoundaryConclusion": "UNRESOLVED"
     },
     "dateBoundaryEvidence": {
       "callerFromDate": null,
       "callerToDateInclusive": null,
       "wireFromDate": null,
-      "wireToDate": null,
-      "firstReturnedCandleUtc": null,
-      "lastReturnedCandleUtc": null,
-      "endSessionIncluded": null,
+      "wireToDateExclusiveCandidate": null,
+      "firstReturnedSessionDate": null,
+      "lastReturnedSessionDate": null,
+      "lastExpectedSessionIncluded": null,
       "outOfRangeCandles": null,
       "conclusion": "UNRESOLVED"
     },
     "adjustmentEvidence": {
       "vendorFlagPresent": null,
       "vendorFlagValue": null,
-      "independentCorporateActionComparisonReference": null,
-      "comparisonConclusion": "UNRESOLVED",
+      "vendorAdjustmentPolicyEvidence": null,
+      "independentCorporateActionComparison": null,
+      "conclusion": "UNKNOWN_IF_NO_FLAG_OR_POLICY",
       "isAdjustedClaimAllowed": false
     },
-    "candleChecks": {
+    "dailyCandleChecks": {
       "chronological": null,
       "duplicateTimestampCount": null,
       "ohlcInvariantPass": null,
-      "intervalSpacingObserved": null,
+      "volumeSeriesPresentAndFinite": null,
+      "oneDayCandleDurationObserved": null,
       "coverageClaim": "ACCESS_PENDING_UNVERIFIED"
     },
     "evidenceRefs": []
   },
   "summary": {
-    "manifestObservations": 6,
+    "includedIntervals": ["1D"],
+    "excludedIntervals": ["1m", "5m", "15m", "1h"],
+    "plannedUniqueObservations": 1,
     "completedUniqueObservations": 0,
     "vendorAttempts": 0,
     "failedAttempts": 0,
     "retryAttempts": 0,
-    "remainingRetryAllowance": 2,
+    "retryAllowance": 1,
+    "proposedAttemptCeiling": 2,
     "overallStatus": "NOT_EXECUTED",
-    "unresolvedQuestions": ["interval support", "endpoint routing", "timestamp units", "timestamp convention", "timezone/session mapping", "daily/intraday date boundaries", "adjustment behavior", "vendor depth limit"]
+    "unresolvedQuestions": ["live request/response schema", "epoch units", "candle timestamp convention", "UTC/IST daily session boundary", "caller-inclusive/vendor-exclusive toDate behavior", "adjustment policy", "arbitrary coverage/depth"]
   }
 }
