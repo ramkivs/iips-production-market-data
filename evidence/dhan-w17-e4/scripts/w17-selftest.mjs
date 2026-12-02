@@ -18,7 +18,7 @@
  */
 
 import { createServer } from 'node:http';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import {
@@ -271,9 +271,63 @@ async function main() {
       IIPS_DHAN_SECRET_STATUS: 'ACTIVE',
       IIPS_DHAN_ACCESS_TOKEN_EXPIRES_AT: '2099-01-01T00:00:00.000Z',
     });
-    runs.preflight = { exitCode: pf.code, tail: pf.stdout.split('\n').slice(-3).join('\n') };
+    runs.preflight = { exitCode: pf.code, tail: pf.stdout.split('\n').slice(-3).join('\n'), stderr: pf.stderr };
     checks.push(makeCheck('ST-PF-01', 'Preflight runs end-to-end without throwing', pf.code === 0 || pf.code === 1 ? STATUS.PASS : STATUS.FAIL,
-      `exit=${pf.code} (0=clean, 1=hard failure present, both are valid executions)`));
+      `exit=${pf.code} (0=clean, 1=hard failure present, both are valid executions)` +
+        (pf.code !== 0 && pf.code !== 1 ? ` | STDERR: ${pf.stderr.trim().split('\n').slice(-3).join(' / ')}` : '')));
+
+    // ── REGRESSION: the two ways persistence used to crash a completed run ──
+    //
+    // Both scenarios previously escaped to the top-level catch and exited 2, discarding
+    // every check the run had already computed. `ST-PF-01` above cannot catch them
+    // because it runs against a healthy environment, so they are exercised explicitly.
+    // A completed preflight must exit 0/1 with its findings intact in EVERY case.
+    const pfEnv = {
+      ...env,
+      IIPS_DHAN_CLIENT_ID_SECRET_PATH: 'vault://dhan/client-id',
+      IIPS_DHAN_ACCESS_TOKEN_SECRET_PATH: 'vault://dhan/access-token',
+      IIPS_DHAN_SECRET_VERSION: 'v1',
+      IIPS_DHAN_SECRET_STATUS: 'ACTIVE',
+      IIPS_DHAN_ACCESS_TOKEN_EXPIRES_AT: '2099-01-01T00:00:00.000Z',
+    };
+
+    // (a) a transport token too short for the secret scanner to trust
+    const shortTok = await runLeg(
+      'w17-preflight.mjs',
+      [...baseArgs, '--no-daemon', '--out', join(OUT_DIR, 'pf-short-token'), '--force'],
+      { ...pfEnv, IIPS_MARKET_DATA_TRANSPORT_TOKEN: 'abc' }
+    );
+    checks.push(makeCheck('ST-PF-PERSIST-01', 'A too-short transport token does not crash preflight',
+      shortTok.code === 0 || shortTok.code === 1 ? STATUS.PASS : STATUS.FAIL,
+      `exit=${shortTok.code} (0/1 = completed; 2 would mean the run was discarded) ` +
+        `persist=${/PF-PERSIST-01/.test(shortTok.stdout) ? 'reported' : 'missing'} ` +
+        `checks=${(shortTok.stdout.match(/\[PASS|\[FAIL|\[BLOCKED|\[INFO/g) ?? []).length} ` +
+        `stderr=${shortTok.stderr.trim().split('\n').slice(-1)[0] ?? '(none)'}`));
+
+    // (b) an --out directory that cannot be created: put a regular FILE where the
+    // directory must go, so mkdir fails with ENOTDIR rather than succeeding.
+    const unwritable = await (async () => {
+      const parent = resolve(OUT_DIR, 'blocker');
+      writeFileSync(parent, 'x');
+      return runLeg(
+        'w17-preflight.mjs',
+        [...baseArgs, '--no-daemon', '--out', join(parent, 'child'), '--force'],
+        pfEnv
+      );
+    })();
+    checks.push(makeCheck('ST-PF-PERSIST-02', 'An unwritable --out directory does not crash preflight',
+      unwritable.code === 0 || unwritable.code === 1 ? STATUS.PASS : STATUS.FAIL,
+      `exit=${unwritable.code} (0/1 = completed; 2 would mean the run was discarded) ` +
+        `persistReported=${/PF-PERSIST-01/.test(unwritable.stdout) ? 'yes' : 'no'} ` +
+        `runCompleted=${/(W-17 PREFLIGHT|→ )/.test(unwritable.stdout) ? 'yes' : 'no'}`));
+
+    // The persistence check must be a FAIL (not a silent pass) when the write fails, so a
+    // lost artifact is never mistaken for a clean run.
+    checks.push(makeCheck('ST-PF-PERSIST-03', 'A lost artifact is reported as FAIL, not hidden',
+      /\[FAIL\s*\] PF-PERSIST-01/.test(unwritable.stdout) ? STATUS.PASS : STATUS.FAIL,
+      /\[FAIL\s*\] PF-PERSIST-01/.test(unwritable.stdout)
+        ? 'PF-PERSIST-01 = FAIL and the console checks survive'
+        : 'the failed write was not reported'));
 
     // ── dry run must not write an observation ──────────────────────────────
     const dry = await runLeg('w17-execute.mjs', [...baseArgs], env);
@@ -345,6 +399,46 @@ async function main() {
         const ohlcCheck = rec.checks.find((c) => c.id === 'VL-STR-05');
         checks.push(makeCheck('ST-VL-OHLC', 'Malformed OHLC relationships are caught', ohlcCheck?.status === STATUS.FAIL ? STATUS.PASS : STATUS.FAIL,
           `VL-STR-05=${ohlcCheck?.status}`));
+
+        // REGRESSION: the wire genuinely succeeded, so `classification` must stay SUCCESS —
+        // but the record must NOT read as approval of the values. The two axes are
+        // separate fields and `overallStatus` must refuse to call this clean.
+        checks.push(makeCheck('ST-VL-SEM-badOhlc', 'Wire SUCCESS with bad OHLCV is DEGRADED, not a pass',
+          rec.classification === 'SUCCESS' &&
+            rec.semanticStatus === 'DEGRADED' &&
+            rec.overallStatus === 'DEGRADED' &&
+            Array.isArray(rec.semanticFailures) && rec.semanticFailures.includes('VL-STR-05') &&
+            rec.consistentWithClassification === false
+            ? STATUS.PASS
+            : STATUS.FAIL,
+          `classification=${rec.classification} semantic=${rec.semanticStatus} overall=${rec.overallStatus} ` +
+            `failures=${JSON.stringify(rec.semanticFailures)} consistent=${rec.consistentWithClassification}`));
+      }
+
+      // The clean path must still be clean: a well-formed response with sound values is
+      // PASS/PASS, so the separation above cannot be passing by flagging everything.
+      if (m === 'success') {
+        checks.push(makeCheck('ST-VL-SEM-success', 'A clean wire result is PASS on both axes',
+          rec.classification === 'SUCCESS' && rec.semanticStatus === 'PASS' && rec.overallStatus === 'PASS'
+            ? STATUS.PASS
+            : STATUS.FAIL,
+          `classification=${rec.classification} semantic=${rec.semanticStatus} overall=${rec.overallStatus}`));
+      }
+
+      // An empty series returns no values to judge: that is NOT_APPLICABLE, never DEGRADED.
+      if (m === 'empty') {
+        checks.push(makeCheck('ST-VL-SEM-empty', 'An empty result is NOT_APPLICABLE, not degraded',
+          rec.classification === 'EMPTY' && rec.semanticStatus === 'NOT_APPLICABLE' && rec.overallStatus === 'PASS'
+            ? STATUS.PASS
+            : STATUS.FAIL,
+          `classification=${rec.classification} semantic=${rec.semanticStatus} overall=${rec.overallStatus}`));
+      }
+
+      // A wire failure yields no observation to qualify.
+      if (m === 'unavailable' || m === 'failed') {
+        checks.push(makeCheck(`ST-VL-SEM-${m}`, `A wire failure is NOT_OBSERVED, never PASS`,
+          rec.overallStatus === 'NOT_OBSERVED' ? STATUS.PASS : STATUS.FAIL,
+          `classification=${rec.classification} overall=${rec.overallStatus}`));
       }
       // The merged window is now inside NSE coverage, so returned dates must be
       // ATTRIBUTED — and, because the snapshot grades them as forward sessions, the

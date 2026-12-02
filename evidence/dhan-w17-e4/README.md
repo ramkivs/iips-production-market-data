@@ -169,7 +169,7 @@ Classification: `SUCCESS`, `EMPTY`, `UNAVAILABLE`, `MALFORMED`, `FAILED`,
 | `observations/observation-<interval>-<stamp>.json` | execute `--execute` | the observation envelope (§schema), now carrying `correlationId` and `rawVendorCapture` |
 | `observations/observation-latest.json` | execute `--execute` | same record, overwritten each run |
 | `observations/raw-exchanges/raw-exchange-<correlationId>-e<n>.json` | **daemon** (transport seam) | the RAW vendor exchange: request body, original status, original body, both instants, correlation id, digests |
-| `validation/validation-<obs>-<stamp>.json` | validate | wire verdict, attribution, classification, and `rawVendorEvidence` with recomputed digests |
+| `validation/validation-<obs>-<stamp>.json` | validate | wire verdict, attribution, **classification + semanticStatus + overallStatus**, and `rawVendorEvidence` with recomputed digests |
 | `selftest/selftest-latest.json` | selftest | synthetic offline proof of all classification paths |
 
 A dry run writes **no** observation artifact and produces **no** raw exchange.
@@ -190,6 +190,28 @@ graded forward sessions: they were authored before the sessions occurred, so the
 calendar confirms the session was *scheduled*, not that it *traded*.
 `confirmsTradedSessions` therefore stays `false` until post-session re-confirmation
 against dated NSE reports, and `claimsTradingSessionCompleteness` is always `false`.
+
+### Wire classification is not a data-quality verdict
+
+`classification` answers only *what the wire did*. It is **not** approval of the values:
+
+| Field | Answers | Values |
+|---|---|---|
+| `classification` | what did the wire do? | `SUCCESS` · `EMPTY` · `UNAVAILABLE` · `MALFORMED` · `FAILED` · `NOT_EXECUTED` |
+| `semanticStatus` | did the returned values survive validation? | `PASS` · `DEGRADED` · `FAIL` · `NOT_APPLICABLE` |
+| `overallStatus` | both, in one word that cannot be misread | `PASS` · `DEGRADED` · `FAIL` · `NOT_OBSERVED` · `NOT_EXECUTED` |
+
+`DEGRADED` is the case that motivated the split. A response can be a perfectly well-formed
+`SUCCESS` envelope whose candle values violate an OHLCV invariant (`high < open`). Reporting
+only `classification: SUCCESS` for that reads as approval of data the checks rejected. Such
+a record is now `classification=SUCCESS` **and** `semanticStatus=DEGRADED` **and**
+`overallStatus=DEGRADED`, with `semanticFailures: ["VL-STR-05"]` and
+`consistentWithClassification: false`. It is never a pass.
+
+An `EMPTY` series is `semanticStatus: NOT_APPLICABLE` — the OHLCV checks run but
+`candles.every(...)` over an empty array is vacuously true, and `PASS` would imply values
+were validated when none were returned. `EMPTY` itself is a successful observation, so
+`overallStatus` is `PASS`, not `NOT_OBSERVED`.
 
 The two axes stay independent, and the validator reports both:
 
@@ -305,6 +327,34 @@ whichever snapshot was used is explicit.
 
 Ordering is lexicographic on the version date, then numeric on the suffix — so
 `2026-12-01.5` is newer than `2026-11-27.4`, and a future `.10` sorts after `.5`.
+
+---
+
+## 7b. Exit codes, and why persistence never crashes a run
+
+Exit codes are part of the contract:
+
+| Code | Meaning |
+|---|---|
+| 0 | ran to completion, nothing failed |
+| 1 | ran to completion, a check failed |
+| 2 | the run itself threw and its findings were lost |
+
+A completed preflight must **never** exit 2. Two persistence failures used to do exactly
+that, discarding every check the run had already computed:
+
+1. **A transport token shorter than 8 characters.** `assertNoSecretMaterial` refuses to
+   scan for a token too short to match reliably, so it throws rather than silently
+   passing. Correct refusal, wrong blast radius: the whole run died.
+2. **An `--out` directory that cannot be created** (read-only, or a regular file in the
+   way).
+
+Both now surface as `PF-PERSIST-01` = `FAIL` alongside the surviving checks, and the run
+exits 0 or 1. The console output is explicitly named as the run of record when the
+artifact cannot be written, so a lost artifact is never mistaken for a clean run.
+
+`ST-PF-PERSIST-01/02/03` in the self-test cover both scenarios plus the case where the
+failure goes unreported.
 
 ---
 

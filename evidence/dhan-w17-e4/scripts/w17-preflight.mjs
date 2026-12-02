@@ -750,15 +750,72 @@ async function main() {
     evidence,
   };
 
-  ensureDir(OUT_DIR);
-  const stamp = record.generatedAtUtc.replace(/[:.]/g, '-');
-  const written = writeArtifact(join(OUT_DIR, `preflight-${stamp}.json`), record, { force: FORCE, label: 'preflight record' });
-  writeArtifact(join(OUT_DIR, 'preflight-latest.json'), record, { force: true, label: 'preflight latest' });
-
-  console.log(`\n  artifact: ${written.path}`);
-  console.log(`  sha256:   ${written.sha256}`);
+  // Every check above already completed. A failure to PERSIST the record must not
+  // discard that work, and above all must not turn a completed preflight into a crash.
+  // Previously an unwritable --out directory, or a transport token too short for the
+  // secret scanner to trust, escaped to the top-level catch and exited 2 — destroying
+  // the run's findings and making an inconclusive preflight indistinguishable from one
+  // that never ran. Persistence trouble is now reported as a check instead.
+  const persisted = persistPreflightRecord(record);
 
   process.exitCode = summary.fail > 0 ? 1 : 0;
+}
+
+/**
+ * Writes the preflight record, converting any persistence failure into a FAIL check.
+ *
+ * Returns true when the record reached disk. Never throws: the checks are the evidence,
+ * and losing them because a directory was read-only would be strictly worse than
+ * reporting that the directory was read-only.
+ */
+function persistPreflightRecord(record) {
+  const stamp = record.generatedAtUtc.replace(/[:.]/g, '-');
+  let written = null;
+  let persistError = null;
+  try {
+    ensureDir(OUT_DIR);
+    written = writeArtifact(join(OUT_DIR, `preflight-${stamp}.json`), record, { force: FORCE, label: 'preflight record' });
+    writeArtifact(join(OUT_DIR, 'preflight-latest.json'), record, { force: true, label: 'preflight latest' });
+  } catch (err) {
+    persistError = String(err?.message ?? err);
+  }
+
+  // `printChecks` already ran, so every persistence outcome is echoed explicitly here —
+  // otherwise a FAIL would exist only in a record that was never written.
+  const announce = (status, detail) => {
+    console.log(`  [${status.padEnd(7)}] PF-PERSIST-01  Preflight record persisted`);
+    console.log(`             ${detail}`);
+    const s2 = summariseChecks(checks);
+    console.log(`  → ${s2.verdict} (pass=${s2.pass} fail=${s2.fail} blocked=${s2.blocked})`);
+  };
+
+  if (persistError === null) {
+    checks.push(
+      makeCheck(
+        'PF-PERSIST-01',
+        'Preflight record persisted',
+        STATUS.PASS,
+        `${written.path} (${written.bytes} bytes, sha256 ${written.sha256.slice(0, 16)}…)`
+      )
+    );
+    announce(STATUS.PASS, `${written.path} (${written.bytes} bytes, sha256 ${written.sha256.slice(0, 16)}…)`);
+    console.log(`\n  artifact: ${written.path}`);
+    console.log(`  sha256:   ${written.sha256}`);
+    return true;
+  }
+
+  checks.push(
+    makeCheck(
+      'PF-PERSIST-01',
+      'Preflight record persisted',
+      STATUS.FAIL,
+      `the checks above completed but could NOT be written to ${OUT_DIR}: ${persistError}. ` +
+        'Treat the console output above as the run of record, or re-run with a writable --out directory.'
+    )
+  );
+  announce(STATUS.FAIL, `could not write to ${OUT_DIR}: ${persistError}`);
+  console.log(`\n  artifact: NOT WRITTEN — ${persistError}`);
+  return false;
 }
 
 main().catch((err) => {

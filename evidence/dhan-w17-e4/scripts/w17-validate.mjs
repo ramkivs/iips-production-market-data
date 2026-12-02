@@ -119,6 +119,45 @@ function attributeDates(calendar, coverage, dates, rawDays = []) {
   });
 }
 
+/**
+ * Semantic status: did the returned VALUES survive validation?
+ *
+ * Orthogonal to `classification`. `DEGRADED` is the case that motivated this field — the
+ * wire delivered a contract-conforming SUCCESS envelope whose candle values failed an
+ * OHLCV invariant. That is not a pass, and it is not a wire failure either.
+ */
+function resolveSemanticStatus(classification, semanticCheckCount, semanticFailureCount) {
+  // An empty series has no values to judge. The OHLCV checks still RUN and still pass,
+  // but `candles.every(...)` over an empty array is vacuously true — reporting PASS there
+  // would imply data was validated when none was returned. NOT_APPLICABLE is the honest
+  // answer, and it keeps `PASS` meaning "values were checked and were sound".
+  if (classification === 'EMPTY') return 'NOT_APPLICABLE';
+  if (semanticCheckCount === 0) return 'NOT_APPLICABLE';
+  if (semanticFailureCount === 0) return 'PASS';
+  // The semantic checks only run for SUCCESS/EMPTY, so a failure there means the wire
+  // carried data the validator rejected.
+  return classification === 'SUCCESS' ? 'DEGRADED' : 'FAIL';
+}
+
+/**
+ * Collapses both axes into one word that cannot be misread on its own.
+ *
+ * PASS requires the wire contract AND the data to be clean. DEGRADED means the request
+ * worked but the values did not. FAIL means the contract broke.
+ */
+function resolveOverallStatus(classification, semanticStatus) {
+  if (classification === 'NOT_EXECUTED') return 'NOT_EXECUTED';
+  if (classification === 'MALFORMED') return 'FAIL';
+  if (semanticStatus === 'FAIL') return 'FAIL';
+  if (semanticStatus === 'DEGRADED') return 'DEGRADED';
+  // EMPTY is a legitimate, successful observation: the request worked and the answer is
+  // "no candles in this range". It is a PASS, not an absence of observation.
+  if (classification === 'SUCCESS' && semanticStatus === 'PASS') return 'PASS';
+  if (classification === 'EMPTY' && semanticStatus === 'NOT_APPLICABLE') return 'PASS';
+  // UNAVAILABLE / FAILED: no vendor observation was obtained, so nothing is qualified.
+  return 'NOT_OBSERVED';
+}
+
 function validateObservation(obsPath) {
   const checks = [];
   const obs = readJson(obsPath);
@@ -516,6 +555,35 @@ function validateObservation(obsPath) {
     );
   }
 
+  // ── semantic status: kept STRICTLY separate from wire classification ──────
+  //
+  // `classification` answers "what did the wire do?" and nothing more. A response can be
+  // a perfectly well-formed SUCCESS envelope while its candle VALUES are internally
+  // inconsistent, and reporting only `classification: SUCCESS` for that case reads as
+  // approval of data the checks actually rejected. So the semantic outcome gets its own
+  // field and its own vocabulary, and `overallStatus` combines both so no single word
+  // can be quoted out of context.
+  const SEMANTIC_CHECKS = ['VL-STR-05', 'VL-STR-06'];
+  const semanticChecks = checks.filter((c) => SEMANTIC_CHECKS.includes(c.id));
+  const semanticFailures = semanticChecks.filter((c) => c.status === STATUS.FAIL).map((c) => c.id);
+
+  const semanticStatus = resolveSemanticStatus(classification, semanticChecks.length, semanticFailures.length);
+  const overallStatus = resolveOverallStatus(classification, semanticStatus);
+
+  checks.push(
+    makeCheck(
+      'VL-SEM-01',
+      'Wire classification is not presented as a data-quality verdict',
+      STATUS.PASS,
+      `classification=${classification} (what the wire did) / semanticStatus=${semanticStatus} ` +
+        `(whether the returned values survived validation)` +
+        (semanticFailures.length > 0
+          ? `; failed semantic checks: ${semanticFailures.join(', ')} — this observation is NOT clean`
+          : '')
+    )
+  );
+
+  // Computed AFTER VL-SEM-01 so the counts include every check the record carries.
   const summary = summariseChecks(checks);
 
   return {
@@ -526,7 +594,27 @@ function validateObservation(obsPath) {
     observationId: obs.observationId ?? null,
     repositoryHead: obs.repositoryHead ?? null,
     interval,
+    /**
+     * WHAT THE WIRE DID. Deliberately not a data-quality verdict — read it together with
+     * `semanticStatus`. `SUCCESS` here means the request/response contract held and
+     * candles were returned; it says nothing about whether those candles are sound.
+     */
     classification,
+    /**
+     * WHETHER THE RETURNED VALUES SURVIVED VALIDATION, on its own vocabulary.
+     * `DEGRADED` is the important one: a wire SUCCESS whose candle content failed
+     * validation. It is not a pass and must never be quoted as one.
+     */
+    semanticStatus,
+    semanticFailures,
+    overallStatus,
+    /**
+     * True only when the two axes agree. False means `classification` alone would be
+     * misleading for this record, which is exactly when a reader must look at both.
+     */
+    consistentWithClassification:
+      (classification === 'SUCCESS' && semanticStatus === 'PASS') ||
+      (classification !== 'SUCCESS' && semanticStatus !== 'DEGRADED'),
     wireValidation: {
       verdict: summary.verdict,
       pass: summary.pass,
@@ -597,7 +685,12 @@ function main() {
     const record = validateObservation(p);
     if (!JSON_ONLY) {
       printChecks(`W-17 VALIDATION — ${basename(p)}`, record.checks);
-      console.log(`  classification: ${record.classification}`);
+      console.log(`  classification: ${record.classification}   (what the wire did)`);
+      console.log(`  semantic:       ${record.semanticStatus}   (whether the returned values survived validation)`);
+      if (record.semanticFailures.length > 0) {
+        console.log(`  failed checks:  ${record.semanticFailures.join(', ')} — NOT a clean observation`);
+      }
+      console.log(`  overall:        ${record.overallStatus}`);
       console.log(`  attribution:    ${record.calendarAttribution.status}`);
     }
     const stamp = record.generatedAtUtc.replace(/[:.]/g, '-');
