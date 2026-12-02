@@ -35,6 +35,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   PATHS,
@@ -79,6 +80,24 @@ function contentDigest(candles) {
 
 function calendarDay(calendar, exchange, date) {
   return calendar.days.find((d) => d.exchange === exchange && d.date === date);
+}
+
+/**
+ * Enumerates every date in an INCLUSIVE range as `YYYY-MM-DD`.
+ *
+ * Attribution must run over the whole requested window. Passing only the two endpoints
+ * silently skips interior dates, which is how a 3-date request came to report on 2.
+ */
+function enumerateInclusiveDates(fromDate, toDate) {
+  if (typeof fromDate !== 'string' || typeof toDate !== 'string') return [];
+  const out = [];
+  const start = Date.parse(`${fromDate}T00:00:00.000Z`);
+  const end = Date.parse(`${toDate}T00:00:00.000Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return out;
+  for (let t = start; t <= end; t += 86_400_000) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
 }
 
 /**
@@ -510,22 +529,67 @@ function validateObservation(obsPath) {
     );
   }
 
-  const attribution = attributeDates(
-    calendar,
-    nseCoverage,
-    returnedDates.length > 0 ? returnedDates : [reqFrom, reqTo].filter(Boolean),
-    calendar.days ?? []
-  );
+  // ── Four DISTINCT date sets, never collapsed into one signal ───────────────
+  //
+  //   requestedDates   the full INCLUSIVE caller window — the denominator
+  //   returnedDates    dates that actually carried a candle
+  //   attribution      per-requested-date calendar row lookup
+  //   tradedSession    confirmation that a session actually traded
+  //
+  // The previous implementation attributed `[reqFrom, reqTo]` whenever no candles came
+  // back, so a three-date window was silently reduced to its two endpoints and the
+  // interior date was NEVER evaluated. With the 2026-12-02..04 window and an empty
+  // series that dropped 2026-12-03 entirely — the window reported as covered while a
+  // third of it was never looked at. The window is now enumerated, unconditionally.
+  const requestedDates = enumerateInclusiveDates(reqFrom, reqTo);
+  const attribution = attributeDates(calendar, nseCoverage, requestedDates, calendar.days ?? []);
   const unattributed = attribution.filter((a) => a.attribution === 'UNATTRIBUTED').length;
+
+  // Requested vs returned is a REPORTING distinction, not an attribution input.
+  const returnedInWindow = requestedDates.filter((d) => returnedDates.includes(d));
+  const missingFromResponse = requestedDates.filter((d) => !returnedDates.includes(d));
+  const returnedOutsideWindow = returnedDates.filter((d) => !requestedDates.includes(d));
 
   checks.push(
     makeCheck(
       'VL-CAL-01',
-      'Every returned/requested date attributed from explicit calendar rows',
+      'Every requested date attributed from explicit calendar rows',
       unattributed === 0 ? STATUS.PASS : STATUS.FAIL,
       unattributed === 0
-        ? `all ${attribution.length} date(s) attributed to explicit NSE rows (coverage to ${nseCoverage?.endDate})`
-        : `${unattributed}/${attribution.length} date(s) UNATTRIBUTED — no explicit OPEN row covers them (coverage ends ${nseCoverage?.endDate})`
+        ? `all ${attribution.length} requested date(s) attributed to explicit NSE rows ` +
+          `(${requestedDates[0]}..${requestedDates[requestedDates.length - 1]}; coverage to ${nseCoverage?.endDate})`
+        : `${unattributed}/${attribution.length} requested date(s) UNATTRIBUTED — no explicit OPEN row covers them ` +
+          `(coverage ends ${nseCoverage?.endDate})`
+    )
+  );
+
+  checks.push(
+    makeCheck(
+      'VL-CAL-03',
+      'Attribution window is the complete inclusive caller range',
+      requestedDates.length > 0 && requestedDates[0] === reqFrom && requestedDates.at(-1) === reqTo
+        ? STATUS.PASS
+        : STATUS.FAIL,
+      requestedDates.length > 0
+        ? `${requestedDates.length} date(s) enumerated from ${reqFrom}..${reqTo} inclusive: ${requestedDates.join(', ')}`
+        : `no enumerable caller window (callerFromDate=${reqFrom}, callerToDate=${reqTo})`
+    )
+  );
+
+  // Deliberately INFO, and deliberately does NOT feed the attribution verdict: a date
+  // missing from the response is a wire observation, not a calendar fact.
+  checks.push(
+    makeCheck(
+      'VL-CAL-04',
+      'Requested, returned and attributable dates are reported separately',
+      STATUS.INFO,
+      `requested ${requestedDates.length} (${requestedDates.join(', ') || 'none'}); ` +
+        `returned ${returnedDates.length} (${returnedDates.join(', ') || 'none'}); ` +
+        `returned within window ${returnedInWindow.length}; ` +
+        `requested but not returned: ${missingFromResponse.join(', ') || 'none'}` +
+        (returnedOutsideWindow.length > 0
+          ? `; WARNING returned outside window: ${returnedOutsideWindow.join(', ')}`
+          : '')
     )
   );
 
@@ -544,11 +608,11 @@ function validateObservation(obsPath) {
   if (attribution.length > 0) {
     checks.push(
       makeCheck(
-        'VL-CAL-03',
+        'VL-CAL-05',
         'Forward-session dates flagged as not yet re-confirmed',
         forwardOnly.length === 0 ? STATUS.PASS : STATUS.INFO,
         forwardOnly.length === 0
-          ? 'no returned date relies on a forward-session grade'
+          ? 'no requested date relies on a forward-session grade'
           : `${forwardOnly.length} date(s) rest on a forward-session grade (${forwardOnly.map((d) => d.date).join(', ')}); ` +
             'the scheduled session is attributed, but a traded session requires post-session re-confirmation against dated NSE reports'
       )
@@ -705,9 +769,16 @@ function main() {
   process.exitCode = worst;
 }
 
-try {
-  main();
-} catch (err) {
-  console.error(`[w17-validate] FATAL: ${err?.message ?? err}`);
-  process.exit(2);
+// Only run when invoked directly: importing this module from the regression tests must
+// expose the pure helpers without re-running a validation.
+const invokedDirectly = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+if (invokedDirectly) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`[w17-validate] FATAL: ${err?.message ?? err}`);
+    process.exit(2);
+  }
 }
+
+export { attributeDates, enumerateInclusiveDates };

@@ -34,7 +34,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   DEFAULT_DAEMON_HOST,
@@ -44,6 +45,7 @@ import {
   STATUS,
   TRANSPORT_TOKEN_ENV,
   ensureDir,
+  importFromPath,
   makeCheck,
   parseArgs,
   printChecks,
@@ -94,8 +96,15 @@ const requestBody = {
 };
 
 const checks = [];
+/** Populated by EX-GATE-05; carried into the observation record. */
+let candidateAttribution = null;
+/**
+ * Gates raised before the send. Persisted so a validator reading the artifact can see
+ * that attribution was resolved at SEND time against the same snapshot the daemon used.
+ */
+const preflightChecks = [];
 
-function preflightGates() {
+async function preflightGates() {
   const token = transportTokenPresent();
   checks.push(
     makeCheck(
@@ -131,14 +140,173 @@ function preflightGates() {
       `caller ${callerFrom}..${callerTo} → vendor-exclusive ${vendorExclusiveToDate} (from request-manifest.json)`
     )
   );
+  // ── calendar-derived candidate attribution ────────────────────────────────
+  //
+  // This gate previously printed a HARDCODED claim that all three candidate dates were
+  // UNKNOWN and would be "UNATTRIBUTED by design". That assertion was written before the
+  // coverage extension and was never updated: the published snapshot carries explicit
+  // NSE OPEN rows for all three dates, so the gate contradicted the calendar it claimed
+  // to describe. A gate that reports a constant rather than a fact is worse than no gate.
+  //
+  // Resolution and parsing now mirror the preflight exactly: the newest snapshot in
+  // `calendars/` (resolved by w17-common), loaded through the governed parser via
+  // importFromPath. Nothing is inferred from weekday arithmetic.
+  const resolved = await resolveCandidateAttribution(callerFrom, callerTo);
+  candidateAttribution = resolved;
+
   checks.push(
     makeCheck(
       'EX-GATE-05',
-      'Candidate dates outside calendar coverage are declared before sending',
-      STATUS.INFO,
-      'All three candidate dates are UNKNOWN in the published calendar; the observation will be recorded UNATTRIBUTED by design.'
+      'Candidate dates attributed from the published calendar before sending',
+      resolved.verdict,
+      resolved.detail
     )
   );
+
+  checks.push(
+    makeCheck(
+      'EX-GATE-06',
+      'Scheduled-session attribution is not treated as traded-session evidence',
+      STATUS.PASS,
+      resolved.forwardGradedDates.length > 0
+        ? `${resolved.forwardGradedDates.length} date(s) rest on a forward-session grade ` +
+          `(${resolved.forwardGradedDates.join(', ')}): the calendar confirms the session was SCHEDULED, ` +
+          'not that it TRADED. Post-session re-confirmation against dated NSE reports is still required.'
+        : 'No date relies on a forward-session grade.'
+    )
+  );
+
+  preflightChecks.push(...checks);
+}
+
+/**
+ * Resolves calendar attribution for the caller-requested window.
+ *
+ * Returns a structured result rather than only a check string, so the observation record
+ * carries the same facts the console shows. Every date in the INCLUSIVE caller range is
+ * evaluated — the window is enumerated, never inferred from its endpoints.
+ *
+ * Attribution states, deliberately distinct:
+ *   ATTRIBUTED_OPEN                  explicit OPEN row
+ *   ATTRIBUTED_OPEN_FORWARD_SESSION  explicit OPEN row graded forward (scheduled, not traded)
+ *   ATTRIBUTED_CLOSED                explicit CLOSED row
+ *   UNATTRIBUTED                     no explicit row exists; inference is prohibited
+ */
+async function resolveCandidateAttribution(fromDate, toDate) {
+  const dates = enumerateInclusiveDates(fromDate, toDate);
+  try {
+    const calendarRaw = readJson(PATHS.calendar);
+    // Governed parser, and a portable module load (a bare Windows path would be read as
+    // a URL scheme by the ESM loader).
+    const mod = await importFromPath(PATHS.tradingCalendarModule);
+    // Parsed (not just read) so an invalid calendar fails here rather than at request
+    // time — the same guarantee the preflight gives.
+    mod.parseTradingCalendar(calendarRaw);
+    return buildAttribution(dates, calendarRaw);
+  } catch (err) {
+    // Unresolvable calendar => nothing is attributable. Reported BLOCKED, never PASS.
+    return {
+      dates: dates.map((date) => ({ date, attribution: 'UNATTRIBUTED', reason: 'calendar not loaded' })),
+      calendarId: null,
+      calendarVersion: null,
+      calendarPath: PATHS.calendar,
+      attributableDates: [],
+      forwardGradedDates: [],
+      unattributedDates: dates,
+      verdict: STATUS.BLOCKED,
+      resolutionError: String(err?.message ?? err),
+      detail: `calendar could not be resolved: ${String(err?.message ?? err)}`,
+    };
+  }
+}
+
+/** Builds the attribution result from a parsed calendar document. */
+function buildAttribution(dates, calendarRaw) {
+  const rawDays = calendarRaw.days ?? [];
+  const rows = dates.map((date) => {
+    const raw = rawDays.find((d) => d.exchange === 'NSE' && d.date === date);
+    if (!raw) {
+      return {
+        date,
+        attribution: 'UNATTRIBUTED',
+        reason: 'no explicit NSE row exists for this date; inference is prohibited',
+      };
+    }
+    const forward = String(raw.evidenceGrade ?? '').includes('FORWARD_SESSION');
+    if (raw.status === 'OPEN') {
+      return {
+        date,
+        attribution: forward ? 'ATTRIBUTED_OPEN_FORWARD_SESSION' : 'ATTRIBUTED_OPEN',
+        dayKind: raw.dayKind ?? null,
+        evidenceGrade: raw.evidenceGrade ?? null,
+        confirmsScheduledSession: true,
+        confirmsTradedSession: !forward,
+        reason: forward
+          ? 'explicit OPEN row, forward-session grade: scheduled session confirmed, traded session not yet re-confirmed'
+          : 'explicit OPEN row',
+      };
+    }
+    return {
+      date,
+      attribution: 'ATTRIBUTED_CLOSED',
+      dayKind: raw.dayKind ?? null,
+      evidenceGrade: raw.evidenceGrade ?? null,
+      confirmsScheduledSession: false,
+      confirmsTradedSession: false,
+      reason: `explicit ${raw.status} row`,
+    };
+  });
+
+  const unattributedDates = rows.filter((r) => r.attribution === 'UNATTRIBUTED').map((r) => r.date);
+  const attributableDates = rows.filter((r) => r.attribution !== 'UNATTRIBUTED').map((r) => r.date);
+  const forwardGradedDates = rows
+    .filter((r) => r.attribution === 'ATTRIBUTED_OPEN_FORWARD_SESSION')
+    .map((r) => r.date);
+
+  // A window that cannot be attributed is reported as BLOCKED, never PASS: the daemon
+  // would still issue the request, and the resulting observation must be recorded
+  // UNATTRIBUTED rather than silently presented as eligible.
+  const verdict = unattributedDates.length === 0 ? STATUS.PASS : STATUS.BLOCKED;
+  const detail =
+    unattributedDates.length === 0
+      ? `all ${dates.length} requested date(s) attributed from ${calendarRaw.id} v${calendarRaw.version} ` +
+        `(NSE coverage to ${(calendarRaw.qualification?.continuousCoverage ?? []).find((c) => c.exchange === 'NSE')?.endDate ?? 'n/a'}); ` +
+        rows.map((r) => `${r.date}=${r.attribution}`).join(', ')
+      : `${unattributedDates.length}/${dates.length} requested date(s) have no explicit NSE row and would be ` +
+        `recorded UNATTRIBUTED: ${unattributedDates.join(', ')} ` +
+        `(calendar ${calendarRaw.id} v${calendarRaw.version}). ` +
+        `Attributed: ${attributableDates.join(', ') || 'none'}.`;
+
+  return {
+    dates: rows,
+    calendarId: calendarRaw.id,
+    calendarVersion: calendarRaw.version,
+    calendarPath: PATHS.calendar,
+    attributableDates,
+    forwardGradedDates,
+    unattributedDates,
+    verdict,
+    resolutionError: null,
+    detail,
+  };
+}
+
+/**
+ * Enumerates every date in an INCLUSIVE range as `YYYY-MM-DD`.
+ *
+ * Used instead of `[fromDate, toDate]` so intermediate dates are never silently dropped
+ * from an attribution window.
+ */
+function enumerateInclusiveDates(fromDate, toDate) {
+  if (typeof fromDate !== 'string' || typeof toDate !== 'string') return [];
+  const out = [];
+  const start = Date.parse(`${fromDate}T00:00:00.000Z`);
+  const end = Date.parse(`${toDate}T00:00:00.000Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return out;
+  for (let t = start; t <= end; t += 86_400_000) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
 }
 
 /**
@@ -213,9 +381,39 @@ async function executeOnce() {
       exchanges: [],
       reason: 'not yet attempted',
     },
+    // Gates as evaluated before the send (functions do not serialize; the ARRAY does).
+    preflightGates: preflightChecks,
     calendarAttribution: {
-      status: 'PENDING',
-      note: 'Assigned by the validate leg; candidate dates are expected to be UNATTRIBUTED.',
+      // The envelope schema closes this enum to PENDING|UNATTRIBUTED|PARTIALLY_ATTRIBUTED|
+      // ATTRIBUTED, so a failed resolution is reported as UNATTRIBUTED (nothing could be
+      // attributed) with the cause preserved in `resolutionError` rather than by inventing
+      // a fifth state the schema would not accept.
+      status: !candidateAttribution
+        ? 'UNATTRIBUTED'
+        : candidateAttribution.unattributedDates.length === 0
+          ? 'ATTRIBUTED'
+          : candidateAttribution.unattributedDates.length === candidateAttribution.dates.length
+            ? 'UNATTRIBUTED'
+            : 'PARTIALLY_ATTRIBUTED',
+      resolutionError: candidateAttribution?.resolutionError ?? null,
+      // Resolved BEFORE the request is sent, from the same snapshot the daemon loads.
+      resolvedByExecuteLeg: true,
+      calendarId: candidateAttribution?.calendarId ?? null,
+      calendarVersion: candidateAttribution?.calendarVersion ?? null,
+      calendarPath: candidateAttribution?.calendarPath ?? null,
+      dates: candidateAttribution?.dates ?? [],
+      confirmsScheduledSessions: candidateAttribution
+        ? candidateAttribution.dates.some((d) => d.confirmsScheduledSession === true)
+        : false,
+      confirmsTradedSessions:
+        candidateAttribution && candidateAttribution.dates.length > 0
+          ? candidateAttribution.dates.every((d) => d.confirmsTradedSession === true)
+          : false,
+      forwardGradedDates: candidateAttribution?.forwardGradedDates ?? [],
+      claimsTradingSessionCompleteness: false,
+      note:
+        'Resolved by the execute leg from the published calendar at send time. Final attribution is ' +
+        'recomputed by the validate leg against the returned observation.',
     },
   };
 
@@ -402,7 +600,7 @@ function safeJson(text) {
 }
 
 async function main() {
-  preflightGates();
+  await preflightGates();
 
   // A dry run is always safe and always available; only --execute reaches the daemon.
   const record = await executeOnce();
@@ -436,7 +634,14 @@ async function main() {
   process.exitCode = summary.fail > 0 ? 1 : 0;
 }
 
-main().catch((err) => {
-  console.error(`[w17-execute] FATAL: ${err?.message ?? err}`);
-  process.exit(2);
-});
+// Only run when invoked directly. Importing this module (e.g. from the regression tests)
+// must expose the pure attribution helpers without sending anything or exiting.
+const invokedDirectly = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+if (invokedDirectly) {
+  main().catch((err) => {
+    console.error(`[w17-execute] FATAL: ${err?.message ?? err}`);
+    process.exit(2);
+  });
+}
+
+export { buildAttribution, enumerateInclusiveDates, resolveCandidateAttribution };
