@@ -1,6 +1,16 @@
 # W-17 / E4 — Historical wire observation package
 
-**Status: PREPARED, NOT EXECUTED. W-17 remains NOT VENDOR-QUALIFIED.**
+**Status: OBSERVED, PARTIALLY VERIFIED. W-17 remains NOT VENDOR-QUALIFIED.**
+
+> **Current state lives elsewhere.** This runbook describes how to *prepare and run* an
+> observation. The actual W-17 E4 execution outcome — attempt 1 (transport failure),
+> attempt 2 (HTTP 200, 2 candles), the revalidation result (23 checks: 19 PASS / 0 FAIL /
+> 1 BLOCKED → `INCOMPLETE`), the missing raw-capture finding, and the traded-session
+> assessment — is recorded in
+> `docs/integration/DHAN-W17-E4-EVIDENCE-RECORD-AND-CONSOLIDATED-STATUS-2026-12-02.md`.
+>
+> The paragraph below describes the package *as originally written* and is retained for
+> historical accuracy. No live request was made while producing the package.
 
 This directory holds the execution package for the first W-17 historical wire
 observation. Everything here is preparation: the scripts run, self-test and validate
