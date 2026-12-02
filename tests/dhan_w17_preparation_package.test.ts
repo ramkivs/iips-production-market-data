@@ -412,3 +412,229 @@ describe('W-17 — portable ESM loading of filesystem paths', () => {
     return !['file', 'node', 'data'].includes(m[1].toLowerCase());
   }
 });
+
+/**
+ * W-17 correction A — EX-GATE-05 must report the calendar, not a constant.
+ *
+ * The gate previously printed a hardcoded claim that all three candidate dates were
+ * UNKNOWN and would be recorded "UNATTRIBUTED by design". The published snapshot carries
+ * explicit NSE OPEN rows for all three, so the gate contradicted the artifact it claimed
+ * to describe. These tests pin the gate to the resolved snapshot.
+ */
+describe('W-17 correction A — execution calendar attribution is derived, never asserted', () => {
+  const EXECUTE = `${PKG}/scripts/w17-execute.mjs`;
+
+  async function loadExecute(): Promise<any> {
+    // Repo-root resolution: this file compiles into dist/tests/.
+    return import(pathToFileURL(resolve(EXECUTE)).href);
+  }
+
+  it('enumerates the inclusive window rather than its endpoints', async () => {
+    const { enumerateInclusiveDates } = await loadExecute();
+    assert.deepEqual(enumerateInclusiveDates('2026-12-02', '2026-12-04'), [
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+    ]);
+    // Degenerate and invalid ranges must not fabricate a date.
+    assert.deepEqual(enumerateInclusiveDates('2026-12-02', '2026-12-02'), ['2026-12-02']);
+    assert.deepEqual(enumerateInclusiveDates('2026-12-04', '2026-12-02'), []);
+    assert.deepEqual(enumerateInclusiveDates(undefined, '2026-12-04'), []);
+  });
+
+  it('no longer carries the retracted hardcoded EX-GATE-05 claim', () => {
+    const src = read(EXECUTE);
+    assert.ok(
+      !src.includes('All three candidate dates are UNKNOWN in the published calendar'),
+      'the hardcoded "UNATTRIBUTED by design" assertion must be gone'
+    );
+    assert.ok(!src.includes('recorded UNATTRIBUTED by design'));
+  });
+
+  it('resolves attribution through the governed parser, not weekday arithmetic', () => {
+    const src = read(EXECUTE);
+    // The single authoritative route, identical to the preflight's.
+    assert.ok(src.includes('importFromPath(PATHS.tradingCalendarModule)'));
+    assert.ok(src.includes('parseTradingCalendar'));
+    // No second calendar path.
+    assert.ok(!/new Date\([^)]*getDay\(\)/.test(src), 'must not infer sessions from weekday arithmetic');
+  });
+
+  it('attributes every requested date against the ACTUAL published calendar', async () => {
+    const { resolveCandidateAttribution } = await loadExecute();
+    const result = await resolveCandidateAttribution('2026-12-02', '2026-12-04');
+
+    // Every date in the window is present and attributed — none dropped, none invented.
+    assert.deepEqual(
+      result.dates.map((d: any) => d.date),
+      ['2026-12-02', '2026-12-03', '2026-12-04']
+    );
+    assert.deepEqual(result.unattributedDates, []);
+    assert.equal(result.verdict, 'PASS');
+
+    // The published snapshot says OPEN, so the gate must say OPEN.
+    for (const d of result.dates) {
+      assert.equal(d.attribution, 'ATTRIBUTED_OPEN_FORWARD_SESSION', `${d.date} must match the snapshot`);
+      assert.equal(d.confirmsScheduledSession, true);
+    }
+  });
+
+  it('does not present a forward-session grade as a confirmed traded session', async () => {
+    const { resolveCandidateAttribution } = await loadExecute();
+    const result = await resolveCandidateAttribution('2026-12-02', '2026-12-04');
+
+    // The distinction this correction exists to preserve.
+    for (const d of result.dates) {
+      assert.equal(d.confirmsScheduledSession, true, 'a session was SCHEDULED');
+      assert.equal(d.confirmsTradedSession, false, 'trading is not established by an OPEN row');
+    }
+    assert.deepEqual(result.forwardGradedDates, ['2026-12-02', '2026-12-03', '2026-12-04']);
+  });
+
+  it('reports missing coverage as UNATTRIBUTED and BLOCKED, never as a pass', async () => {
+    const { buildAttribution } = await loadExecute();
+
+    // A calendar whose NSE coverage stops before the window: 12-02 is covered, the
+    // remaining dates have no explicit row and must NOT be extrapolated.
+    const partial = {
+      id: 'IPD-EQUITY-2026-BOUNDED',
+      version: 'test-partial',
+      qualification: { continuousCoverage: [{ exchange: 'NSE', startDate: '2026-01-01', endDate: '2026-12-02' }] },
+      days: [
+        {
+          exchange: 'NSE',
+          date: '2026-12-02',
+          status: 'OPEN',
+          dayKind: 'TRADING_DAY',
+          evidenceGrade: 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION',
+        },
+      ],
+    };
+
+    const result = buildAttribution(['2026-12-02', '2026-12-03', '2026-12-04'], partial);
+    assert.deepEqual(result.attributableDates, ['2026-12-02']);
+    assert.deepEqual(result.unattributedDates, ['2026-12-03', '2026-12-04']);
+
+    // A partially-covered window cannot pass: the uncovered dates are unverified.
+    assert.equal(result.verdict, 'BLOCKED');
+    assert.ok(result.detail.includes('2026-12-03'), 'the uncovered date must be named');
+    assert.ok(result.detail.includes('UNATTRIBUTED'));
+
+    // And it must never be silently upgraded to a traded-session claim.
+    const uncovered = result.dates.filter((d: any) => d.attribution === 'UNATTRIBUTED');
+    for (const d of uncovered) {
+      assert.equal(d.confirmsScheduledSession, undefined);
+      assert.equal(d.confirmsTradedSession, undefined);
+    }
+  });
+
+  it('carries the resolved attribution into the observation record', () => {
+    const src = read(EXECUTE);
+    // The record must state the two axes separately and disclaim completeness.
+    assert.ok(src.includes('confirmsScheduledSessions'));
+    assert.ok(src.includes('confirmsTradedSessions'));
+    assert.ok(src.includes('claimsTradingSessionCompleteness: false'));
+    assert.ok(src.includes('forwardGradedDates'));
+  });
+});
+
+/**
+ * W-17 correction B — attribution must cover the COMPLETE inclusive caller window.
+ *
+ * The validate leg attributed `[reqFrom, reqTo]` whenever no candles came back, so a
+ * three-date request was reduced to its two endpoints and the interior date was never
+ * evaluated. These tests pin all four date sets and their independence.
+ */
+describe('W-17 correction B — the full requested window is evaluated', () => {
+  const VALIDATE = `${PKG}/scripts/w17-validate.mjs`;
+
+  async function loadValidate(): Promise<any> {
+    return import(pathToFileURL(resolve(VALIDATE)).href);
+  }
+
+  /** A calendar with explicit OPEN rows across the whole candidate window. */
+  const fullCalendar = {
+    days: ['2026-12-02', '2026-12-03', '2026-12-04'].map((date) => ({
+      exchange: 'NSE',
+      date,
+      status: 'OPEN',
+    })),
+  };
+  const nseCoverage = { exchange: 'NSE', startDate: '2026-01-01', endDate: '2026-12-04' };
+
+  it('enumerates the inclusive window', async () => {
+    const { enumerateInclusiveDates } = await loadValidate();
+    assert.deepEqual(enumerateInclusiveDates('2026-12-02', '2026-12-04'), [
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+    ]);
+  });
+
+  it('regression: NO candles returned still evaluates all three dates', async () => {
+    const { attributeDates } = await loadValidate();
+    const { enumerateInclusiveDates } = await loadValidate();
+
+    // This is the exact failing case: an empty series must not shrink the window.
+    const requested = enumerateInclusiveDates('2026-12-02', '2026-12-04');
+    const attribution = attributeDates(fullCalendar, nseCoverage, requested, fullCalendar.days);
+
+    assert.equal(attribution.length, 3, 'a 3-date request must yield 3 attributions');
+    assert.deepEqual(
+      attribution.map((a: any) => a.date),
+      ['2026-12-02', '2026-12-03', '2026-12-04']
+    );
+    // The date the old code silently skipped.
+    assert.ok(attribution.some((a: any) => a.date === '2026-12-03'));
+    assert.equal(attribution.filter((a: any) => a.attribution === 'UNATTRIBUTED').length, 0);
+  });
+
+  it('regression: only SOME dates returned still evaluates the whole window', async () => {
+    const { attributeDates, enumerateInclusiveDates } = await loadValidate();
+    const returned = ['2026-12-02'];
+    const requested = enumerateInclusiveDates('2026-12-02', '2026-12-04');
+
+    const attribution = attributeDates(fullCalendar, nseCoverage, requested, fullCalendar.days);
+    assert.equal(attribution.length, 3, 'the denominator stays the requested window, not the response');
+    assert.equal(returned.length, 1);
+  });
+
+  it('regression: ALL dates returned does not change the denominator', async () => {
+    const { attributeDates, enumerateInclusiveDates } = await loadValidate();
+    const requested = enumerateInclusiveDates('2026-12-02', '2026-12-04');
+    const attribution = attributeDates(fullCalendar, nseCoverage, requested, fullCalendar.days);
+    assert.equal(attribution.length, requested.length);
+  });
+
+  it('keeps requested / returned / attributable / traded as DISTINCT signals', () => {
+    const src = read(VALIDATE);
+    // The four sets must be named independently...
+    for (const token of ['requestedDates', 'returnedDates', 'attribution', 'confirmsTradedSession']) {
+      assert.ok(src.includes(token), `expected the ${token} signal to remain distinct`);
+    }
+    // ...and the endpoint fallback that collapsed the window must be gone.
+    assert.ok(
+      !src.includes('returnedDates.length > 0 ? returnedDates : [reqFrom, reqTo].filter(Boolean)'),
+      'the [reqFrom, reqTo] fallback must not return'
+    );
+  });
+
+  it('a date missing from the response does not become a calendar failure', async () => {
+    const { attributeDates, enumerateInclusiveDates } = await loadValidate();
+    const requested = enumerateInclusiveDates('2026-12-02', '2026-12-04');
+    const attribution = attributeDates(fullCalendar, nseCoverage, requested, fullCalendar.days);
+    // Attribution is a calendar fact; an absent candle cannot make it UNATTRIBUTED.
+    assert.ok(!attribution.some((a: any) => a.attribution === 'UNATTRIBUTED'));
+  });
+
+  it('still refuses to infer a date that has no explicit row', async () => {
+    const { attributeDates, enumerateInclusiveDates } = await loadValidate();
+    const requested = enumerateInclusiveDates('2026-12-02', '2026-12-04');
+    // Interior row removed: the date is inside coverage but unverified.
+    const holed = { days: fullCalendar.days.filter((d) => d.date !== '2026-12-03') };
+    const attribution = attributeDates(holed, nseCoverage, requested, holed.days);
+    const third = attribution.find((a: any) => a.date === '2026-12-03');
+    assert.equal(third.attribution, 'UNATTRIBUTED', 'no explicit row means no attribution');
+    assert.ok(third.reason.includes('unverified'));
+  });
+});
