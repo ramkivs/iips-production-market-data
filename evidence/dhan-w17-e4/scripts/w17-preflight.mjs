@@ -40,6 +40,7 @@ import {
   DEFAULT_DAEMON_HOST,
   DEFAULT_DAEMON_PORT,
   ensureDir,
+  importFromPath,
   makeCheck,
   parseArgs,
   printChecks,
@@ -377,7 +378,9 @@ async function checkCalendar(manifest) {
   let calendar = null;
   let parseError = null;
   try {
-    const mod = await import(PATHS.tradingCalendarModule);
+    // `pathToFileURL` conversion, never a bare path: on Windows `H:\\...` is read as a
+    // URL scheme by the ESM loader (ERR_UNSUPPORTED_ESM_URL_SCHEME).
+    const mod = await importFromPath(PATHS.tradingCalendarModule);
     calendar = mod.parseTradingCalendar(calendarRaw);
   } catch (err) {
     parseError = String(err?.message ?? err);
@@ -488,7 +491,10 @@ async function checkRequestModel(manifest) {
   const vendorExcl = window.vendorExclusiveToDate;
 
   // Exercise the REAL governed boundary conversion rather than re-implementing it.
-  const dto = await import(PATHS.historicalDto);
+  // Same portable conversion as above. This load is deliberately NOT swallowed: if the
+  // governed module cannot be loaded the request model cannot be verified, and a
+  // silently-degraded check would be worse than a loud one.
+  const dto = await importFromPath(PATHS.historicalDto);
   const daily = JSON.parse(
     dto.buildDhanHistoricalRequestBody({
       dhanSecurityId: '1594',
