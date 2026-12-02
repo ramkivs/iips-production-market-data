@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, existsSync, readdirSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -636,5 +637,309 @@ describe('W-17 correction B — the full requested window is evaluated', () => {
     const third = attribution.find((a: any) => a.date === '2026-12-03');
     assert.equal(third.attribution, 'UNATTRIBUTED', 'no explicit row means no attribution');
     assert.ok(third.reason.includes('unverified'));
+  });
+});
+
+/**
+ * W-17 E4 remediation — exchange-local daily candle dates.
+ *
+ * A daily candle is stamped at the START of its session in exchange-local time: 00:00
+ * Asia/Kolkata, which is 18:30 UTC on the PREVIOUS calendar day. Taking `slice(0,10)` of
+ * the UTC ISO string therefore reports every daily candle one day early, and a correct
+ * two-candle response for 11-26..11-27 was reported as 11-25..11-26 and failed VL-STR-02.
+ *
+ * The values below are the real timestamps from the attempt-2 observation.
+ */
+describe('W-17 E4 — daily candle dates are exchange-local, not UTC', () => {
+  const VALIDATE = `${PKG}/scripts/w17-validate.mjs`;
+  const load = () => import(pathToFileURL(resolve(VALIDATE)).href);
+
+  // The exact candleStart values returned by the attempt-2 diagnostic.
+  const CANDLE_1126 = '2026-11-25T18:30:00.000Z';
+  const CANDLE_1127 = '2026-11-26T18:30:00.000Z';
+
+  it('uses Asia/Kolkata as the exchange timezone', async () => {
+    const { EXCHANGE_TIMEZONE } = await load();
+    assert.equal(EXCHANGE_TIMEZONE, 'Asia/Kolkata');
+  });
+
+  it('maps the attempt-2 candles to their correct session dates', async () => {
+    const { exchangeLocalDate } = await load();
+    // 18:30Z on 25 Nov is 00:00 IST on 26 Nov.
+    assert.equal(exchangeLocalDate(CANDLE_1126), '2026-11-26');
+    assert.equal(exchangeLocalDate(CANDLE_1127), '2026-11-27');
+  });
+
+  it('regression: a UTC slice would have produced the wrong dates', async () => {
+    const { exchangeLocalDate } = await load();
+    // Pin the defect itself so the fix cannot silently regress to slicing.
+    assert.equal(String(CANDLE_1126).slice(0, 10), '2026-11-25', 'the UTC slice yields the day before');
+    assert.notEqual(exchangeLocalDate(CANDLE_1126), String(CANDLE_1126).slice(0, 10));
+    assert.equal(exchangeLocalDate(CANDLE_1126), '2026-11-26');
+  });
+
+  it('does not shift an instant that is already inside the IST day', async () => {
+    const { exchangeLocalDate } = await load();
+    // 06:00Z = 11:30 IST — same calendar date either way.
+    assert.equal(exchangeLocalDate('2026-11-26T06:00:00.000Z'), '2026-11-26');
+    // 18:29Z = 23:59 IST the same day.
+    assert.equal(exchangeLocalDate('2026-11-26T18:29:00.000Z'), '2026-11-26');
+    // 18:30Z = 00:00 IST the next day.
+    assert.equal(exchangeLocalDate('2026-11-26T18:30:00.000Z'), '2026-11-27');
+  });
+
+  it('accepts epoch-millisecond candle starts as well as ISO strings', async () => {
+    const { exchangeLocalDate } = await load();
+    const ms = Date.parse(CANDLE_1126);
+    assert.equal(exchangeLocalDate(ms), '2026-11-26');
+    assert.equal(exchangeLocalDate(ms), exchangeLocalDate(CANDLE_1126));
+  });
+
+  it('fails closed on an unparseable timestamp instead of guessing', async () => {
+    const { exchangeLocalDate } = await load();
+    for (const bad of [undefined, null, '', 'not-a-date', {}]) {
+      assert.equal(exchangeLocalDate(bad), null, `expected null for ${JSON.stringify(bad)}`);
+    }
+  });
+
+  it('no longer slices the UTC string anywhere in the validator', () => {
+    const src = read(VALIDATE);
+    // The only remaining slice(0,10) is the date-range enumerator, which builds dates
+    // from explicit UTC midnight boundaries and is not candle interpretation.
+    const candleSlices = src.split('\n').filter((l) => l.includes('candleStart') && l.includes('slice(0, 10)'));
+    assert.deepEqual(candleSlices, [], `candle dates must not be UTC-sliced: ${candleSlices.join(' | ')}`);
+    assert.ok(src.includes('exchangeLocalDate'), 'the exchange-local helper must be used');
+  });
+});
+
+/**
+ * W-17 E4 remediation — the aggregate verdict cannot contradict the checks.
+ *
+ * The attempt-2 record reported `overallStatus: PASS` alongside `wireValidation.verdict:
+ * FAIL` and a failed VL-STR-02, because the aggregate was derived from only
+ * `classification` and `semanticStatus` and never saw the check list.
+ */
+describe('W-17 E4 — overall status reflects failed and blocked checks', () => {
+  const VALIDATE = `${PKG}/scripts/w17-validate.mjs`;
+  const load = () => import(pathToFileURL(resolve(VALIDATE)).href);
+  const summarise = (pass: number, fail: number, blocked: number) => ({ total: pass + fail + blocked, pass, fail, blocked, info: 0 });
+
+  it('regression: a failed check forces overall FAIL', async () => {
+    const { resolveOverallStatus } = await load();
+    // The exact attempt-2 shape: wire SUCCESS, semantic PASS, one failed check.
+    assert.equal(resolveOverallStatus('SUCCESS', 'PASS', summarise(18, 1, 1)), 'FAIL');
+  });
+
+  it('a failed mandatory check never coexists with an overall PASS', async () => {
+    const { resolveOverallStatus } = await load();
+    for (const sem of ['PASS', 'DEGRADED', 'NOT_APPLICABLE']) {
+      assert.notEqual(resolveOverallStatus('SUCCESS', sem, summarise(20, 1, 0)), 'PASS', `fail must dominate (semantic=${sem})`);
+    }
+  });
+
+  it('a blocked check yields INCOMPLETE, never PASS', async () => {
+    const { resolveOverallStatus } = await load();
+    // An unverifiable raw exchange leaves the record incompletely established.
+    assert.equal(resolveOverallStatus('SUCCESS', 'PASS', summarise(20, 0, 1)), 'INCOMPLETE');
+  });
+
+  it('PASS is reserved for a record with nothing failed and nothing blocked', async () => {
+    const { resolveOverallStatus } = await load();
+    assert.equal(resolveOverallStatus('SUCCESS', 'PASS', summarise(23, 0, 0)), 'PASS');
+    assert.equal(resolveOverallStatus('EMPTY', 'NOT_APPLICABLE', summarise(23, 0, 0)), 'PASS');
+  });
+
+  it('fail outranks blocked when both are present', async () => {
+    const { resolveOverallStatus } = await load();
+    assert.equal(resolveOverallStatus('SUCCESS', 'PASS', summarise(18, 1, 1)), 'FAIL');
+  });
+
+  it('preserves NOT_OBSERVED for a wire failure', async () => {
+    const { resolveOverallStatus } = await load();
+    assert.equal(resolveOverallStatus('FAILED', 'NOT_APPLICABLE', summarise(10, 0, 3)), 'NOT_OBSERVED');
+    assert.equal(resolveOverallStatus('NOT_EXECUTED', 'NOT_APPLICABLE', summarise(0, 0, 0)), 'NOT_EXECUTED');
+  });
+
+  it('keeps the aggregate and the wire verdict derived from the same summary', () => {
+    const src = read(VALIDATE);
+    // One summary, one verdict, one overall — computed in that order so they cannot drift.
+    const summaryAt = src.indexOf('const summary = summariseChecks(checks);');
+    const overallAt = src.indexOf('const overallStatus = resolveOverallStatus(classification, semanticStatus, summary);');
+    assert.ok(summaryAt > 0 && overallAt > summaryAt, 'overallStatus must be derived from the computed summary');
+    assert.ok(
+      !src.includes('resolveOverallStatus(classification, semanticStatus);'),
+      'the summary-blind two-argument form must not return'
+    );
+  });
+
+  it('does not conflate an HTTP success with a validated record', async () => {
+    const { resolveOverallStatus } = await load();
+    // A 200 with a failed check is a FAIL: HTTP success alone is not a verdict.
+    const httpOkButFailed = resolveOverallStatus('SUCCESS', 'PASS', summarise(18, 1, 1));
+    const httpOkAndClean = resolveOverallStatus('SUCCESS', 'PASS', summarise(23, 0, 0));
+    assert.notEqual(httpOkButFailed, httpOkAndClean);
+  });
+});
+
+/**
+ * W-17 E4 remediation — the daemon-bound window is checked for CONSISTENCY, not against a
+ * hardcoded constant.
+ *
+ * VL-WIRE-03 previously asserted `fromDate === '2026-12-02' && toDate === '2026-12-04'` —
+ * the merged candidate window. Any separately-authorised diagnostic targeting a different
+ * range therefore failed the check by doing exactly the right thing.
+ */
+describe('W-17 E4 — VL-WIRE-03 checks consistency, not a fixed window', () => {
+  it('no longer hardcodes the candidate window', () => {
+    const src = read(`${PKG}/scripts/w17-validate.mjs`);
+    // Assert on the comparisons, not on prose: the explanatory comment quotes the old
+    // literals on purpose, so a naive text scan over the region would self-trip.
+    const literalComparisons = src
+      .split('\n')
+      .filter((l) => /sentBody\.(fromDate|toDate)\s*===?\s*'/.test(l));
+    assert.deepEqual(literalComparisons, [], `VL-WIRE-03 must not compare dates to literals: ${literalComparisons.join(' | ')}`);
+    assert.ok(
+      /sentBody\.fromDate === reqFrom && sentBody\.toDate === reqTo/.test(src),
+      'it must compare the sent body against the recorded request'
+    );
+  });
+});
+
+/**
+ * W-17 E4 remediation — offline revalidation harness.
+ *
+ * Revalidating an existing package must be able to point the raw-exchange join at that
+ * package's capture store, must never modify the observation, and must never overwrite an
+ * existing validation output.
+ */
+describe('W-17 E4 — offline revalidation preserves the evidence it reads', () => {
+  const REVALIDATE = `${PKG}/scripts/w17-revalidate.mjs`;
+
+  function makeFixture(dir: string) {
+    // Values reported for the attempt-2 diagnostic. A SYNTHETIC reconstruction: this
+    // exercises the harness and is NOT the attempt-2 evidence.
+    const candles = [
+      {
+        companyId: 'EQ_INFY_IN', symbol: 'INFY', interval: '1d',
+        candleStart: '2026-11-25T18:30:00.000Z', candleEnd: '2026-11-26T18:30:00.000Z',
+        open: 1151, high: 1185, low: 1148.3, close: 1183.1, volume: 6676971,
+        securityIdentity: { securityId: '1594' }, isAdjusted: false,
+      },
+      {
+        companyId: 'EQ_INFY_IN', symbol: 'INFY', interval: '1d',
+        candleStart: '2026-11-26T18:30:00.000Z', candleEnd: '2026-11-27T18:30:00.000Z',
+        open: 1179, high: 1179, low: 1151.3, close: 1151.3, volume: 10015114,
+        securityIdentity: { securityId: '1594' }, isAdjusted: false,
+      },
+    ];
+    const canonical = candles.map((c: any) => [
+      c.companyId, c.symbol, c.interval, c.candleStart, c.candleEnd, c.open, c.high,
+      c.low, c.close, c.volume, c.vwap ?? null, c.tradeCount ?? null,
+      c.isAdjusted ? 'ADJ' : 'UNADJ', c.securityIdentity?.securityId ?? null,
+    ]);
+    const digest = `sha256:${createHash('sha256').update(JSON.stringify(canonical)).digest('hex')}`;
+    const obs = {
+      schemaVersion: 1, recordId: 'DHAN-W17-E4-OBSERVATION',
+      observationId: 'SYNTHETIC-REVALIDATION-FIXTURE', correlationId: '4c982ae1-3bd0-4a0d-a6e5-4f7c15ea1dd9',
+      generatedAtUtc: '2026-12-02T13:49:46.374Z', vendorStatus: 'NOT_VENDOR_QUALIFIED',
+      invocation: { route: 'POST /v1/historical', interval: '1D', requestsIssued: 1, retried: false },
+      request: {
+        daemonBoundBody: JSON.stringify({
+          companyId: 'EQ_INFY_IN', exchangeSegment: 'NSE_EQ', isin: 'INE009A01021',
+          interval: '1D', fromDate: '2026-11-26', toDate: '2026-11-27',
+        }),
+        callerFromDate: '2026-11-26', callerToDate: '2026-11-27', vendorExclusiveToDate: '2026-11-28',
+      },
+      response: (() => {
+        const body = {
+          ok: true,
+          result: {
+            candles, returnedCandleCount: 2, coverageClaim: 'ACCESS_PENDING_UNVERIFIED',
+            provenance: { revision: { contentDigest: digest } },
+          },
+        };
+        const bodyText = JSON.stringify(body);
+        return {
+          httpStatus: 200, durationMs: 2992, body,
+          bodyBytes: Buffer.byteLength(bodyText, 'utf8'),
+          bodySha256: createHash('sha256').update(bodyText, 'utf8').digest('hex'),
+        };
+      })(),
+      outcome: { classification: 'SUCCESS', ok: true, failureCode: null, failureMessage: null, vendorHttpStatus: null },
+      rawVendorCapture: { available: false, captureRoot: join(dir, 'raw'), correlationId: null, exchangeCount: 0, exchanges: [] },
+    };
+    const obsPath = join(dir, 'observation.json');
+    writeFileSync(obsPath, `${JSON.stringify(obs, null, 2)}\n`, 'utf8');
+    return { obsPath, digestBefore: createHash('sha256').update(readFileSync(obsPath)).digest('hex') };
+  }
+
+  it('revalidates without modifying the observation or overwriting output', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'w17-reval-'));
+    try {
+      const { obsPath, digestBefore } = makeFixture(dir);
+      const rawDir = join(dir, 'raw');
+      const outDir = join(dir, 'out');
+      mkdirSync(rawDir, { recursive: true });
+      mkdirSync(outDir, { recursive: true });
+
+      execFileSync(process.execPath, [
+        resolve(REVALIDATE), '--observation', obsPath, '--raw-capture-dir', rawDir, '--out', outDir, '--json-only',
+      ], { cwd: resolve('.'), encoding: 'utf8' });
+
+      // The observation is evidence and must be byte-identical afterwards.
+      const digestAfter = createHash('sha256').update(readFileSync(obsPath)).digest('hex');
+      assert.equal(digestAfter, digestBefore, 'the observation must not be modified by revalidation');
+
+      // A fresh timestamped file, never the conventional 'validation-latest' name.
+      const written = readdirSync(outDir);
+      assert.equal(written.length, 1, `expected exactly one output, got ${written.join(', ')}`);
+      assert.ok(written[0].startsWith('validation-revalidated-'), `unexpected output name: ${written[0]}`);
+
+      const rec = JSON.parse(readFileSync(join(outDir, written[0]), 'utf8'));
+      assert.equal(rec.revalidationProvenance.vendorRequestIssued, false);
+      assert.equal(rec.revalidationProvenance.observationSha256, digestBefore);
+      assert.equal(rec.revalidationProvenance.matchedRawExchanges, 0, 'no capture may be invented');
+      assert.equal(rec.qualification.vendorStatus, 'NOT_VENDOR_QUALIFIED');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports corrected exchange-local dates through the full leg', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'w17-reval-'));
+    try {
+      const { obsPath } = makeFixture(dir);
+      const rawDir = join(dir, 'raw');
+      const outDir = join(dir, 'out');
+      mkdirSync(rawDir, { recursive: true });
+      mkdirSync(outDir, { recursive: true });
+
+      execFileSync(process.execPath, [
+        resolve(REVALIDATE), '--observation', obsPath, '--raw-capture-dir', rawDir, '--out', outDir, '--json-only',
+      ], { cwd: resolve('.'), encoding: 'utf8' });
+
+      const rec = JSON.parse(readFileSync(join(outDir, readdirSync(outDir)[0]), 'utf8'));
+      const str02 = rec.checks.find((c: any) => c.id === 'VL-STR-02');
+
+      // The defect this remediation exists for: 2 candles for 11-26..11-27 must PASS.
+      assert.equal(str02.status, 'PASS', `VL-STR-02 detail: ${str02.detail}`);
+      assert.ok(str02.detail.includes('2026-11-26') && str02.detail.includes('2026-11-27'));
+      assert.ok(!str02.detail.includes('2026-11-25'), 'the UTC-slice date must not appear as a session date');
+
+      // Calendar attribution agrees with the corrected dates.
+      assert.equal(rec.calendarAttribution.status, 'ATTRIBUTED');
+      assert.deepEqual(
+        rec.calendarAttribution.dates.map((d: any) => d.date),
+        ['2026-11-26', '2026-11-27']
+      );
+
+      // The genuinely unresolved item stays visibly incomplete — never a pass.
+      const raw01 = rec.checks.find((c: any) => c.id === 'VL-RAW-01');
+      assert.equal(raw01.status, 'BLOCKED');
+      assert.equal(rec.overallStatus, 'INCOMPLETE');
+      assert.notEqual(rec.overallStatus, 'PASS');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
