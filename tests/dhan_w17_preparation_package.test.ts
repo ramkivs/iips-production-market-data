@@ -1,8 +1,9 @@
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 /**
  * DHAN W-17 / E4 — preparation package conformance.
@@ -234,6 +235,88 @@ describe('W-17 preparation — repository hygiene', () => {
     const dir = resolve(PKG, 'observations');
     if (existsSync(dir)) {
       assert.deepEqual(readdirSync(dir), [], 'observations/ must be empty in the repository');
+    }
+  });
+});
+
+/**
+ * Exit-code contract for the preflight leg.
+ *
+ * A completed preflight may exit 0 (clean) or 1 (a check failed). Exit 2 means the run
+ * threw and its findings were lost. Two persistence failures used to do exactly that -
+ * a too-short transport token, and an unwritable --out directory - so they are pinned
+ * here as well as in the offline self-test, to keep CI enforcing the contract.
+ */
+describe('W-17 preflight — a completed run never exits 2', () => {
+  const script = `${PKG}/scripts/w17-preflight.mjs`;
+
+  /** Runs preflight offline and returns its exit code plus captured output. */
+  function runPreflight(extraEnv: Record<string, string>, outDir: string) {
+    try {
+      const stdout = execFileSync(
+        process.execPath,
+        [script, '--no-daemon', '--out', outDir, '--force'],
+        {
+          encoding: 'utf8',
+          stdio: 'pipe',
+          env: { ...process.env, ...extraEnv },
+        }
+      );
+      return { code: 0, stdout, stderr: '' };
+    } catch (err) {
+      const e = err as { status?: number; stdout?: string; stderr?: string };
+      return { code: e.status ?? -1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' };
+    }
+  }
+
+  it('a transport token too short to scan does not discard the run', () => {
+    const out = mkdtempSync(join(tmpdir(), 'w17-pf-short-'));
+    try {
+      const r = runPreflight({ IIPS_MARKET_DATA_TRANSPORT_TOKEN: 'abc' }, out);
+      assert.ok(
+        r.code === 0 || r.code === 1,
+        `expected exit 0 or 1, got ${r.code} — a completed run must not exit 2. stderr: ${r.stderr}`
+      );
+      // The findings must survive; they are echoed even when the artifact is withheld.
+      assert.match(r.stdout, /W-17 PREFLIGHT/);
+      assert.match(r.stdout, /PF-PERSIST-01/);
+      assert.match(r.stdout, /\[FAIL\s*\] PF-PERSIST-01/);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it('an unwritable --out directory does not discard the run', () => {
+    const root = mkdtempSync(join(tmpdir(), 'w17-pf-blocked-'));
+    try {
+      // A regular FILE where the output directory must go: mkdir cannot succeed.
+      const blocker = join(root, 'blocker');
+      writeFileSync(blocker, 'x');
+      const r = runPreflight({}, join(blocker, 'child'));
+      assert.ok(
+        r.code === 0 || r.code === 1,
+        `expected exit 0 or 1, got ${r.code} — a completed run must not exit 2. stderr: ${r.stderr}`
+      );
+      assert.match(r.stdout, /PF-PERSIST-01/);
+      assert.match(r.stdout, /\[FAIL\s*\] PF-PERSIST-01/);
+      // The lost artifact is stated, not implied.
+      assert.match(r.stdout, /NOT WRITTEN/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('the failure is never mistaken for a clean run', () => {
+    const root = mkdtempSync(join(tmpdir(), 'w17-pf-verdict-'));
+    try {
+      const blocker = join(root, 'blocker');
+      writeFileSync(blocker, 'x');
+      const r = runPreflight({}, join(blocker, 'child'));
+      // FAIL is present in the summary line, so a reader cannot take the run as green.
+      assert.match(r.stdout, /fail=[1-9]/);
+      assert.ok(!/→ PASS /.test(r.stdout), 'a lost artifact must not yield a PASS verdict');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
