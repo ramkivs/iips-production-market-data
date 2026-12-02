@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /**
  * DHAN W-17 / E4 — preparation package conformance.
@@ -319,4 +320,95 @@ describe('W-17 preflight — a completed run never exits 2', () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+/**
+ * Cross-platform module loading.
+ *
+ * `import()` takes URL specifiers, not paths. On POSIX an absolute path like
+ * `/repo/dist/x.js` is quietly accepted as a relative URL, so the bug is invisible;
+ * on Windows `H:\IIPS\dist\x.js` has its `H:` parsed as a URL scheme and the loader
+ * refuses it:
+ *
+ *   ERR_UNSUPPORTED_ESM_URL_SCHEME ... Received protocol 'h:'
+ *
+ * These tests pin the CONVERSION rather than one happy path, and run identically on
+ * both platforms so a Windows-only regression cannot hide behind the Linux run.
+ */
+describe('W-17 — portable ESM loading of filesystem paths', () => {
+  const COMMON = `${PKG}/scripts/w17-common.mjs`;
+
+  /**
+   * Loads the helper module under test.
+   *
+   * Resolved from the repository root rather than from `import.meta.url`, because this
+   * file is compiled into `dist/tests/` and a relative hop would land inside `dist/`.
+   * `pathToFileURL` is used here for the same Windows reason the module under test
+   * exists: a bare `H:\...` specifier would be rejected by the loader.
+   */
+  async function loadCommon(): Promise<any> {
+    return import(pathToFileURL(resolve(COMMON)).href);
+  }
+
+  it('classifies Windows drive-letter paths', async () => {
+    const { looksLikeWindowsPath } = await loadCommon();
+    for (const p of ['H:\\IIPS\\repo\\dist\\x.js', 'H:/IIPS/repo/dist/x.js', 'c:\\temp\\x.js']) {
+      assert.equal(looksLikeWindowsPath(p), true, `${p} must be classified as a Windows path`);
+    }
+    for (const p of ['/repo/dist/x.js', './x.js', 'file:///repo/x.js', 'node:fs']) {
+      assert.equal(looksLikeWindowsPath(p), false, `${p} must not be classified as a Windows path`);
+    }
+  });
+
+  it('converts a filesystem path to a file:// URL on ANY platform', async () => {
+    const { toModuleSpecifier } = await loadCommon();
+    const abs = resolve(PKG, 'scripts/w17-common.mjs');
+    const spec = toModuleSpecifier(abs);
+    // The invariant that fixes the Windows bug: the specifier is always a file: URL.
+    assert.ok(spec.startsWith('file://'), `expected a file:// URL, got ${spec}`);
+    assert.ok(!looksLikeScheme(spec), `the specifier must not begin with a bare drive letter: ${spec}`);
+  });
+
+  it('leaves an already-formed URL untouched', async () => {
+    const { toModuleSpecifier } = await loadCommon();
+    for (const u of ['file:///repo/x.js', 'node:fs', 'data:text/javascript,export default 1']) {
+      assert.equal(toModuleSpecifier(u), u);
+    }
+  });
+
+  it('loads a real module from an absolute path, as preflight does', async () => {
+    const { importFromPath } = await loadCommon();
+    const mod = await importFromPath(resolve(PKG, 'scripts/w17-common.mjs'));
+    assert.equal(typeof mod.toModuleSpecifier, 'function');
+  });
+
+  it('the exact Windows specifier no longer reaches the loader', async () => {
+    const { toModuleSpecifier } = await loadCommon();
+    // The precise string shape from the reported failure.
+    const spec = toModuleSpecifier('H:\\IIPS\\iips-production-market-data\\dist\\src\\quality\\trading_calendar.js');
+    // Node's loader rejects anything whose scheme is not file/data/node. A drive letter
+    // read as a scheme is the whole bug, so assert the scheme, not just a prefix.
+    const m = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(spec);
+    assert.ok(m, `expected a scheme-prefixed specifier, got ${spec}`);
+    assert.equal(m![1].toLowerCase(), 'file', `scheme must be file:, got ${m![1]}:`);
+    assert.ok(!spec.startsWith('H:') && !/^h:/i.test(spec));
+  });
+
+  it('preflight contains no bare-path dynamic import', () => {
+    // The exact shape that failed on Windows: `await import(<filesystem path>)`.
+    const src = read(`${PKG}/scripts/w17-preflight.mjs`);
+    assert.ok(
+      !/await\s+import\(\s*PATHS\./.test(src),
+      'preflight must route filesystem module loads through importFromPath()'
+    );
+    assert.match(src, /importFromPath\(PATHS\.tradingCalendarModule\)/);
+    assert.match(src, /importFromPath\(PATHS\.historicalDto\)/);
+  });
+
+  /** True when a specifier has a non-file/non-node scheme (a drive letter counts). */
+  function looksLikeScheme(spec: string): boolean {
+    const m = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(spec);
+    if (!m) return false;
+    return !['file', 'node', 'data'].includes(m[1].toLowerCase());
+  }
 });

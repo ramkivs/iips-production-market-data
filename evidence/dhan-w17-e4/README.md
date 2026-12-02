@@ -358,6 +358,39 @@ failure goes unreported.
 
 ---
 
+## 7c. Cross-platform module loading
+
+`import()` takes URL specifiers, not filesystem paths. On POSIX an absolute path like
+`/repo/dist/x.js` is quietly accepted as a relative URL, so the distinction is invisible.
+On Windows the same call receives `H:\IIPS\dist\x.js`, whose `H:` is parsed as a URL
+scheme, and the loader refuses it:
+
+```
+ERR_UNSUPPORTED_ESM_URL_SCHEME: Only URLs with a scheme in: file, data, and node are
+supported by the default ESM loader. On Windows, absolute paths must be valid file://
+URLs. Received protocol 'h:'
+```
+
+Every filesystem module load therefore goes through `importFromPath()` in
+`w17-common.mjs`, which applies `pathToFileURL()` — the documented conversion. It is
+correct on both platforms (`/a/b` → `file:///a/b`, `H:\a` → `file:///H:/a`) and
+percent-encodes spaces and non-ASCII characters in the checkout path.
+
+Two consequences were worth noting when this was fixed:
+
+- The `historicalDto` load was **not** inside a `try`, so a drive-letter rejection
+  escaped to the top-level catch and exited 2 — the same exit code investigated in §7b,
+  by a completely different route.
+- The `tradingCalendarModule` load **was** inside a `try`, so on Windows the failure was
+  swallowed and surfaced as `PF-CAL-01 = FAIL` with the ESM message as its detail. It
+  looked like an invalid calendar; it was actually an unloadable module. Only the
+  primary crash was reported, but both were broken.
+
+`ST-PF-01` and `ST-PF-PERSIST-01/02/03` all failed on Windows because every one of them
+shells out to the preflight script.
+
+---
+
 ## 8. Invariants this package preserves
 
 - No live historical request is made by preflight, dry run, validation or self-test.

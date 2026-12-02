@@ -15,7 +15,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // ── repository + package locations ────────────────────────────────────────────
 
@@ -92,6 +92,50 @@ export const TRANSPORT_TOKEN_ENV = 'IIPS_MARKET_DATA_TRANSPORT_TOKEN';
 
 export const DEFAULT_DAEMON_HOST = '127.0.0.1';
 export const DEFAULT_DAEMON_PORT = 8791;
+
+// ── module loading across platforms ───────────────────────────────────────────
+
+/**
+ * Loads an ES module from a FILESYSTEM path, portably.
+ *
+ * `import()` does not take paths — it takes URL specifiers. On POSIX an absolute path
+ * such as `/repo/dist/x.js` happens to be parsed as a valid (if sloppy) relative URL, so
+ * the mistake stays invisible. On Windows the same code is handed `H:\IIPS\dist\x.js`,
+ * whose `H:` is read as a URL SCHEME and rejected outright:
+ *
+ *   ERR_UNSUPPORTED_ESM_URL_SCHEME: Only URLs with a scheme in: file, data, and node are
+ *   supported by the default ESM loader. On Windows, absolute paths must be valid file://
+ *   URLs. Received protocol 'h:'
+ *
+ * `pathToFileURL` is the documented conversion. It is a no-op in spirit on POSIX
+ * (`/a/b` → `file:///a/b`) and correct on Windows (`H:\a` → `file:///H:/a`), including
+ * percent-encoding spaces and non-ASCII characters in the checkout path.
+ *
+ * Accepts an already-formed `file:` URL unchanged so a caller that converted on its own
+ * is not double-converted.
+ */
+export function toModuleSpecifier(pathOrUrl) {
+  const value = String(pathOrUrl);
+  if (value.startsWith('file:')) return value;
+  if (value.startsWith('node:') || value.startsWith('data:')) return value;
+  return pathToFileURL(value).href;
+}
+
+/** `import()` from a filesystem path. The only sanctioned way this package loads one. */
+export function importFromPath(pathOrUrl) {
+  return import(toModuleSpecifier(pathOrUrl));
+}
+
+/**
+ * True when `value` would be rejected by the ESM loader as a bare Windows path.
+ *
+ * Exported so a regression test can assert the CLASSIFICATION rather than merely that
+ * one happy path works: a drive letter in the first path segment is exactly what Node
+ * misreads as a URL scheme.
+ */
+export function looksLikeWindowsPath(value) {
+  return /^[A-Za-z]:[\\/]/.test(String(value));
+}
 
 // ── argument parsing ──────────────────────────────────────────────────────────
 
