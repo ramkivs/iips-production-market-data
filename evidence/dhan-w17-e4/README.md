@@ -280,6 +280,34 @@ exchange**: a 401 rejection and the single D-2 bounded retry that follows it sha
 actionId. Without a discriminator the retry would overwrite the rejection, silently
 destroying the most diagnostically useful exchange of the pair. Verified by test.
 
+### 7.3a Diagnostic packages: why a successful exchange was not captured
+
+Observed on the W-17 E4 completed-session diagnostic (attempt 2, correlation
+`4c982ae1-3bd0-4a0d-a6e5-4f7c15ea1dd9`): the request returned HTTP 200 with two candles,
+but no raw capture exists for that correlation id. The only capture present,
+`raw-exchange-47763905-...-e1.json`, belongs to the **earlier** `2026-12-02..04` request
+that returned HTTP 400 / DH-907. It is not evidence for attempt 2 and must never be
+presented as such.
+
+**Why.** Capture is armed by `IIPS_DHAN_HTTP_CAPTURE_PATH` in the *daemon's* own
+environment, not the execute leg's. `w17-execute.mjs` sets `process.env` for **itself** —
+which matters only because it also reads the capture directory back afterwards. A daemon
+started without that variable in effect accepts requests normally and writes **nothing**;
+the capability is inert by design and never fails a call. The preflight says so explicitly
+(`PF-CAP-02`): *"must also be present in the DAEMON process, not only this shell"*.
+
+**This is not a code defect.** The correlation path is sound: the execute leg generates a
+UUIDv4 and sends it as `X-IIPS-Action-Id`; the daemon adopts it as the capture
+`correlationId`; the historical adapter echoes it onto the observation. `correlateRawExchanges()`
+joins on exactly that id, and `VL-RAW-01` correctly reports `BLOCKED` when nothing matches
+rather than substituting an unrelated capture. No correction was made, and none is
+warranted — the missing artifact is an **operational** omission at daemon start, not a
+fault in the capture or correlation path.
+
+**Consequence for the record.** Attempt 2's wire evidence is verified only at the level of
+the *daemon's normalized response*, not the vendor's literal bytes. `VL-RAW-01` therefore
+stays `BLOCKED`, and the record reports `INCOMPLETE` rather than any kind of pass.
+
 ### 7.4 Separation and digests
 
 The raw exchange and the normalized observation stay **separately identifiable

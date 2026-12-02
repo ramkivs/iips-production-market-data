@@ -403,10 +403,14 @@ async function main() {
         // REGRESSION: the wire genuinely succeeded, so `classification` must stay SUCCESS —
         // but the record must NOT read as approval of the values. The two axes are
         // separate fields and `overallStatus` must refuse to call this clean.
+        // A failed mandatory check now dominates the aggregate: `overallStatus` is FAIL
+        // even though the wire succeeded and the semantic axis is only DEGRADED. The
+        // separation this asserts is that `classification` stays SUCCESS while the
+        // aggregate refuses to read as clean.
         checks.push(makeCheck('ST-VL-SEM-badOhlc', 'Wire SUCCESS with bad OHLCV is DEGRADED, not a pass',
           rec.classification === 'SUCCESS' &&
             rec.semanticStatus === 'DEGRADED' &&
-            rec.overallStatus === 'DEGRADED' &&
+            rec.overallStatus === 'FAIL' &&
             Array.isArray(rec.semanticFailures) && rec.semanticFailures.includes('VL-STR-05') &&
             rec.consistentWithClassification === false
             ? STATUS.PASS
@@ -428,10 +432,16 @@ async function main() {
       // An empty series returns no values to judge: that is NOT_APPLICABLE, never DEGRADED.
       if (m === 'empty') {
         checks.push(makeCheck('ST-VL-SEM-empty', 'An empty result is NOT_APPLICABLE, not degraded',
-          rec.classification === 'EMPTY' && rec.semanticStatus === 'NOT_APPLICABLE' && rec.overallStatus === 'PASS'
+          rec.classification === 'EMPTY' &&
+            rec.semanticStatus === 'NOT_APPLICABLE' &&
+            // Nothing was returned to judge, so the aggregate is INCOMPLETE rather than
+            // PASS: `STATUS.BLOCKED` is defined as "cannot be evaluated, not a pass", and
+            // an aggregate PASS alongside a blocked check would contradict that.
+            rec.overallStatus === 'INCOMPLETE' &&
+            rec.wireValidation.verdict === 'INCOMPLETE'
             ? STATUS.PASS
             : STATUS.FAIL,
-          `classification=${rec.classification} semantic=${rec.semanticStatus} overall=${rec.overallStatus}`));
+          `classification=${rec.classification} semantic=${rec.semanticStatus} overall=${rec.overallStatus} verdict=${rec.wireValidation.verdict}`));
       }
 
       // A wire failure yields no observation to qualify.

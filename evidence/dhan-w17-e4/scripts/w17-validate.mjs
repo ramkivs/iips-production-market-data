@@ -101,6 +101,47 @@ function enumerateInclusiveDates(fromDate, toDate) {
 }
 
 /**
+ * The exchange's local timezone. NSE trades on Asia/Kolkata (UTC+05:30, no DST).
+ */
+const EXCHANGE_TIMEZONE = 'Asia/Kolkata';
+
+const exchangeDateFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: EXCHANGE_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * The calendar date an instant falls on IN THE EXCHANGE TIMEZONE.
+ *
+ * A daily candle is stamped at the START of its session in exchange-local time, i.e.
+ * 00:00 Asia/Kolkata, which is 18:30 UTC on the PREVIOUS calendar day. Slicing the UTC
+ * ISO string therefore reports every daily candle one day early:
+ *
+ *   session 2026-11-26  ->  candleStart 2026-11-25T18:30:00.000Z  ->  slice(0,10) = 2026-11-25
+ *   session 2026-11-27  ->  candleStart 2026-11-26T18:30:00.000Z  ->  slice(0,10) = 2026-11-26
+ *
+ * Both are off by one, so a correct two-candle response for 11-26..11-27 was reported as
+ * 11-25..11-26 and failed the requested-range check. The candle data was never wrong;
+ * the date extraction was.
+ *
+ * Returns null for an unparseable instant so callers can fail closed rather than
+ * silently attributing a candle to a wrong date.
+ */
+function exchangeLocalDate(instant) {
+  const ms = typeof instant === 'number' ? instant : Date.parse(String(instant ?? ''));
+  if (!Number.isFinite(ms)) return null;
+  const parts = exchangeDateFormat.formatToParts(new Date(ms));
+  const pick = (type) => parts.find((p) => p.type === type)?.value;
+  const year = pick('year');
+  const month = pick('month');
+  const day = pick('day');
+  if (!year || !month || !day) return null;
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Attribution is decided per returned date from explicit rows only. No weekday
  * inference, no coverage extrapolation, no cross-venue fallback.
  */
@@ -159,15 +200,41 @@ function resolveSemanticStatus(classification, semanticCheckCount, semanticFailu
 }
 
 /**
- * Collapses both axes into one word that cannot be misread on its own.
+ * Aggregate validation status — collapses the axes AND the check list into one word that
+ * cannot be misread on its own.
  *
- * PASS requires the wire contract AND the data to be clean. DEGRADED means the request
- * worked but the values did not. FAIL means the contract broke.
+ * PASS requires the wire contract to hold, the values to be clean, AND nothing to be
+ * left unevaluable.
+ *
+ * The previous implementation derived this from only `classification` and `semanticStatus`,
+ * so it could not see the check list at all. That produced the contradiction this function
+ * now exists to prevent: a record reporting `wireValidation.verdict: FAIL` with a failed
+ * VL-STR-02 also reported `overallStatus: PASS`, because the semantic axis was clean and
+ * the failed check was neither a semantic check nor a wire-classification input.
+ *
+ * The rule is now: the aggregate cannot be stronger than the checks that produced it.
+ * Any FAIL anywhere is a FAIL. Any BLOCKED anywhere means the evidence is incomplete, and
+ * incompleteness is reported as INCOMPLETE — never folded into PASS. PASS is reserved for
+ * a record where nothing failed and nothing was left unevaluable.
+ *
+ * `wireValidation.verdict` and `overallStatus` are computed from the same summary, so they
+ * cannot disagree about whether something failed.
  */
-function resolveOverallStatus(classification, semanticStatus) {
+function resolveOverallStatus(classification, semanticStatus, summary) {
+  // Nothing was observed at all — no checks can speak, so this outranks everything.
   if (classification === 'NOT_EXECUTED') return 'NOT_EXECUTED';
+  if (summary && summary.fail > 0) return 'FAIL';
   if (classification === 'MALFORMED') return 'FAIL';
   if (semanticStatus === 'FAIL') return 'FAIL';
+  // No vendor observation was obtained. This must be tested BEFORE the blocked case: a
+  // failed observation *necessarily* leaves checks blocked (they had nothing to evaluate),
+  // so ordering these the other way would report 'INCOMPLETE' — implying a partial
+  // observation exists — when in fact nothing was observed at all.
+  if (classification === 'FAILED' || classification === 'UNAVAILABLE') return 'NOT_OBSERVED';
+  // A blocked check (e.g. no independently verifiable raw exchange) does not invalidate
+  // what was observed, but it does mean the record is not fully established. It must stay
+  // visibly incomplete rather than being presented as a verified pass.
+  if (summary && summary.blocked > 0) return 'INCOMPLETE';
   if (semanticStatus === 'DEGRADED') return 'DEGRADED';
   // EMPTY is a legitimate, successful observation: the request worked and the answer is
   // "no candles in this range". It is a PASS, not an absence of observation.
@@ -177,7 +244,14 @@ function resolveOverallStatus(classification, semanticStatus) {
   return 'NOT_OBSERVED';
 }
 
-function validateObservation(obsPath) {
+/**
+ * @param obsPath  Path to an observation record. Opened read-only; never modified.
+ * @param opts     Optional overrides for OFFLINE revalidation of an existing observation.
+ *                 `rawCaptureDir` points the raw-exchange join at a capture store other than
+ *                 this checkout's default — needed when the observation was produced by a
+ *                 package that keeps its artifacts elsewhere. Nothing else changes.
+ */
+function validateObservation(obsPath, opts = {}) {
   const checks = [];
   const obs = readJson(obsPath);
   // Raw document retains evidenceGrade/dayKind, which the frozen parser drops.
@@ -257,9 +331,17 @@ function validateObservation(obsPath) {
     checks.push(
       makeCheck(
         'VL-WIRE-03',
-        'Requested dates match the merged candidate correction',
-        sentBody.fromDate === '2026-12-02' && sentBody.toDate === '2026-12-04' ? STATUS.PASS : STATUS.FAIL,
-        `daemon-bound fromDate=${sentBody.fromDate} toDate=${sentBody.toDate} (caller-inclusive); vendor-exclusive=${vendorExcl}`
+        'Daemon-bound window matches the observation request',
+        // Checked against the observation's OWN recorded caller window, not against a
+        // hardcoded constant. The previous literal ('2026-12-02'/'2026-12-04') encoded the
+        // merged candidate window, so any separately-authorised diagnostic that correctly
+        // targeted a different range failed this check for doing exactly the right thing.
+        // The invariant this check exists for is internal consistency — the body that was
+        // sent must equal the body the record says was requested — and that is now what it
+        // tests. Whether the window itself was authorised is EX-GATE-04's job, at send time.
+        sentBody.fromDate === reqFrom && sentBody.toDate === reqTo ? STATUS.PASS : STATUS.FAIL,
+        `daemon-bound fromDate=${sentBody.fromDate} toDate=${sentBody.toDate} (caller-inclusive); ` +
+          `recorded request ${reqFrom}..${reqTo}; vendor-exclusive=${vendorExcl}`
       )
     );
     checks.push(
@@ -320,13 +402,15 @@ function validateObservation(obsPath) {
         'VL-STR-02',
         'Returned date range stays inside the requested range',
         candles.every((c) => {
-          const d = String(c.candleStart).slice(0, 10);
-          return d >= reqFrom && d <= reqTo;
+          const d = exchangeLocalDate(c.candleStart);
+          return d !== null && d >= reqFrom && d <= reqTo;
         })
           ? STATUS.PASS
           : STATUS.FAIL,
         candles.length > 0
-          ? `${candles.length} candle(s): ${String(candles[0].candleStart).slice(0, 10)} … ${String(candles[candles.length - 1].candleStart).slice(0, 10)} (requested ${reqFrom}..${reqTo})`
+          ? `${candles.length} candle(s) in ${EXCHANGE_TIMEZONE}: ` +
+            `${exchangeLocalDate(candles[0].candleStart)} … ${exchangeLocalDate(candles[candles.length - 1].candleStart)} ` +
+            `(requested ${reqFrom}..${reqTo})`
           : 'no candles to range-check'
       )
     );
@@ -411,15 +495,21 @@ function validateObservation(obsPath) {
   }
 
   // ── calendar attribution (independent of the wire verdict) ────────────────
-  const returnedDates = [...new Set(candles.map((c) => String(c.candleStart).slice(0, 10)))];
+  // Exchange-local dates: a daily candle's UTC instant is the PREVIOUS evening in IST.
+  const returnedDates = [...new Set(candles.map((c) => exchangeLocalDate(c.candleStart)).filter((d) => d !== null))];
   // ── Raw vendor exchange: independent verification of the captured wire evidence ──
   //
   // This leg re-reads the capture from disk and RECOMPUTES its digests. It does not
   // trust the observation record's own summary of the capture: a record that merely
   // asserted "captured: true" would prove nothing.
-  const rawCaptureRoot = obs.rawVendorCapture?.captureRoot ?? PATHS.rawExchangeDir;
+  // An explicit override wins: revalidating an existing package must join against the real
+  // capture store, and the observation's own recorded path may not exist on this host.
+  const rawCaptureRoot =
+    (typeof opts.rawCaptureDir === 'string' && opts.rawCaptureDir !== '' ? opts.rawCaptureDir : null) ??
+    obs.rawVendorCapture?.captureRoot ??
+    PATHS.rawExchangeDir;
   const correlationId = obs.correlationId ?? obs.rawVendorCapture?.correlationId ?? null;
-  const allRaw = readRawExchanges(rawCaptureRoot);
+  const allRaw = Array.isArray(opts.rawExchanges) ? opts.rawExchanges : readRawExchanges(rawCaptureRoot);
   const matchedRaw = correlateRawExchanges(allRaw, correlationId).sort(
     (a, b) => (a.doc?.exchangeSequence ?? 0) - (b.doc?.exchangeSequence ?? 0)
   );
@@ -546,6 +636,7 @@ function validateObservation(obsPath) {
   const unattributed = attribution.filter((a) => a.attribution === 'UNATTRIBUTED').length;
 
   // Requested vs returned is a REPORTING distinction, not an attribution input.
+  const undatedCandles = candles.filter((c) => exchangeLocalDate(c.candleStart) === null).length;
   const returnedInWindow = requestedDates.filter((d) => returnedDates.includes(d));
   const missingFromResponse = requestedDates.filter((d) => !returnedDates.includes(d));
   const returnedOutsideWindow = returnedDates.filter((d) => !requestedDates.includes(d));
@@ -587,6 +678,7 @@ function validateObservation(obsPath) {
         `returned ${returnedDates.length} (${returnedDates.join(', ') || 'none'}); ` +
         `returned within window ${returnedInWindow.length}; ` +
         `requested but not returned: ${missingFromResponse.join(', ') || 'none'}` +
+        (undatedCandles > 0 ? `; ${undatedCandles} candle(s) carried no parseable timestamp` : '') +
         (returnedOutsideWindow.length > 0
           ? `; WARNING returned outside window: ${returnedOutsideWindow.join(', ')}`
           : '')
@@ -632,7 +724,6 @@ function validateObservation(obsPath) {
   const semanticFailures = semanticChecks.filter((c) => c.status === STATUS.FAIL).map((c) => c.id);
 
   const semanticStatus = resolveSemanticStatus(classification, semanticChecks.length, semanticFailures.length);
-  const overallStatus = resolveOverallStatus(classification, semanticStatus);
 
   checks.push(
     makeCheck(
@@ -649,6 +740,9 @@ function validateObservation(obsPath) {
 
   // Computed AFTER VL-SEM-01 so the counts include every check the record carries.
   const summary = summariseChecks(checks);
+
+  // Derived from the finished summary, so the aggregate cannot contradict the checks.
+  const overallStatus = resolveOverallStatus(classification, semanticStatus, summary);
 
   return {
     schemaVersion: 1,
@@ -781,4 +875,4 @@ if (invokedDirectly) {
   }
 }
 
-export { attributeDates, enumerateInclusiveDates };
+export { EXCHANGE_TIMEZONE, attributeDates, enumerateInclusiveDates, exchangeLocalDate, resolveOverallStatus, resolveSemanticStatus, validateObservation };
