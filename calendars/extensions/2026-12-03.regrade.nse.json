@@ -1,0 +1,61 @@
+{
+  "_comment": "Input spec for scripts/ipd-calendar-extend-nse.mjs. POST-SESSION RE-GRADE of the two W-17 E4 forward rows on ipd-equity-2026.v2026-12-01.5, producing 2026-12-03.6. Both dates were graded NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION because at authoring time neither session had occurred. Both have now occurred, and official NSE post-session files were retrieved and MATCHED against the daemon's returned candles on all five fields. This is the first snapshot produced through the governed re-grade path; no other row changes.",
+  "baseSha256": "74623a4682d660feab835ec8c85599ce1c82a1e5996a0f2b9325a5c43c19cbef",
+  "version": "2026-12-03.6",
+  "asOf": "2026-12-04",
+  "exchange": "NSE",
+  "reviewedBy": "IPD governed post-session re-grade, 2026-12-03. Authorised by explicit operator instruction to re-grade 26-Nov-2026 and 27-Nov-2026 through the governed process after both were confirmed against dated NSE post-session files. This is a grade ADVANCEMENT only: no session envelope, status, dayKind or coverage bound changes, and no other row is touched. Evidence: evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json.",
+  "method": "Two rows advanced from NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION to DATED_REPORT_ARTIFACT under the generator's regrade discipline. Each advancement cites the exact file, its sha256, its retrieval timestamp and the matched INFY/EQ row. The generator refuses any downgrade, any non-grade field change, and any regrade without a dated artifact citation. Coverage is unchanged (NSE 2026-11-01..2026-12-04); this snapshot adds no dates and extends no bound.",
+  "residualRisk": "Bounded and stated. (i) Only the two W-17 E4 dates were re-graded; the other four December forward rows (02/03/04-Dec-2026) remain NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION and still require their own post-session re-confirmation. 2026-11-28/29 remain weekend closures under the standing weekend rule. (ii) Re-grading establishes that INFOSYS traded and that the daemon's daily candle agrees with the exchange on all five fields for these two dates. It does NOT qualify the Dhan vendor: providerResponseTimestamp remains NOT_DECLARED, and interval coverage beyond 1D remains unobserved. W-17 stays NOT_VENDOR_QUALIFIED. (iii) The NSE bhavcopy carries no ISIN column; identity rests on the repository's Dhan scrip master resolving NSE/EQ/INFY to security id 1594, plus the declared target identity INE009A01021.",
+  "regrades": [
+    {
+      "exchange": "NSE",
+      "date": "2026-11-26",
+      "fromEvidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+      "toEvidenceGrade": "DATED_REPORT_ARTIFACT",
+      "datedArtifact": {
+        "file": "sec_bhavdata_full_26112026.csv",
+        "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112026.csv",
+        "httpStatus": 200,
+        "sha256": "2d3a4b9cc4bfff78e95e0a1cbb22529c58bef522fdbfd461804eefe52e387ab8",
+        "bytes": 403413,
+        "retrievedOn": "2026-12-03",
+        "retrievedOnUtc": "2026-12-03T10:59:51.647Z",
+        "matchedRow": "INFY, EQ, 26-Nov-2026, 1130.00, 1151.00, 1185.00, 1148.30, 1183.00, 1183.00, 1165.78, 16676971, 194416.22, 247692, 9109014, 54.62",
+        "rowSelector": "SYMBOL=INFY, SERIES=EQ, DATE1=26-Nov-2026"
+      },
+      "reason": "Post-session confirmation: the 26-Nov-2026 session occurred and INFOSYS traded. NSE OPEN 1151.00 / HIGH 1185.00 / LOW 1148.30 / CLOSE 1183.00 / TTL_TRD_QNTY 16676971 equal the daemon's returned candle exactly (deltas 0.00, volume exact).",
+      "sourceSuffix": "NSE-DATED-REPORTS-20261203 [retrieved 2026-12-03T10:59:51.647Z] https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112026.csv sec_bhavdata_full_26112026.csv (sha256 2d3a4b9cc4bfff78e95e0a1cbb22529c58bef522fdbfd461804eefe52e387ab8); matched INFY/EQ row gives OPEN 1151.00, HIGH 1185.00, LOW 1148.30, CLOSE 1183.00, TTL_TRD_QNTY 16676971, identical to the daemon candle"
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-11-27",
+      "fromEvidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+      "toEvidenceGrade": "DATED_REPORT_ARTIFACT",
+      "datedArtifact": {
+        "file": "sec_bhavdata_full_27112026.csv",
+        "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_27112026.csv",
+        "httpStatus": 200,
+        "sha256": "784a7ca66cac4c398f8d9f4795f80321de98a5e954c7430e22c53c9ead024497",
+        "bytes": 403571,
+        "retrievedOn": "2026-12-03",
+        "retrievedOnUtc": "2026-12-03T10:59:53.664Z",
+        "matchedRow": "INFY, EQ, 27-Nov-2026, 1183.00, 1179.00, 1179.00, 1151.30, 1151.30, 1151.30, 1158.19, 10015114, 115994.15, 132855, 5891906, 58.83",
+        "rowSelector": "SYMBOL=INFY, SERIES=EQ, DATE1=27-Nov-2026"
+      },
+      "reason": "Post-session confirmation: the 27-Nov-2026 session occurred and INFOSYS traded. NSE OPEN 1179.00 / HIGH 1179.00 / LOW 1151.30 / CLOSE 1151.30 / TTL_TRD_QNTY 10015114 equal the daemon's returned candle exactly. The file's PREV_CLOSE 1183.00 equals the 26-Nov CLOSE, so the two files describe consecutive sessions with no intervening session.",
+      "sourceSuffix": "NSE-DATED-REPORTS-20261203 [retrieved 2026-12-03T10:59:53.664Z] https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_27112026.csv sec_bhavdata_full_27112026.csv (sha256 784a7ca66cac4c398f8d9f4795f80321de98a5e954c7430e22c53c9ead024497); matched INFY/EQ row gives OPEN 1179.00, HIGH 1179.00, LOW 1151.30, CLOSE 1151.30, TTL_TRD_QNTY 10015114, identical to the daemon candle"
+    }
+  ],
+  "postSessionConfirmedDates": ["2026-11-26", "2026-11-27"],
+  "sources": [
+    {
+      "id": "NSE-DATED-REPORTS-20261203",
+      "exchange": "NSE",
+      "publicationDate": null,
+      "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112026.csv",
+      "finding": "Official NSE full security-wise bhavcopy for 26-Nov-2026, retrieved 2026-12-03T10:59:51.647Z, HTTP 200, 403413 bytes, sha256 2d3a4b9cc4bfff78e95e0a1cbb22529c58bef522fdbfd461804eefe52e387ab8. Column set: SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER. No ISIN column. The INFY/EQ row establishes that the security traded and supplies its five compared values. Companion file for 27-Nov-2026: sec_bhavdata_full_27112026.csv, retrieved 2026-12-03T10:59:53.664Z, HTTP 200, 403571 bytes, sha256 784a7ca66cac4c398f8d9f4795f80321de98a5e954c7430e22c53c9ead024497.",
+      "retrievedOn": "2026-12-03"
+    }
+  ]
+}

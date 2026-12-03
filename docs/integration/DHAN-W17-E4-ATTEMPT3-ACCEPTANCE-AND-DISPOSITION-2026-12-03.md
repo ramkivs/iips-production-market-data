@@ -283,8 +283,9 @@ with `DATE1` verified against the candle's IST date. Preserved in
 **2026-11-27 remains `UNRESOLVED`** — no comparison result has been reported for it. That is not
 evidence it did not trade.
 
-**C11 moves from `NOT_MET` to `PARTIALLY_MET`.** One of two dates is now confirmed. Qualification
-requires the full requested set, so **`NOT_VENDOR_QUALIFIED` stands and promotion is withheld.**
+**C11 moved `NOT_MET` → `PARTIALLY_MET` at this point** (one of two dates confirmed). It has since
+advanced to **`MET`** once the second date was confirmed — see §11.4. Qualification still stands
+withheld for reasons C11 never covered.
 
 The first run did **not** capture the file hash, byte count or header listing — those were added
 to the verifier afterwards. The record marks them `null` rather than reconstructing them, and the
@@ -307,8 +308,51 @@ cannot throw on empty, null or culture-formatted input.
 Both are now covered by regression tests asserting the epoch/instant mapping, that a text search
 provably cannot match the wire form, and that no `>` alignment specifier exists anywhere.
 
-**Disposition unchanged:** `OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED`,
-`NOT_VENDOR_QUALIFIED`.
+### 11.4 Both dates confirmed — C11 MET, calendar re-graded
+
+The second verification run reached both official files and matched **all ten compared fields**
+with zero deltas:
+
+| Date | File | SHA-256 | Result |
+|---|---|---|---|
+| 2026-11-26 | `sec_bhavdata_full_26112026.csv` (403,413 B, HTTP 200) | `2d3a4b9c…387ab8` | **MATCH** all 5 |
+| 2026-11-27 | `sec_bhavdata_full_27112026.csv` (403,571 B, HTTP 200) | `784a7ca6…024497` | **MATCH** all 5 |
+
+The 27-Nov file's `PREV_CLOSE` of `1183.00` equals the 26-Nov file's `CLOSE`, so the two files
+describe **consecutive sessions with none intervening** — an independent check on the requested
+window and its exclusive upper bound.
+
+**Governed re-grade performed.** `.4` and `.5` both preserved forward rows byte-for-byte because
+no row change was authorised. Now one is, and the generator previously had **no way to express
+it** — it hard-refuses any prior-row change ("Extensions add, they never rewrite"). Rather than
+hand-edit a row and make the change invisible, the generator gained a narrow re-grade path:
+advance-only ladder, dated artifact with SHA-256 mandatory, `from` must match the row, every
+non-grade field frozen, `--check` reproducible. All six refusals are tested, including a proof
+that a downgrade cannot be expressed.
+
+New snapshot `calendars/ipd-equity-2026.v2026-12-03.6.json`: **2 rows changed**, **only**
+`evidenceGrade` and `source`, `status`/`sessions`/`dayKind`/coverage byte-identical, 39 sources
+preserved and 1 appended. See `IIPS-W06-NSE-1127-POSTSESSION-REGRADE-2026-12-03.md`.
+
+**C11: `PARTIALLY_MET` → `MET`.** Both requested dates are independently confirmed.
+
+**Qualification is still withheld, and this is the important part.** All three *recorded*
+qualification conditions are now met, yet the vendor is not qualified, because those three
+conditions were never sufficient:
+
+- **C9** — `dailyFreshness` cannot affirmatively qualify a historical window. For a past date the
+  verdict is arithmetic (`age = completedTradingDays × 86400`, which exceeds the `2×` suppression
+  bound by construction). To turn C9 into an affirmative result the question must change: it needs
+  a **live D01 quote-path** observation in an open session returning `GOOD`. That is the D01
+  clock-skew acceptance case, not a historical-wire case.
+- **C10** — partially met. `providerResponseTimestamp` is `NOT_DECLARED` on every response, so
+  vendor-side availability is unmeasurable; `revision.state` is `BASELINE` with no prior digest,
+  so retention/restatement is untested; `isAdjusted` is reported but never validated.
+- **C12** — vendor qualification additionally requires interval coverage beyond `1D`. None of
+  `5m`, `1h`, `1d` has an observed request/response pair.
+
+**Disposition:** `OBSERVED — WIRE VERIFIED — DAILY DATES CORROBORATED`,
+`NOT_VENDOR_QUALIFIED`, promotion withheld.
 
 ---
 

@@ -88,26 +88,34 @@ describe('W-17 E4 — attempt 3 cross-reference fidelity', () => {
 });
 
 describe('W-17 E4 — acceptance disposition does not overclaim', () => {
-  it('keeps qualification withheld', () => {
+  it('keeps qualification withheld even with C11 met', () => {
     assert.equal(acceptance.qualification, 'NOT_VENDOR_QUALIFIED');
     assert.equal(acceptance.disposition.qualification, 'NOT_VENDOR_QUALIFIED');
     assert.equal(acceptance.disposition.promotion, 'WITHHELD');
     assert.equal(manifest.crossReference.attempt3.qualification, 'NOT_VENDOR_QUALIFIED');
   });
 
-  it('closes VL-RAW-01 but leaves traded-session confirmation open', () => {
+  it('closes VL-RAW-01 and now meets traded-session confirmation', () => {
     assert.equal(acceptance.vlRaw01.decision, 'CLOSED');
     const c11 = acceptance.criterionAssessment.find((c: any) => c.id === 'C11');
-    assert.equal(c11.status, 'NOT_MET');
+    assert.equal(c11.status, 'MET', 'both dates are confirmed against official NSE files');
+    // C12 vendor qualification is still NOT met - confirming the data does not qualify the vendor.
     const c12 = acceptance.criterionAssessment.find((c: any) => c.id === 'C12');
     assert.equal(c12.status, 'NOT_MET');
   });
 
-  it('counts exactly two of three qualification conditions met', () => {
+  it('counts all three qualification conditions met, yet still withholds qualification', () => {
+    // All three of the RECORDED conditions are now met. Qualification is withheld anyway,
+    // because those three conditions were never the whole story: interval coverage beyond 1D
+    // is unobserved and providerResponseTimestamp is never declared. This is the distinction
+    // between "the three boxes are ticked" and "the vendor is qualified".
     const conds = acceptance.criterionAssessment.find((c: any) => c.id === 'C12').qualificationConditions;
     assert.equal(conds.length, 3);
-    assert.equal(conds.filter((c: any) => c.met).length, 2);
-    assert.equal(conds.find((c: any) => /traded/i.test(c.condition)).met, false);
+    assert.equal(conds.filter((c: any) => c.met).length, 3);
+    const c12 = acceptance.criterionAssessment.find((c: any) => c.id === 'C12');
+    assert.equal(c12.status, 'NOT_MET');
+    assert.equal(acceptance.qualification, 'NOT_VENDOR_QUALIFIED');
+    assert.equal(acceptance.disposition.promotion, 'WITHHELD');
   });
 
   it('treats dailyFreshness UNAVAILABLE as expected behaviour, never as a qualification', () => {
