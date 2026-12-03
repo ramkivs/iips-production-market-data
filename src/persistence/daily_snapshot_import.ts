@@ -48,11 +48,15 @@ import {
 } from './portfolio_store.js';
 import {
   computeBrokerImportProvenance,
-  mapBrokerImportHoldings,
+  countBrokerImportQualification,
+  describeBrokerImportQualificationSources,
+  mapBrokerImportHoldingsWithQualification,
+  summarizeBrokerImportQualification,
   type BrokerImportWriter,
   type MapBrokerImportHoldingsOptions,
   type ResolvedBrokerImportHolding,
 } from './brokerImportPersistence.js';
+import type { BrokerImportQualificationHoldingRecord } from './portfolio_store.js';
 import {
   findDuplicateSymbols,
   reconcileFullSnapshot,
@@ -177,6 +181,7 @@ function priorObservedFromHoldings(holdings: readonly HoldingInput[]): PriorObse
     lineageDigest: holding.lineageDigest,
     identityStatus: holding.identityStatus ?? null,
     resolutionDisposition: holding.resolutionDisposition ?? null,
+    ...(holding.exchange ? { exchange: holding.exchange } : {}),
     securityIdentity: holding.securityIdentity ?? null,
     dpQty: holding.dpQty ?? null,
     availableQty: holding.availableQty ?? null,
@@ -339,8 +344,14 @@ export function persistDailySnapshot(
   }
 
   // --- Commit --------------------------------------------------------------
-  const mapped = mapBrokerImportHoldings(resolved, options.mapOptions ?? {});
+  // The mapping keeps, for every observed row, what the security-identity step
+  // decided and why (the same governed P04 → P7 qualification the plain import
+  // path uses). The outcome is retained durably below, never dropped.
+  const mapOptions = options.mapOptions ?? {};
+  const { holdings: mapped, qualification: observedQualification } =
+    mapBrokerImportHoldingsWithQualification(resolved, mapOptions);
   const provenanceDigest = computeBrokerImportProvenance(request);
+  const qualificationSources = describeBrokerImportQualificationSources(mapOptions);
   const acceptingPartially = unresolved.length > 0;
   const snapshotState: BrokerSnapshotState = acceptingPartially ? 'PARTIALLY_ACCEPTED' : 'ACCEPTED';
 
@@ -385,6 +396,9 @@ export function persistDailySnapshot(
       lineageDigest: holding.lineageDigest,
       identityStatus: holding.identityStatus ?? 'RESOLVED',
       resolutionDisposition: holding.resolutionDisposition ?? 'CANONICAL_P04',
+      // Observed rows carry the exchange the broker file reported; a carried-
+      // forward row keeps the exchange of its last observation, unchanged.
+      ...(holding.exchange ? { exchange: holding.exchange } : {}),
       securityIdentity: (holding.securityIdentity ?? null) as HoldingInput['securityIdentity'],
       dpQty: holding.dpQty ?? null,
       availableQty: holding.availableQty ?? null,
@@ -393,6 +407,35 @@ export function persistDailySnapshot(
       reconciliationState: holding.reconciliationState,
       carriedForward: holding.carriedForward,
     }));
+
+    // Per-holding qualification evidence for EVERY holding this revision
+    // persists, so the existing retention mechanism's coverage invariant holds:
+    //   - observed rows keep the exact mapping qualification outcome;
+    //   - a carried-forward row was not observed today and is not re-qualified.
+    //     Its carried security identity (if any) is stated as stored-but-not-
+    //     qualified-by-this-import; with no carried identity it is unresolved
+    //     for the explicit reason that the broker did not report it today.
+    const observedBySymbol = new Map(observedQualification.map((q) => [q.symbol, q]));
+    const qualification: BrokerImportQualificationHoldingRecord[] = reconciled.holdings.map((reconciledHolding, index) => {
+      if (!reconciledHolding.carriedForward) {
+        return observedBySymbol.get(reconciledHolding.symbol) as BrokerImportQualificationHoldingRecord;
+      }
+      const carriedIdentity = holdings[index].securityIdentity ?? null;
+      return {
+        symbol: reconciledHolding.symbol,
+        lineageDigest: reconciledHolding.lineageDigest,
+        companyId: reconciledHolding.companyId,
+        securityIdentityStatus: carriedIdentity ? 'BROKER_SUPPLIED_UNQUALIFIED' : 'UNRESOLVED',
+        qualificationAttempted: false,
+        reason: carriedIdentity ? null : 'CARRIED_FORWARD_NOT_OBSERVED',
+        details: 'Carried forward from the last observation; absent from this snapshot and not re-qualified.',
+        securityId: carriedIdentity ? carriedIdentity.securityId : null,
+        observedIsin: null,
+        observedExchange: null,
+        observedSeries: null,
+      };
+    });
+    const qualificationCounts = countBrokerImportQualification(qualification);
 
     const storeRequest: PortfolioSaveRequest = {
       holdings,
@@ -432,8 +475,40 @@ export function persistDailySnapshot(
         importId,
         snapshotState,
         unresolvedCount: unresolved.length,
+        securityIdentityQualification: summarizeBrokerImportQualification(
+          observedQualification,
+          countBrokerImportQualification(observedQualification),
+          qualificationSources,
+          'SUBMITTED_ROWS_NO_REVISION_WRITTEN',
+          'NOT_RECORDED_NO_REVISION',
+        ),
       };
     }
+
+    // Retain the per-holding qualification evidence in the SAME transaction as
+    // the revision, through the existing mechanism: the record and the revision
+    // commit or roll back together, so a revision is never committed with its
+    // qualification outcome lost. A writer without the durable record surface
+    // omits it and the summary says so.
+    let durableRecord: 'RECORDED' | 'NOT_SUPPORTED_BY_WRITER' = 'NOT_SUPPORTED_BY_WRITER';
+    if (typeof transactionWriter.recordBrokerImportQualification === 'function') {
+      transactionWriter.recordBrokerImportQualification(owner, request.portfolioId, revision, {
+        contentDigest: request.contentDigest,
+        provenanceDigest,
+        importedAt: request.importedAt,
+        sources: qualificationSources,
+        counts: qualificationCounts,
+        holdings: qualification,
+      });
+      durableRecord = 'RECORDED';
+    }
+    const securityIdentityQualification = summarizeBrokerImportQualification(
+      qualification,
+      qualificationCounts,
+      qualificationSources,
+      'COMMITTED_REVISION',
+      durableRecord,
+    );
 
     const recordedEvidence = recordUnresolvedEvidence(
       db,
@@ -463,6 +538,7 @@ export function persistDailySnapshot(
       snapshotState,
       unresolvedCount: unresolved.length,
       reconciliation: summariseReconciliation(reconciled),
+      securityIdentityQualification,
     };
   };
 

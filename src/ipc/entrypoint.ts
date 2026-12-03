@@ -2,6 +2,7 @@ import { ClassPJournal, CLASS_P_DIRECTORY_SETTING } from './classPJournal.js';
 import { migration006PortfolioRestore } from '../persistence/migrations/006_portfolio_restore.js';
 import { migration007DailySnapshotObservations } from '../persistence/migrations/007_daily_snapshot_observations.js';
 import { migration008UnresolvedImportEvidence } from '../persistence/migrations/008_unresolved_import_evidence.js';
+import { migration009HoldingExchange } from '../persistence/migrations/009_holding_exchange.js';
 /**
  * Gate 3 — process entrypoint (act §4.2 item 14; C2/C5.3; T-E).
  *
@@ -55,6 +56,7 @@ export const GATE3_MIGRATIONS: readonly Migration[] = [
   migration006PortfolioRestore,
   migration007DailySnapshotObservations,
   migration008UnresolvedImportEvidence,
+  migration009HoldingExchange,
 ];
 
 export type StartupPhase = 'validate' | 'connect' | 'migrate' | 'verify' | 'diagnostics' | 'compose' | 'bind';

@@ -53,6 +53,40 @@ describe('WS-B / P07 Data Quality Framework & Anomaly Rules', () => {
     });
     assert.ok(spike.categories.includes('CORPORATE_ACTION_UNADJUSTED_SPIKE'));
 
+    // 9b. EXACTLY -50% IS A 2:1 SPLIT (or 1:1 bonus) AND MUST BE FLAGGED.
+    // 2026-12-03 regression: the bound was strict `> 0.5`, so the single most common
+    // Indian corporate action fell through. 100 -> 50 is exactly 0.5.
+    for (const prevClose of [100, 1000, 1480.5, 1551]) {
+      const halved = detector.evaluatePayload({ ltp: prevClose / 2 }, {
+        expectedDomain: 'D01_QUOTES',
+        previousClose: prevClose,
+        currentPrice: prevClose / 2,
+        isCorporateActionAdjusted: false,
+      });
+      assert.ok(
+        halved.categories.includes('CORPORATE_ACTION_UNADJUSTED_SPIKE'),
+        `a 2:1 split (${prevClose} -> ${prevClose / 2}) must be flagged`
+      );
+    }
+
+    // 9c. The bound is not widened into noise: 49.9% still must NOT be flagged.
+    const under = detector.evaluatePayload({ ltp: 50.1 }, {
+      expectedDomain: 'D01_QUOTES',
+      previousClose: 100,
+      currentPrice: 50.1,
+      isCorporateActionAdjusted: false,
+    });
+    assert.equal(under.categories.includes('CORPORATE_ACTION_UNADJUSTED_SPIKE'), false);
+
+    // 9d. A genuinely adjusted series is never flagged, even at -50%.
+    const adjusted = detector.evaluatePayload({ ltp: 50 }, {
+      expectedDomain: 'D01_QUOTES',
+      previousClose: 100,
+      currentPrice: 50,
+      isCorporateActionAdjusted: true,
+    });
+    assert.equal(adjusted.categories.includes('CORPORATE_ACTION_UNADJUSTED_SPIKE'), false);
+
     // 10. UNRECOGNIZED_ENUM_OR_CODE
     assert.ok(detector.evaluatePayload({ exchange: 'NASDAQ' }, { expectedDomain: 'D01_QUOTES' }).categories.includes('UNRECOGNIZED_ENUM_OR_CODE'));
 

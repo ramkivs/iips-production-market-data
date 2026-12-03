@@ -221,7 +221,7 @@ export type BrokerImportSecurityIdentityStatus =
 /**
  * Why a holding has no qualified security identity. The first eleven values
  * are the typed reasons of `qualifyHoldingSecurityIdentity`, passed through
- * unchanged. The last two are set by the import mapping when qualification was
+ * unchanged. The last three are set by the import mapping when qualification was
  * not attempted.
  */
 export type BrokerImportSecurityIdentityReason =
@@ -237,7 +237,14 @@ export type BrokerImportSecurityIdentityReason =
   | 'EXCHANGE_MISMATCH'
   | 'STALE_SOURCE_EVIDENCE'
   | 'MISSING_EXCHANGE'
-  | 'IDENTITY_SOURCES_NOT_COMPOSED';
+  | 'IDENTITY_SOURCES_NOT_COMPOSED'
+  /**
+   * A daily-snapshot row carried forward because it was absent from the latest
+   * snapshot and it holds no stored security identity. Qualification was not
+   * attempted for it today: the broker did not report it, so there is no
+   * observation to qualify. Its last observed values are retained unchanged.
+   */
+  | 'CARRIED_FORWARD_NOT_OBSERVED';
 
 /** The identity sources in force when the qualification was computed. */
 export interface BrokerImportQualificationSources {

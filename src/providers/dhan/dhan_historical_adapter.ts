@@ -1,3 +1,11 @@
+import {
+  assessDailyBarPublication,
+  assessDailySeries,
+  verifyLatestCompletedSession,
+  type DailyBarFreshnessVerdict,
+  type DailySeriesAssessment,
+  type LatestCompletedSessionCheck,
+} from '../../quality/daily_bar_freshness.js';
 import { evaluateFreshness, type FreshnessEvaluationResult } from '../../quality/freshness_evaluator.js';
 import { istDate, parseTradingCalendar, type TradingCalendar } from '../../quality/trading_calendar.js';
 /**
@@ -52,6 +60,34 @@ export interface DhanHistoricalNormalizationResult {
    * the governed path, in which case every instant stays explicitly unknown.
    */
   provenance?: DhanHistoricalProvenance | null;
+  /**
+   * W-17 E4 / C10: calendar-based completeness for a DAILY series.
+   *
+   * Present only for `1D` with a configured trading calendar, because completeness is
+   * only definable against a session calendar. This is a statement about the REQUESTED
+   * WINDOW only; it never upgrades `coverageClaim`, which stays unverified platform-wide.
+   */
+  dailyCompleteness?: DailySeriesAssessment;
+  /**
+   * W-17 E4 / C9: whether the newest COMPLETED session's bar is held, and whether its
+   * absence (if any) is still inside the declared publication tolerance.
+   */
+  latestCompletedSession?: LatestCompletedSessionCheck;
+  /**
+   * W-17 E4 / C9: per-bar publication verdict, measured from the exchange SESSION CLOSE.
+   *
+   * This is the question `dailyFreshness` cannot answer: `dailyFreshness` reports how old
+   * the bar is (always >2 completed trading days for a historical window, hence always
+   * UNAVAILABLE), whereas this reports whether the bar was due and whether it arrived.
+   */
+  dailyPublication?: readonly DailyBarFreshnessVerdict[];
+  /**
+   * Correlation id binding this normalized observation to its raw vendor exchange.
+   *
+   * Present only when the caller supplied one. It is an EVIDENCE JOIN KEY, not market
+   * data: it never participates in normalization, digesting or identity resolution.
+   */
+  correlationId?: string;
 }
 
 /**
@@ -185,6 +221,30 @@ export function normalizeDhanHistoricalToCandles(params: {
       });
       return { ...assessment, ageSeconds: Number.isFinite(assessment.ageSeconds) ? assessment.ageSeconds : null };
     }) } : {}),
+    // C9/C10: completeness and publication are assessed against the SAME governed calendar
+    // and the SAME evaluation instant as `dailyFreshness`, so the three can never disagree
+    // about which calendar version or which "now" they describe.
+    ...(params.tradingCalendar && interval === '1D' ? (() => {
+      const exchange = mapping.exchangeSegment === 'NSE_EQ' ? ('NSE' as const) : ('BSE' as const);
+      const evaluationTime = params.evaluationTime ?? '';
+      const held = new Set(candles.map(c => istDate(Date.parse(c.candleStart))));
+      return {
+        dailyCompleteness: assessDailySeries({
+          candles, fromDate: params.fromDate, toDate: params.toDate,
+          calendar: params.tradingCalendar!, exchange,
+        }),
+        latestCompletedSession: verifyLatestCompletedSession({
+          candles, evaluationTime, calendar: params.tradingCalendar!, exchange,
+        }),
+        dailyPublication: candles.map(c => assessDailyBarPublication({
+          date: istDate(Date.parse(c.candleStart)),
+          barPresent: held.has(istDate(Date.parse(c.candleStart))),
+          evaluationTime,
+          calendar: params.tradingCalendar!,
+          exchange,
+        })),
+      };
+    })() : {}),
   });
 }
 
@@ -205,7 +265,17 @@ export class DhanHistoricalAdapter {
 
   public async fetchDailyCandles(
     request: DhanHistoricalRequest,
-    options?: { priorContentDigest?: string | null }
+    options?: {
+      priorContentDigest?: string | null;
+      /**
+       * Correlation id for raw exchange capture.
+       *
+       * Threaded through to `executeJsonPost` so the raw transport document and the
+       * normalized observation carry the SAME identifier. Supplied by the caller that
+       * already owns one (the W-24 actionId at the daemon boundary).
+       */
+      correlationId?: string;
+    }
   ): Promise<DhanResult<DhanHistoricalNormalizationResult>> {
     const range = validateDhanHistoricalRequest(request);
     if (!range.ok) return range;
@@ -231,7 +301,10 @@ export class DhanHistoricalAdapter {
         fromDate: range.value.fromDate,
         toDate: range.value.toDate,
       }),
-      { deferSuccessRecording: true }
+      {
+        deferSuccessRecording: true,
+        ...(options?.correlationId !== undefined ? { correlationId: options.correlationId } : {}),
+      }
     );
     if (!call.ok) return call;
 
@@ -271,6 +344,10 @@ export class DhanHistoricalAdapter {
     }
 
     this.client.getStateRecorder().recordSuccess({ at, latencyMs });
-    return normalized;
+    // Echo the correlation id so the caller can join this normalized observation to
+    // the raw exchange the transport captured. Absent when the caller supplied none.
+    return options?.correlationId !== undefined
+      ? { ...normalized, value: { ...normalized.value, correlationId: options.correlationId } }
+      : normalized;
   }
 }

@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-CA-INFY-BONUS-20180904",
+  "revision": "2026-12-03.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "purpose": "The governed corporate-action event for observation O3. Exists so the adjustment verdict rests on a dated, multi-sourced event rather than on a scraped date. This record does NOT authorise any vendor request.",
+  "instrument": {
+    "companyId": "EQ_INFY_IN",
+    "nseSymbol": "INFY",
+    "bseCode": "500209",
+    "exchangeSegment": "NSE_EQ",
+    "isin": "INE009A01021",
+    "dhanSecurityId": "1594",
+    "canonicalSecurityId": "ISIN:INE009A01021:EQ"
+  },
+  "event": {
+    "actionType": "BONUS",
+    "exDate": "2018-09-04",
+    "recordDate": "2018-09-05",
+    "announcementDate": "2018-07-13",
+    "shareholderApprovalDate": "2018-08-22",
+    "ratioNumerator": 1,
+    "ratioDenominator": 1,
+    "ratioDescription": "1 bonus equity share for every 1 equity share held",
+    "ratioBasis": "bonus shares : shares held",
+    "adjustmentFactor": 0.5,
+    "adjustmentFactorDerivation": "D04 multiplier convention: adjustmentFactor is MULTIPLIED into an unadjusted price (adjustHistoricalPrice = price * factor). For a bonus of A:B the multiplier is B/(A+B), so a 1:1 bonus gives 1/2 = 0.5. NSE publishes the RECIPROCAL (2, = (A+B)/B) and DIVIDES by it; the two conventions use opposite operations and must never be mixed.",
+    "purpose": "25th year of the company's public listing in India, and to increase share liquidity.",
+    "nsePublishedFactor": 2,
+    "nsePublishedFactorDerivation": "(A+B)/B = 2 for a 1:1 bonus, published for the F&O contract adjustment.",
+    "conventionWarning": "This record stores the D04 MULTIPLIER (0.5). Using the NSE published factor (2) in a multiply-position would invert every adjustment verdict."
+  },
+  "authoritativeEvidence": [
+    {
+      "source": "Business Standard",
+      "kind": "CONTEMPORANEOUS_NEWS",
+      "url": "https://www.business-standard.com/article/markets/infosys-gains-on-fixing-record-date-for-1-1-bonus-118082700130_1.html",
+      "publishedOn": "2018-08-27",
+      "states": "Fixed September 5, 2018 as record date; stock will turn ex-date for bonus shares on September 4, 2018."
+    },
+    {
+      "source": "Business Standard",
+      "kind": "CONTEMPORANEOUS_NEWS",
+      "url": "https://www.business-standard.com/article/markets/infosys-turns-ex-date-for-1-1-bonus-stock-hits-new-high-118090400132_1.html",
+      "publishedOn": "2018-09-04",
+      "states": "Trading ex-date for 1:1 bonus issue on 4 September 2018; record date 5 September 2018."
+    },
+    {
+      "source": "The Hindu BusinessLine",
+      "kind": "CONTEMPORANEOUS_NEWS",
+      "url": "https://www.thehindubusinessline.com/markets/stock-markets/infosys-to-turn-ex-bonus-on-tuesday/article24834413.ece",
+      "publishedOn": "2018-08-31",
+      "states": "Stock will turn ex-date for bonus issue (1:1) on September 4 (Tuesday); record date September 5, 2018; eighth bonus issue since listing."
+    },
+    {
+      "source": "Economic Times",
+      "kind": "CORPORATE_ACTION_TABLE",
+      "url": "https://economictimes.indiatimes.com/infosys-ltd/infocompanybonus/companyid-10960.cms",
+      "states": "Announcement 13/07/2018, bonus ratio 1:1, record date 05/09/2018, ex-bonus date 04/09/2018. Carries ISIN INE009A01021."
+    },
+    {
+      "source": "Trendlyne",
+      "kind": "CORPORATE_ACTION_TABLE",
+      "url": "https://trendlyne.com/equity/Bonus/INFY/630/infosys-ltd-bonus/",
+      "states": "Ex-date 04 Sep 2018, ratio 1:1, record date 05 Sep 2018."
+    },
+    {
+      "source": "Moneycontrol",
+      "kind": "CORPORATE_ACTION_TABLE",
+      "url": "https://www.moneycontrol.com/company-facts/infosys/bonus/IT/",
+      "states": "Announcement 13 Jul 2018, ex-bonus 04 Sep 2018, ratio 1:1."
+    },
+    {
+      "source": "Zerodha (F&O adjustment note, NSE circular referenced)",
+      "kind": "ADJUSTMENT_FACTOR_STATEMENT",
+      "url": "https://tradingqna.com/t/infosys-goes-ex-bonus-in-the-ratio-1-1-on-september-04-2018-here-s-how-it-impacts-your-equity-holdings-and-f-o-positions/45501",
+      "publishedOn": "2018-08-27",
+      "states": "Adjustment factor for a bonus of A:B is (A+B)/B; for INFY that is (1+1)/1 = 2. A holding at an average price of 1400 becomes 700 per share."
+    },
+    {
+      "source": "Infosys investor FAQ",
+      "kind": "COMPANY_PRIMARY",
+      "url": "https://www.infosys.com/investors/shareholder-services/faqs.html",
+      "states": "Bonus issue history records a 1:1 bonus in the fiscal year following the 2015 event; stock split 2 for 1 in fiscal 2000; 'all the above data is unadjusted for issue of stock split and bonus shares' applies to the share-capital series, not to prices."
+    }
+  ],
+  "crossChecks": {
+    "sourcesAgreeingOnExDate": 6,
+    "sourcesAgreeingOnRecordDate": 6,
+    "sourcesAgreeingOnRatio": 7,
+    "disagreements": [
+      {
+        "field": "recordDate",
+        "detail": "BSE's corporate-action page briefly showed 04-Sep-2018 before the company revised it to 05-Sep-2018 within hours of announcing. Contemporaneous commentary documents the revision explicitly. The governed record uses 05-Sep-2018, which the company, ET, Trendlyne, Business Standard and BusinessLine all state.",
+        "impact": "NONE on the ex-date or the adjustment factor, which are the only fields the assessment uses."
+      }
+    ]
+  },
+  "priceEvidence": {
+    "note": "Cumulative close the day before the ex-date, from contemporaneous reporting. Used ONLY as a plausibility cross-check on any returned series; it is not a substitute for the observation.",
+    "cumCloseBeforeBonus": 1434.25,
+    "cumCloseSource": "Moneycontrol, 4 Sep 2018: 'After the adjustment, the stock price halved from its previous closing value of Rs 1,434.25.'",
+    "expectedUnadjustedExCloseApprox": 717.13,
+    "observedExSessionClose": {
+      "nse": 737.15,
+      "bse": 735.65,
+      "source": "DNA India, 4 Sep 2018: closed 737.15 on NSE, 735.65 on BSE"
+    },
+    "interpretation": "The exchange session on the ex-date closed near half the previous close, which is what a real 1:1 bonus does to the RAW price. This is evidence about the MARKET, not about the vendor's series."
+  },
+  "dhanAdjustmentPolicy": {
+    "claim": "Dhan states that daily historical data from its Data API IS adjusted for corporate actions such as bonuses and splits.",
+    "url": "https://dhan.co/support/platforms/dhanhq-api/is-the-historical-data-from-dhans-data-api-adjusted-for-corporate-actions-like-bonuses-and-splits/",
+    "classification": "VENDOR_DOCUMENTED_NOT_MEASURED",
+    "consequence": "This is exactly the proposition O3 exists to test. A vendor FAQ is a marketing-support statement, not an observation: it may be stale, may apply only to recent history, or may apply to splits but not bonuses. It MUST NOT be treated as established until a returned series demonstrates it on a known event.",
+    "noteOnRevision": "Dhan's documentation has changed shape across API versions, so this statement's applicability to the exact endpoint and interval in use is itself unverified."
+  },
+  "reachability": {
+    "assessedOn": "2026-12-03",
+    "ipdMaxWindowDays": 1825,
+    "vendorDocumentedLookbackYears": 5,
+    "vendorLookbackFrom": "2021-12-03",
+    "earliestReachableDate": "2021-12-03",
+    "exDateAgeDays": 3012,
+    "shortfallDays": 1186,
+    "verdict": "BLOCKED_BY_VENDOR_RETENTION_ONLY",
+    "blockingWalls": [
+      "VENDOR retENTION (the substantive blocker): Dhan documents a 5-year retention window for its Data APIs, and a Dhan principal has stated 'Historical data for Dhan Data APIs are available for period of 5 years'. The cutoff as of 2026-12-03 is 2021-12-03, so the 2018-09-04 event lies 1186 days beyond it. This is DOCUMENTED, not measured by IIPS, and is the honest reason the observation is blocked.",
+      "NOT A BLOCKER - corrected during implementation: IPD's DHAN_MAX_HISTORICAL_WINDOW_DAYS = 1825 bounds the SPAN of a single request, not the AGE of the data. A window of 2018-08-30..2018-09-06 spans 8 days and passes it comfortably. The first draft of this record wrongly listed it as a second blocker."
+    ],
+    "consequence": "The single unresolved question is whether the vendor actually retains 2018 daily data. That is cheaply falsifiable: a 2018 request either returns bars or does not. Because vendor retention is documented rather than measured, the observation is BLOCKED rather than proven impossible, and one authorised request would settle it.",
+    "correction": "The initial reachability assessment claimed IPD's 1825-day constant also blocked the window. That was wrong: the constant is a SPAN bound enforced in validateDhanHistoricalRequest, and there is no age or lookback check anywhere in IPD. The unit test now asserts both facts so the claim cannot silently return."
+  },
+  "status": "GOVERNED_EVENT_ESTABLISHED_OBSERVATION_BLOCKED",
+  "noVendorActivityByThisRecord": {
+    "liveRequestPerformed": false,
+    "credentialReadPerformed": false,
+    "daemonStarted": false,
+    "quotaConsumed": 0
+  },
+  "conventionNote": "Discovered during O3 implementation: the repository's D04 convention and NSE's published factor are reciprocal. The first implementation of src/quality/corporate_action_adjustment.ts mixed them and inverted both the adjusted/unadjusted discriminator and the return arithmetic. Tests caught it against the real 2018 prices; the convention is now stated explicitly in both the module and this record."
+}

@@ -131,12 +131,11 @@ describe('REG-06 durable PIT store — durability and restart recovery', () => {
     const ids = rows.map((row) => row.migration_id);
     assert.deepEqual(ids, PIT_MARKET_DATA_MIGRATIONS.map((m) => m.id));
 
-    // The Gate 3 / Gate A' migration set is 001-004 plus the single authorized
-    // additive 005_holding_security_identity (G-2 durable holding identity).
-    // This PIT store must not have extended it.
-    // 001..004 plus the authorized additive 005/006 and the additive daily
-    // snapshot migrations 007/008. This PIT store still owns its own ledger.
-    assert.equal(GATE3_MIGRATIONS.length, 8);
+    // The Gate 3 / Gate A' migration set is 001-004 plus the authorized additive
+    // 005/006, the additive daily-snapshot migrations 007/008 and the additive
+    // listing-exchange migration 009. This PIT store must not have extended it
+    // and still owns its own ledger.
+    assert.equal(GATE3_MIGRATIONS.length, 9);
     assert.deepEqual(GATE3_MIGRATIONS.slice(0, 6).map((m) => m.id), [
       '001_initial_schema',
       '002_audit_event_sequence',

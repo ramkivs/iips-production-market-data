@@ -818,6 +818,14 @@ function mapBrokerImportHoldingsBeforeTheChange(
         lineageDigest: h.lineageDigest,
         identityStatus: h.identityStatus,
         resolutionDisposition: h.resolutionDisposition,
+        // PRESENT ON CURRENT `main` (exchange-persistence correction): the
+        // listing exchange the row carried passes through verbatim, absent
+        // staying absent. The reference copy predated the correction and
+        // omitted it, which would make this disagree on every row that carries
+        // an exchange for a reason unrelated to the qualification record. It is
+        // carried here unchanged so the copy remains "current main minus only
+        // the qualification record".
+        ...(h.exchange ? { exchange: h.exchange } : {}),
         securityIdentity,
         // PRESENT ON CURRENT `main` (PR #177): the four broker-reported daily
         // fields pass through verbatim, `undefined` kept as `null`. The

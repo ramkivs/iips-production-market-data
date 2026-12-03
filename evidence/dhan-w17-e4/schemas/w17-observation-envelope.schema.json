@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iips.local/schemas/w17-observation-envelope.schema.json",
+  "title": "DHAN W-17 / E4 observation envelope",
+  "description": "Shape of one W-17 historical wire observation. Deliberately distinct from capture-template.json, which the merged W-17 record states is absent and out of scope. This schema is the validation contract for observations/*.json.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "recordId",
+    "observationId",
+    "generatedAtUtc",
+    "vendorStatus",
+    "invocation",
+    "request",
+    "response",
+    "outcome",
+    "rawVendorCapture",
+    "calendarAttribution"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "recordId": { "const": "DHAN-W17-E4-OBSERVATION" },
+    "observationId": { "type": "string", "minLength": 1 },
+    "generatedAtUtc": { "type": "string", "format": "date-time" },
+    "repositoryHead": { "type": ["string", "null"] },
+    "vendorStatus": { "const": "NOT_VENDOR_QUALIFIED" },
+    "correlationId": { "type": "string", "description": "Join key between this normalized observation and the raw vendor exchange. Lowercase UUIDv4, sent as the W-24 X-IIPS-Action-Id." },
+    "invocation": {
+      "type": "object",
+      "required": ["route", "daemonBaseUrl", "interval", "requestsIssued", "retried"],
+      "properties": {
+        "route": { "const": "POST /v1/historical" },
+        "daemonBaseUrl": { "type": "string" },
+        "interval": { "enum": ["1m", "5m", "15m", "1h", "1D"] },
+        "authorizationFlag": { "type": "string" },
+        "requestsIssued": { "type": "integer", "minimum": 0, "maximum": 1 },
+        "retried": { "const": false }
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["daemonBoundBody", "daemonBoundBodySha256", "callerFromDate", "callerToDate", "vendorExclusiveToDate"],
+      "properties": {
+        "daemonBoundBody": { "type": "string", "minLength": 2 },
+        "daemonBoundBodySha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "callerFromDate": { "type": "string", "format": "date" },
+        "callerToDate": { "type": "string", "format": "date" },
+        "vendorExclusiveToDate": { "type": "string", "format": "date" },
+        "boundaryNote": { "type": "string" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["httpStatus", "durationMs", "body"],
+      "properties": {
+        "httpStatus": { "type": ["integer", "null"] },
+        "contentType": { "type": ["string", "null"] },
+        "durationMs": { "type": ["integer", "null"] },
+        "receivedAtUtc": { "type": ["string", "null"] },
+        "body": { "type": ["object", "null"] },
+        "bodyBytes": { "type": ["integer", "null"] },
+        "bodySha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "required": ["classification", "ok"],
+      "properties": {
+        "classification": {
+          "enum": [
+            "SUCCESS",
+            "GOVERNED_FAILURE",
+            "RATE_LIMITED",
+            "MALFORMED_RESPONSE",
+            "EXECUTION_FAILED",
+            "NOT_EXECUTED"
+          ]
+        },
+        "ok": { "type": "boolean" },
+        "failureCode": { "type": ["string", "null"] },
+        "failureMessage": { "type": ["string", "null"] },
+        "vendorHttpStatus": { "type": ["integer", "null"] }
+      }
+    },
+    "rawVendorCapture": {
+      "type": "object",
+      "description": "Raw vendor exchange(s) captured by the DAEMON at its transport seam and joined to this observation by correlationId. Separate artifacts from the normalized observation, each with its own digest.",
+      "required": ["available"],
+      "properties": {
+        "available": { "type": "boolean", "description": "True only when at least one capture matched this observation's correlationId." },
+        "reason": { "type": "string" },
+        "captureRoot": { "type": "string" },
+        "correlationId": { "type": ["string", "null"] },
+        "exchangeCount": { "type": "integer", "minimum": 0 },
+        "vendorHttpStatusFromCapture": { "type": ["integer", "null"], "description": "Original vendor status recovered from the capture, independent of the daemon's mapping." },
+        "exchanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["file", "digestVerification"],
+            "properties": {
+              "file": { "type": "string" },
+              "fileSha256": { "type": ["string", "null"] },
+              "exchangeSequence": { "type": ["integer", "null"], "description": "Orders exchanges when one correlationId spans several attempts (e.g. a 401 and its bounded retry)." },
+              "capturedAtUtc": { "type": ["string", "null"] },
+              "outcome": { "enum": ["RESPONSE_RECEIVED", "TRANSPORT_FAILURE", null] },
+              "httpStatus": { "type": ["integer", "null"] },
+              "requestBodySha256": { "type": ["string", "null"] },
+              "responseBodySha256": { "type": ["string", "null"] },
+              "parseableJson": { "type": ["boolean", "null"] },
+              "parseError": { "type": ["string", "null"] },
+              "digestVerification": {
+                "type": "object",
+                "required": ["requestBodyMatches", "responseBodyMatches"],
+                "properties": {
+                  "requestBodyMatches": { "type": "boolean" },
+                  "responseBodyMatches": { "type": "boolean" },
+                  "detail": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "calendarAttribution": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["PENDING", "UNATTRIBUTED", "PARTIALLY_ATTRIBUTED", "ATTRIBUTED"] },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
