@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-NSE-POST-SESSION-CORROBORATION",
+  "revision": "2026-12-03.nse-corroboration.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "recordedOn": "2026-12-03",
+  "title": "Official NSE post-session corroboration of the attempt-3 daily candles",
+  "purpose": "Preserves the result of the first successful NSE bhavcopy comparison performed on the Windows execution host, so the finding is recorded evidence rather than a console transcript that can be lost.",
+  "dhanRequestIssuedByThisRecord": false,
+  "source": "Test-W17E4-Attempt3Evidence.ps1 run on the Windows execution host, 2026-12-03",
+  "dates": [
+    {
+      "istTradingDate": "2026-11-26",
+      "status": "CONFIRMED_TRADED_AND_VALUES_MATCH",
+      "evidenceKind": "OFFICIAL_NSE_POST_SESSION_FILE",
+      "nseReport": "sec_bhavdata_full_26112026.csv",
+      "nseReportUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112026.csv",
+      "httpStatus": 200,
+      "fileSha256": null,
+      "fileSha256Note": "NOT CAPTURED. The successful Windows run predates the evidence-capture additions to the verifier, so the hash, byte count and header listing were not recorded. The rerun will capture them. This record deliberately records null rather than a guessed or reconstructed value.",
+      "headerColumns": null,
+      "matchedRowSelector": { "SYMBOL": "INFY", "SERIES": "EQ", "DATE1": "verified against the candle IST date" },
+      "identityBasis": "NSE bhavcopy row selected on SYMBOL=INFY and SERIES=EQ; the file carries no ISIN column. See identityChain.",
+      "values": {
+        "open":  { "dhan": 1151.00, "nse": 1151.00, "delta": 0.00, "match": true },
+        "high":  { "dhan": 1185.00, "nse": 1185.00, "delta": 0.00, "match": true },
+        "low":   { "dhan": 1148.30, "nse": 1148.30, "delta": 0.00, "match": true },
+        "close": { "dhan": 1183.00, "nse": 1183.00, "delta": 0.00, "match": true },
+        "volume": { "dhan": 16676971, "nse": 16676971, "match": true }
+      },
+      "overallMatch": true,
+      "comparisonRules": {
+        "priceTolerance": 0.005,
+        "priceRule": "equal when |nse - dhan| <= 0.005, parsed as invariant doubles",
+        "volumeRule": "equal only on exact normalised integers"
+      },
+      "candleStartUtc": "2026-11-25T18:30:00.000Z",
+      "candleEpochSeconds": 1795631400,
+      "significance": "This is the first independent, official-source confirmation in W-17 that INFOSYS actually TRADED on a requested date, and that the daemon's returned daily OHLCV agrees with the exchange's own published values on all five fields."
+    },
+    {
+      "istTradingDate": "2026-11-27",
+      "status": "UNRESOLVED",
+      "evidenceKind": null,
+      "reason": "No comparison result for this date has been reported. The Windows run established 26-Nov-2026 only.",
+      "unresolvedIsNotEvidenceOfNoTrading": true,
+      "candleStartUtc": "2026-11-26T18:30:00.000Z",
+      "candleEpochSeconds": 1795717800,
+      "dhanValues": { "open": 1179.00, "high": 1179.00, "low": 1151.30, "close": 1151.30, "volume": 10015114 }
+    }
+  ],
+  "identityChain": {
+    "a": "NSE bhavcopy row: SYMBOL=INFY, SERIES=EQ, DATE1 equals the candle IST trading date",
+    "b": "evidence/dhan-p7/source/api-scrip-master.csv: NSE + SEM_SERIES=EQ + SEM_TRADING_SYMBOL=INFY resolves to exactly one row, SEM_SMST_SECURITY_ID=1594",
+    "c": "evidence/dhan-w17-e4/target-identity.json: isin INE009A01021, dhanSecurityId 1594, series EQ, exchangeSegment NSE_EQ",
+    "dualListingHazard": "The same ISIN INE009A01021 also exists on BSE as SEM_SMST_SECURITY_ID 500209, series A, symbol INFY. An ISIN-only match would be ambiguous even if a column existed.",
+    "notClaimed": "The NSE bhavcopy does NOT supply an ISIN, and this record does not claim it does. The chain proves the NSE row and the Dhan security resolve to the same NSE symbol, series and security id; the value comparison is what tests price agreement."
+  },
+  "criterionImpact": {
+    "C11": "PARTIALLY_MET",
+    "metFor": ["2026-11-26"],
+    "notMetFor": ["2026-11-27"],
+    "note": "C11 requires BOTH requested dates. One is now independently confirmed; the other is not."
+  },
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "promotion": "WITHHELD",
+  "whyStillNotQualified": [
+    "2026-11-27 is unresolved: no official per-security comparison exists for that date.",
+    "Vendor qualification requires all requested dates and intervals to be confirmed; one of two daily dates is not.",
+    "Interval coverage beyond 1D remains unobserved."
+  ],
+  "defectsCorrectedAlongside": [
+    {
+      "id": "D-3",
+      "title": "Epoch comparison used string/regex search against scientific-notation JSON",
+      "detail": "Dhan emits the timestamp array in scientific notation (1.7956314E9, 1.7957178E9). The digits 1795631400 never appear in the raw text, so both a substring search and an anchored regex were incapable of matching. Replaced with JSON parsing and reading the numeric timestamp array at result.timestamp or timestamp, converting each value to epoch seconds with a units guard, then comparing instants."
+    },
+    {
+      "id": "D-4",
+      "title": "Invalid .NET composite format string '{1,>14}' aborted the output path",
+      "detail": "Alignment in .NET composite formatting takes a bare number ({1,14}); a '>' prefix is invalid and throws 'Invalid format string', losing the whole comparison table. Replaced with an explicit Format-Row helper that pads by string operations and cannot throw on empty, null or culture-formatted input."
+    }
+  ],
+  "evidenceIntegrity": {
+    "observationModified": false,
+    "rawCaptureModified": false,
+    "validationJsonModified": false,
+    "priorRecordOverwritten": false,
+    "note": "This is a new record. The attempt-3 observation, raw capture and validation JSON are untouched."
+  },
+  "nextAction": "Re-run the corrected verifier on the Windows host to (i) confirm 26-Nov-2026 again while capturing the file hash, bytes, header columns and matched row that the first run did not record, and (ii) obtain the 2026-11-27 comparison."
+}

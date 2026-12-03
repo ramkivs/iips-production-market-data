@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-TRADED-SESSION-EVIDENCE-STATUS",
-  "revision": "2026-12-03.traded-session-evidence.2",
+  "revision": "2026-12-03.traded-session-evidence.3",
   "workItem": "W-17",
   "gate": "E4",
   "recordedOn": "2026-12-03",
@@ -95,13 +95,14 @@
     }
   ],
   "conclusion": {
-    "tradedConfirmed2026_11_26": false,
+    "tradedConfirmed2026_11_26": true,
     "tradedConfirmed2026_11_27": false,
     "candleValuesIndependentlyCorroborated": false,
-    "reason": "Publication of a post-session block is recorded for 26-Nov-2026, but no per-security value for INFOSYS is retained for either date, and no artefact confirms 27-Nov-2026 traded at all. Scheduling evidence (E3) is not trading evidence.",
-    "criterionC11": "REMAINS NOT_MET",
+    "reason": "2026-11-26 is now independently confirmed by an official NSE post-session file, with exact agreement on open, high, low, close and volume. 2026-11-27 remains UNRESOLVED because no comparison result for it has been reported. C11 requires both requested dates, so it is PARTIALLY_MET and qualification stays withheld.",
+    "criterionC11": "PARTIALLY_MET",
     "qualification": "NOT_VENDOR_QUALIFIED",
-    "notChangedByThisRecord": true
+    "notChangedByThisRecord": true,
+    "candleValuesIndependentlyCorroboratedNote": "The 2026-11-26 candle IS now corroborated on all five fields. The 2026-11-27 candle is not. The flag stays false because it is an all-dates assertion."
   },
   "whatIsMissing": [
     {
@@ -165,6 +166,21 @@
         "impact": "Would have reported a perfectly good official file as unusable. No evidence was mis-stated, because nothing was concluded from it.",
         "correction": "Resolve columns BY NAME from the file's own header; require only SYMBOL, SERIES, DATE1, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, CLOSE_PRICE, TTL_TRD_QNTY. Select the candidate row on SYMBOL=INFY, SERIES=EQ and require DATE1 to equal the candle's IST trading date. Compare Open/High/Low/Close with |nse-dhan| <= 0.005 and volume exactly. Capture source URL, retrieval timestamp, file sha256, header columns and the matched row as evidence.",
         "identityHandling": "The bhavcopy supplies NO ISIN and the verifier no longer claims it does. Identity is established by an explicit three-link chain: NSE bhavcopy INFY/EQ -> Dhan scrip master (NSE, SEM_SERIES=EQ, SEM_TRADING_SYMBOL=INFY) -> SEM_SMST_SECURITY_ID 1594 -> target-identity.json isin INE009A01021. The chain is proven from repository artefacts, not asserted."
+      },
+      {
+        "id": "D-3",
+        "title": "Epoch comparison searched raw text for digits that scientific notation never contains",
+        "whatWasWrong": "Dhan emits the timestamp array as 1.7956314E9 and 1.7957178E9. JSON parsing resolves these to 1795631400 and 1795717800, but the digits never appear in the raw body text, so BOTH a substring search (D-1's original) and the anchored regex (D-1's first correction) were structurally incapable of matching.",
+        "impact": "The candle-presence cross-check could never pass, regardless of the capture's validity. The two SHA-256 digest checks were unaffected and continued to pass.",
+        "correction": "Parse the captured body as JSON and read the numeric timestamp array at result.timestamp (falling back to timestamp). Convert each element to epoch seconds with a units guard for milli/micro, compare membership against the expected epochs, then round-trip each expected epoch to a UTC instant and compare it to the accepted observation's candleStart.",
+        "lesson": "Two successive 'corrections' both assumed the value was searchable as text. The fix required changing the mechanism - parse, do not search - not refining the pattern."
+      },
+      {
+        "id": "D-4",
+        "title": "Invalid .NET composite format string aborted the comparison output",
+        "whatWasWrong": "'{1,>14}' is not valid .NET composite formatting. Alignment takes a bare number; a '>' prefix raises 'Invalid format string' at the first row, losing the entire comparison table.",
+        "impact": "The comparison succeeded but could not be printed, so no result reached the operator.",
+        "correction": "Replaced all three composite-format rows with an explicit Format-Row helper that pads via string operations and cannot throw on empty, null or culture-formatted values. Regression coverage asserts no '>' alignment specifier survives anywhere in the script."
       }
     ],
     "preserved": "The independent request-body and response-body SHA-256 recomputation is unchanged and still reported separately. It passed on Windows and was not part of either defect."
@@ -192,10 +208,20 @@
     "schemaMismatch": "UNRESOLVED. No positional fallback is permitted."
   },
   "statusChange": {
-    "c11": "NOT_MET",
-    "reason": "No official per-security row has yet been captured into the record. The corrected verifier must be re-run on Windows to obtain one.",
+    "c11": "PARTIALLY_MET",
+    "metFor": [
+      "2026-11-26"
+    ],
+    "notMetFor": [
+      "2026-11-27"
+    ],
     "dispositionUnchanged": true,
     "qualification": "NOT_VENDOR_QUALIFIED",
-    "note": "The Windows run confirmed the two files download successfully (HTTP 200). That is a retrieval success, not yet a trading confirmation."
+    "note": "One date confirmed is not both dates confirmed. Qualification requires the full requested set."
+  },
+  "corroboration": {
+    "record": "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
+    "2026-11-26": "CONFIRMED_TRADED_AND_VALUES_MATCH - official NSE sec_bhavdata_full_26112026.csv, all five fields exact",
+    "2026-11-27": "UNRESOLVED - no comparison result reported"
   }
 }

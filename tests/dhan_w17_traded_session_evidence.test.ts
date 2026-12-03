@@ -43,11 +43,15 @@ function findArtefacts(dir: string, depth = 0, out: string[] = []): string[] {
 }
 
 describe('W-17 E4 — traded-session confirmation is not claimed', () => {
-  it('states both dates unconfirmed and C11 NOT_MET', () => {
-    assert.equal(status.conclusion.tradedConfirmed2026_11_26, false);
+  it('records 26-Nov confirmed and 27-Nov still unresolved', () => {
+    // Updated 2026-12-03: the Windows run produced an exact five-field match for 2026-11-26
+    // against the official NSE bhavcopy. Pretending both dates are still unconfirmed would now
+    // be the dishonest position, so this asserts the narrower but true state.
+    assert.equal(status.conclusion.tradedConfirmed2026_11_26, true);
     assert.equal(status.conclusion.tradedConfirmed2026_11_27, false);
+    // all-dates assertion, so it stays false even though one candle is corroborated
     assert.equal(status.conclusion.candleValuesIndependentlyCorroborated, false);
-    assert.equal(status.conclusion.criterionC11, 'REMAINS NOT_MET');
+    assert.equal(status.conclusion.criterionC11, 'PARTIALLY_MET');
     assert.equal(status.conclusion.qualification, 'NOT_VENDOR_QUALIFIED');
   });
 
@@ -193,10 +197,10 @@ describe('W-17 E4 — defect D-1: candle instants, not verbatim ISO strings', ()
   });
 
   it('the script converts epochs and compares instants', () => {
-    assert.match(ps1, /ToUnixTimeSeconds\(\)/);
     assert.match(ps1, /FromUnixTimeSeconds/);
-    // and it anchors the number so a substring of a longer number cannot match
-    assert.match(ps1, /\[0-9\]\)'/);
+    // D-3: the epoch must come from the PARSED JSON, not from the raw text.
+    assert.match(ps1, /ConvertFrom-Json/);
+    assert.match(ps1, /result\.timestamp|timestamp/);
   });
 
   it('still recomputes BOTH digests independently', () => {
@@ -314,5 +318,162 @@ describe('W-17 E4 — the identity chain is reproducible from repository artefac
     assert.equal(id.target.series, 'EQ');
     assert.equal(id.target.exchangeSegment, 'NSE_EQ');
     assert.equal(id.segmentIsMandatory.otherListing.dhanSecurityId, '500209');
+  });
+});
+
+describe('W-17 E4 — defect D-3: scientific notation defeats every text search', () => {
+  const ps1 = readFileSync(resolve('evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1'), 'utf8');
+
+  // The wire form, exactly as captured.
+  const WIRE = '{"open":[1151,1179],"high":[1185,1179],"timestamp":[1.7956314E9,1.7957178E9]}';
+  const EXPECTED = [
+    { epoch: 1795631400, iso: '2026-11-25T18:30:00.000Z' },
+    { epoch: 1795717800, iso: '2026-11-26T18:30:00.000Z' },
+  ];
+
+  it('JSON parsing resolves scientific notation to the exact epoch seconds', () => {
+    const parsed = JSON.parse(WIRE);
+    assert.deepEqual(parsed.timestamp, [1795631400, 1795717800]);
+    assert.equal(parsed.timestamp[0], EXPECTED[0].epoch);
+    assert.equal(parsed.timestamp[1], EXPECTED[1].epoch);
+  });
+
+  it('each parsed epoch converts to the accepted UTC candle start', () => {
+    const parsed = JSON.parse(WIRE);
+    assert.equal(new Date(parsed.timestamp[0] * 1000).toISOString(), EXPECTED[0].iso);
+    assert.equal(new Date(parsed.timestamp[1] * 1000).toISOString(), EXPECTED[1].iso);
+  });
+
+  it('proves a text search could never have worked - the digits are absent from the wire', () => {
+    for (const e of EXPECTED) {
+      assert.equal(WIRE.includes(String(e.epoch)), false, `raw body must NOT contain ${e.epoch}`);
+      assert.equal(
+        new RegExp(`(?<![0-9])${e.epoch}(?![0-9])`).test(WIRE),
+        false,
+        'even an anchored regex cannot match scientific notation; the mechanism had to change'
+      );
+    }
+  });
+
+  it('the script parses JSON instead of searching raw text', () => {
+    assert.match(ps1, /\$resBody \| ConvertFrom-Json/);
+    assert.equal(/IsMatch\(\s*\$resBody/.test(ps1), false, 'must not regex the raw body for the epoch');
+    assert.equal(/\$resBody\.Contains\(/.test(ps1), false, 'must not substring-search the raw body');
+  });
+
+  it('reads the numeric timestamp array and normalises units', () => {
+    assert.match(ps1, /result\.timestamp/);
+    assert.match(ps1, /1e11/, 'must guard against millisecond epochs');
+    assert.match(ps1, /1e14/, 'must guard against microsecond epochs');
+    assert.match(ps1, /\[Math\]::Round\(\$num\)/);
+  });
+
+  it('carries both expected epochs and both accepted instants', () => {
+    for (const e of EXPECTED) {
+      assert.ok(ps1.includes(String(e.epoch)), `expected epoch ${e.epoch} in the script`);
+      assert.ok(ps1.includes(e.iso), `expected instant ${e.iso} in the script`);
+    }
+  });
+});
+
+describe('W-17 E4 — defect D-4: no invalid composite format strings', () => {
+  const ps1 = readFileSync(resolve('evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1'), 'utf8');
+  // Strip comments so the historical explanation of the defect is not itself flagged.
+  const code = ps1.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
+
+  it('contains no ">" alignment specifier, which .NET rejects', () => {
+    assert.equal(/\{\d+\s*,\s*>/.test(code), false, '"{1,>14}" throws Invalid format string');
+  });
+
+  it('the comparison rows no longer rely on composite format strings at all', () => {
+    // NOTE: negative alignment ('{0,-15}', '{1,-14}') is VALID .NET and still appears in the
+    // summary block. Only the '>' prefix is invalid, and only the comparison rows were broken.
+    // So this asserts the mechanism, not the absence of every alignment specifier.
+    assert.equal(/Format-Row/.test(code), true, 'the Format-Row helper must be used');
+    // Only the Format-Row call sites matter. The B3 summary block legitimately uses
+    // negative alignment ('{0,-7}', '{1,-14}'), which is valid .NET, so it is not in scope.
+    // Exclude the function definition line itself; count only call sites.
+    const rowLines = code.split('\n').filter((l) => l.includes('Format-Row ') && !l.includes('function Format-Row'));
+    assert.equal(rowLines.length, 3, 'expected 3 Format-Row call sites: header, price rows, volume row');
+    for (const l of rowLines) {
+      assert.equal(/\{\d+/.test(l), false, `Format-Row call must not use composite formatting: ${l.trim()}`);
+    }
+  });
+
+  it('the Format-Row helper pads by string operations and cannot throw', () => {
+    const m = code.match(/function Format-Row \{[\s\S]*?\n\}/);
+    assert.ok(m, 'Format-Row must exist');
+    const body = m[0];
+    assert.match(body, /PadRight\(/);
+    assert.match(body, /PadLeft\(/);
+    assert.match(body, /InvariantCulture/);
+    // every argument is stringified before padding, so $null or an empty string is safe
+    assert.equal((body.match(/\[string\]::Format\(/g) ?? []).length, 5);
+  });
+
+  it('Format-Row reproduces the intended column layout for a real row', () => {
+    // Mirror of the helper, so the expected layout is asserted rather than assumed.
+    const pad = (v: unknown, n: number, side: 'L' | 'R') => {
+      const s = String(v);
+      return side === 'L' ? s.padStart(n) : s.padEnd(n);
+    };
+    const row = '  ' + pad('open', 9, 'R') + ' ' + pad(1151, 14, 'L') + ' ' + pad(1151, 14, 'L') + ' ' + pad(0, 10, 'L') + '  MATCH';
+    assert.match(row, /^ {2}open {6}/);
+    assert.match(row, /1151/);
+    assert.match(row, /MATCH$/);
+  });
+});
+
+describe('W-17 E4 — 26-Nov corroboration is preserved as evidence', () => {
+  const corr = readJson('evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json');
+
+  it('records the exact five-field agreement for 2026-11-26', () => {
+    const d = corr.dates.find((x: any) => x.istTradingDate === '2026-11-26');
+    assert.ok(d);
+    assert.equal(d.status, 'CONFIRMED_TRADED_AND_VALUES_MATCH');
+    assert.equal(d.httpStatus, 200);
+    assert.equal(d.nseReport, 'sec_bhavdata_full_26112026.csv');
+    assert.deepEqual(
+      { o: d.values.open.nse, h: d.values.high.nse, l: d.values.low.nse, c: d.values.close.nse, v: d.values.volume.nse },
+      { o: 1151.0, h: 1185.0, l: 1148.3, c: 1183.0, v: 16676971 }
+    );
+    assert.equal(d.overallMatch, true);
+  });
+
+  it('records a zero delta on every field, not a tolerance-qualified pass', () => {
+    const d = corr.dates.find((x: any) => x.istTradingDate === '2026-11-26');
+    for (const f of ['open', 'high', 'low', 'close']) {
+      assert.equal(d.values[f].delta, 0, `${f} delta must be exactly 0`);
+      assert.equal(d.values[f].dhan, d.values[f].nse, `${f} values must be identical`);
+    }
+    assert.equal(d.values.volume.dhan, d.values.volume.nse);
+  });
+
+  it('does not invent the file hash the first run failed to capture', () => {
+    const d = corr.dates.find((x: any) => x.istTradingDate === '2026-11-26');
+    assert.equal(d.fileSha256, null, 'must stay null: the first run did not record it');
+    assert.match(d.fileSha256Note, /NOT CAPTURED/);
+    assert.equal(d.headerColumns, null);
+  });
+
+  it('marks 2026-11-27 UNRESOLVED and refuses to read that as no trading', () => {
+    const d = corr.dates.find((x: any) => x.istTradingDate === '2026-11-27');
+    assert.equal(d.status, 'UNRESOLVED');
+    assert.equal(d.unresolvedIsNotEvidenceOfNoTrading, true);
+  });
+
+  it('C11 is only PARTIALLY_MET, and qualification is still withheld', () => {
+    assert.equal(corr.criterionImpact.C11, 'PARTIALLY_MET');
+    assert.deepEqual(corr.criterionImpact.metFor, ['2026-11-26']);
+    assert.deepEqual(corr.criterionImpact.notMetFor, ['2026-11-27']);
+    assert.equal(corr.qualification, 'NOT_VENDOR_QUALIFIED');
+    assert.equal(corr.promotion, 'WITHHELD');
+  });
+
+  it('agrees with the status record it accompanies', () => {
+    assert.equal(status.conclusion.tradedConfirmed2026_11_26, true);
+    assert.equal(status.conclusion.tradedConfirmed2026_11_27, false);
+    assert.equal(status.conclusion.criterionC11, 'PARTIALLY_MET');
+    assert.equal(status.conclusion.qualification, 'NOT_VENDOR_QUALIFIED');
   });
 });

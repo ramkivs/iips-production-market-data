@@ -261,6 +261,52 @@ defect.
 **C11 still `NOT_MET`** — the corrected verifier has not yet been re-run, so no official
 per-security row has been captured into the record. The HTTP 200s confirm retrieval, not trading.
 
+### 11.2 First independent corroboration — 2026-11-26 CONFIRMED
+
+The Windows verifier reached the official NSE bhavcopy and produced an **exact five-field match**
+for 2026-11-26. This is the first independent, official-source confirmation in W-17 that INFOSYS
+actually traded on a requested date, and that the daemon's daily candle agrees with the
+exchange's own published values.
+
+| Field | Dhan | NSE | Δ |
+|---|---|---|---|
+| Open | 1151.00 | 1151.00 | 0.00 |
+| High | 1185.00 | 1185.00 | 0.00 |
+| Low | 1148.30 | 1148.30 | 0.00 |
+| Close | 1183.00 | 1183.00 | 0.00 |
+| Volume | 16676971 | 16676971 | exact |
+
+Source: `sec_bhavdata_full_26112026.csv`, HTTP 200. Row selected on `SYMBOL=INFY`, `SERIES=EQ`
+with `DATE1` verified against the candle's IST date. Preserved in
+`evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json`.
+
+**2026-11-27 remains `UNRESOLVED`** — no comparison result has been reported for it. That is not
+evidence it did not trade.
+
+**C11 moves from `NOT_MET` to `PARTIALLY_MET`.** One of two dates is now confirmed. Qualification
+requires the full requested set, so **`NOT_VENDOR_QUALIFIED` stands and promotion is withheld.**
+
+The first run did **not** capture the file hash, byte count or header listing — those were added
+to the verifier afterwards. The record marks them `null` rather than reconstructing them, and the
+rerun will capture them.
+
+### 11.3 Two further verifier defects
+
+**D-3 — scientific notation defeats every text search.** Dhan emits the timestamp array as
+`1.7956314E9` and `1.7957178E9`. JSON parsing resolves these to `1795631400` and `1795717800`,
+but **the digits never appear in the raw body**. Both my earlier attempts — a substring search and
+then an anchored regex — were structurally incapable of matching. The mechanism had to change,
+not the pattern: the body is now parsed as JSON and the numeric `timestamp` array is read, with a
+units guard for milli/microsecond values, then compared as instants.
+
+**D-4 — invalid composite format string aborted the output.** `{1,>14}` is not valid .NET;
+alignment takes a bare integer, and the `>` prefix throws *Invalid format string*, losing the whole
+comparison table. Replaced with an explicit `Format-Row` helper that pads by string operations and
+cannot throw on empty, null or culture-formatted input.
+
+Both are now covered by regression tests asserting the epoch/instant mapping, that a text search
+provably cannot match the wire form, and that no `>` alignment specifier exists anywhere.
+
 **Disposition unchanged:** `OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED`,
 `NOT_VENDOR_QUALIFIED`.
 
