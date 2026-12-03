@@ -103,6 +103,25 @@ function Write-Warn2([string] $Text) { Write-Host "  [WARN]    $Text" -Foregroun
 function Write-Fail([string] $Text) { Write-Host "  [FAIL]    $Text" -ForegroundColor Red }
 function Write-Note([string] $Text) { Write-Host "            $Text" -ForegroundColor DarkGray }
 
+# StrictMode-safe property read.
+#
+# This script runs under `Set-StrictMode -Version Latest`, so touching a property that is
+# absent from the object is a TERMINATING error, not $null. That is correct strictness, but
+# it means every OPTIONAL field must be probed rather than assumed.
+#
+# FreshnessStatus is a conditional-shape contract: dhan_freshness_status.ts:92 emits
+# calendarVersion / calendarIssue / ageBasis / sessionState ONLY when a freshness evaluation
+# actually ran. On a cold quote cache (cacheState MISS) there is no entry to evaluate, so
+# calendarAssessment is NOT_EVALUATED and those four keys are simply absent from the JSON.
+# Reading $fresh.calendarVersion there throws. Reading it through this helper does not.
+function Get-OptionalProperty {
+    param($Object, [string] $Name)
+    if ($null -eq $Object) { return $null }
+    $prop = $Object.PSObject.Properties[$Name]
+    if ($null -eq $prop) { return $null }
+    return $prop.Value
+}
+
 $verdict = 'NOT_PROVEN'
 $failures = New-Object System.Collections.Generic.List[string]
 
@@ -268,11 +287,30 @@ try {
     $fr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/freshness?$probeScopeQuery" -UseBasicParsing -TimeoutSec 10 `
         -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
     $fresh = $fr.Content | ConvertFrom-Json
-    $calendarMode = [string] $fresh.calendarMode
+
+    # calendarMode is required on every FreshnessStatus and is the only field this gate
+    # depends on. Every other field below is OPTIONAL and must be probed, never assumed:
+    # under StrictMode a missing property is a terminating error.
+    $calendarMode     = [string] (Get-OptionalProperty $fresh 'calendarMode')
+    $assessment       = Get-OptionalProperty $fresh 'calendarAssessment'
+    $calendarVersion  = Get-OptionalProperty $fresh 'calendarVersion'
+    $calendarIssue    = Get-OptionalProperty $fresh 'calendarIssue'
+    $sessionState     = Get-OptionalProperty $fresh 'sessionState'
+    $cacheState       = Get-OptionalProperty $fresh 'cacheState'
+    $verdict          = Get-OptionalProperty $fresh 'verdict'
+
     Write-Ok "calendarMode (D01_QUOTES, probe scope): $calendarMode"
-    Write-Note "calendarAssessment: $($fresh.calendarAssessment)"
-    if ($null -ne $fresh.calendarVersion) { Write-Note "calendarVersion   : $($fresh.calendarVersion)" }
-    Write-Note "cacheState        : $($fresh.cacheState)"
+    Write-Note "calendarAssessment: $(if ($null -ne $assessment) { $assessment } else { '(absent)' })"
+    Write-Note "cacheState        : $(if ($null -ne $cacheState) { $cacheState } else { '(absent)' })"
+    Write-Note "verdict           : $(if ($null -ne $verdict) { $verdict } else { '(absent)' })"
+
+    # These three are emitted ONLY when a freshness evaluation ran (dhan_freshness_status.ts:92).
+    # Their absence is expected on a cold quote cache and is reported as such rather than
+    # treated as an error or silently skipped.
+    if ($null -ne $calendarVersion) { Write-Note "calendarVersion   : $calendarVersion" }
+    else { Write-Note 'calendarVersion   : (absent - no evaluation ran, so no snapshot identity is exposed)' }
+    if ($null -ne $sessionState) { Write-Note "sessionState      : $sessionState" }
+    if ($null -ne $calendarIssue) { Write-Note "calendarIssue     : $calendarIssue" }
 } catch {
     Write-Warn2 "could not read D01 freshness: $($_.Exception.Message)"
     Write-Note 'This gate cannot be evaluated. It is not proof of a calendar problem.'
@@ -287,9 +325,18 @@ if ($calendarMode -eq 'LEGACY_ELAPSED_UNQUALIFIED') {
     Write-Note 'Fix: set it in the launching window BEFORE the daemon starts, then restart.'
     $failures.Add('daemon has no trading calendar configured (LEGACY_ELAPSED_UNQUALIFIED)') | Out-Null
 } elseif ($calendarMode -eq 'SESSION_CALENDAR_CONFIGURED') {
-    Write-Ok 'a trading calendar is configured and attached to the quote path'
-    Write-Note 'REMINDER: this does not identify the snapshot. Confirm the loaded file covers'
-    Write-Note '2026-11-26 and 2026-11-27 out-of-band, from the launching session:'
+    Write-Ok 'a trading calendar is ATTACHED to the D01 quote path'
+    Write-Note ''
+    Write-Note 'Three distinct facts. Only the first is established here:'
+    Write-Note '  (1) calendar attached to D01       : ESTABLISHED by this check.'
+    Write-Note '  (2) calendar snapshot identity     : NOT established. calendarVersion is'
+    Write-Note '      emitted only when a freshness evaluation ran; with cacheState MISS it'
+    Write-Note '      is absent, and diagnostics exposes no version or coverage end date.'
+    Write-Note '  (3) coverage of 2026-11-26/27      : NOT established. Not inferable from (1).'
+    Write-Note ''
+    Write-Note 'Do NOT read SESSION_CALENDAR_CONFIGURED as (2) or (3). .3 (coverage to'
+    Write-Note '2026-11-26) and .5 (coverage to 2026-12-04) both report this same value.'
+    Write-Note 'Confirm (2) and (3) out-of-band, from the launching session:'
     Write-Note '  $env:IIPS_TRADING_CALENDAR_PATH'
     Write-Note 'The .3 snapshot ends at 2026-11-26 and would make 2026-11-27 MISSING_COVERAGE.'
 } elseif ($null -ne $calendarMode) {
