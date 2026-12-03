@@ -45,6 +45,8 @@ export interface PriorObservedHolding {
   readonly lineageDigest: string;
   readonly identityStatus?: string | null;
   readonly resolutionDisposition?: string | null;
+  /** The listing exchange the last observation carried; absent stays absent. */
+  readonly exchange?: 'NSE' | 'BSE';
   readonly securityIdentity?: unknown;
   readonly dpQty?: number | null;
   readonly availableQty?: number | null;
@@ -171,6 +173,7 @@ function carryForward(prior: PriorObservedHolding, reason: ReconciliationState):
     lineageDigest: prior.lineageDigest,
     identityStatus: prior.identityStatus ?? null,
     resolutionDisposition: prior.resolutionDisposition ?? null,
+    ...(prior.exchange ? { exchange: prior.exchange } : {}),
     securityIdentity: prior.securityIdentity,
     dpQty: prior.dpQty ?? null,
     availableQty: prior.availableQty ?? null,

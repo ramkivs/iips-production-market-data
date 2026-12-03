@@ -15,9 +15,10 @@
  * both digests (provenanceDigest, per-holding lineageDigest) are computed
  * server-side; nothing caller-supplied is trusted.
  *
- * `isin`/`exchange` are deliberately NOT admitted: the durable schema has no
- * such columns and silently discarding them would be a lie. A manual entry is
- * tracked by its symbol alone.
+ * `isin`/`exchange` are deliberately NOT admitted: a manual entry is not a
+ * broker observation and carries no listing evidence, so it is tracked by its
+ * symbol alone. The nullable `exchange` column (migration 009) stays NULL for a
+ * manual entry; silently accepting and discarding a caller value would be a lie.
  */
 import { createHash } from 'node:crypto';
 import {

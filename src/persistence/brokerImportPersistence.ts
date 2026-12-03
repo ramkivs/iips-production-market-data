@@ -234,6 +234,10 @@ export function mapBrokerImportHoldingsWithQualification(
       lineageDigest: h.lineageDigest,
       identityStatus: h.identityStatus,
       resolutionDisposition: h.resolutionDisposition,
+      // The listing exchange the row carried passes through VERBATIM, so the
+      // exchange a security identity was qualified against survives persistence.
+      // Absent stays absent (SQL NULL downstream); it is never inferred.
+      ...(h.exchange ? { exchange: h.exchange } : {}),
       securityIdentity,
       // The four broker-reported daily fields pass through VERBATIM (PR #177).
       // `undefined` stays `null` (not reported) and is never back-filled with a
@@ -334,7 +338,7 @@ export function countBrokerImportQualification(
   };
 }
 
-function summarizeBrokerImportQualification(
+export function summarizeBrokerImportQualification(
   qualification: readonly BrokerImportQualificationHoldingRecord[],
   counts: BrokerImportQualificationCounts,
   sources: BrokerImportQualificationSources,

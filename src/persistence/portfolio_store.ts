@@ -96,6 +96,14 @@ export interface HoldingInput {
   identityStatus: string;
   resolutionDisposition: string;
   /**
+   * The listing exchange the broker import row carried (`NSE` or `BSE`),
+   * persisted verbatim so a later read can state which exchange a stored
+   * security identity was qualified against. Absent means the row carried no
+   * exchange; it is stored as SQL NULL and is never inferred, defaulted or
+   * reconstructed from the symbol, the ISIN or the security identity.
+   */
+  exchange?: 'NSE' | 'BSE';
+  /**
    * The exact canonical P04 `D114SecurityIdentity` (`ISIN:<isin>:<series>`),
    * persisted verbatim when authoritative evidence supplied it. `null`/absent
    * means EXPLICITLY UNRESOLVED — it is never reconstructed from symbol,
@@ -1028,7 +1036,7 @@ export class DurablePortfolioStore {
       .prepare(
         `SELECT holding_key, symbol, company_id, quantity, average_buy_price, current_price,
                 market_value, weight_percentage, active, source_broker, lineage_digest,
-                identity_status, resolution_disposition, security_identity
+                identity_status, resolution_disposition, security_identity, exchange
            FROM portfolio_holdings
           WHERE canonical_owner_id = ? AND portfolio_id = ? AND revision = ?
           ORDER BY holding_key`,
@@ -1265,7 +1273,7 @@ export class DurablePortfolioStore {
       .prepare(
         `SELECT holding_key, symbol, company_id, quantity, average_buy_price, current_price,
                 market_value, weight_percentage, active, source_broker, lineage_digest,
-                identity_status, resolution_disposition
+                identity_status, resolution_disposition, exchange
            FROM portfolio_holdings
           WHERE canonical_owner_id = ? AND portfolio_id = ? AND revision = ?
           ORDER BY holding_key`,
@@ -1319,6 +1327,7 @@ export class DurablePortfolioStore {
   }
 
   private holdingFromRow(r: Record<string, unknown>): HoldingInput {
+    const exchange = this.projectedExchange(r.exchange, String(r.symbol));
     return {
       symbol: String(r.symbol),
       companyId: String(r.company_id),
@@ -1332,6 +1341,9 @@ export class DurablePortfolioStore {
       lineageDigest: String(r.lineage_digest),
       identityStatus: String(r.identity_status),
       resolutionDisposition: String(r.resolution_disposition),
+      // SQL NULL / absent stays absent: the key is only present when the row
+      // actually carried an exchange, so a legacy row projects exactly as before.
+      ...(exchange === undefined ? {} : { exchange }),
       securityIdentity: this.projectedSecurityIdentity(r.security_identity, String(r.symbol)),
       dpQty: r.dp_qty === null || r.dp_qty === undefined ? null : Number(r.dp_qty),
       availableQty: r.available_qty === null || r.available_qty === undefined ? null : Number(r.available_qty),
@@ -1342,6 +1354,20 @@ export class DurablePortfolioStore {
           ? (r.reconciliation_state as ReconciliationState)
           : null,
     };
+  }
+
+  /**
+   * NULL/absent stays absent (`undefined`): the row carried no exchange and no
+   * value may be fabricated for it. A stored value must be one of the closed
+   * `NSE`/`BSE` vocabulary or the read refuses instead of projecting a
+   * non-conforming exchange.
+   */
+  private projectedExchange(raw: unknown, symbol: string): 'NSE' | 'BSE' | undefined {
+    if (raw === null || raw === undefined) return undefined;
+    if (raw !== 'NSE' && raw !== 'BSE') {
+      throw new ContractEnvelopeViolationError(`holding ${symbol} has a stored exchange outside the closed NSE/BSE vocabulary`);
+    }
+    return raw;
   }
 
   /**
@@ -1387,6 +1413,11 @@ export class DurablePortfolioStore {
       if (h.securityIdentity !== undefined && h.securityIdentity !== null && !isD114SecurityIdentity(h.securityIdentity)) {
         throw new InvalidPortfolioRequestError(
           `holding ${h.symbol} carries a security identity that does not conform to the canonical P04 D114 grammar`,
+        );
+      }
+      if (h.exchange !== undefined && h.exchange !== 'NSE' && h.exchange !== 'BSE') {
+        throw new InvalidPortfolioRequestError(
+          `holding ${h.symbol} carries an exchange outside the closed NSE/BSE vocabulary`,
         );
       }
     }
@@ -1532,8 +1563,8 @@ export class DurablePortfolioStore {
          (canonical_owner_id, portfolio_id, revision, holding_key, symbol, company_id,
           quantity, average_buy_price, current_price, market_value, weight_percentage,
           active, source_broker, lineage_digest, identity_status, resolution_disposition, security_identity, created_at,
-          dp_qty, available_qty, profit_loss, pnl_percentage, reconciliation_state)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          dp_qty, available_qty, profit_loss, pnl_percentage, reconciliation_state, exchange)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const h of request.holdings) {
       insertHolding.run(
@@ -1560,6 +1591,7 @@ export class DurablePortfolioStore {
         h.profitLoss ?? null,
         h.pnlPercentage ?? null,
         h.reconciliationState ?? null,
+        h.exchange ?? null,
       );
       this.afterMutation(`holding-insert:${h.symbol}`);
     }
@@ -1668,6 +1700,9 @@ export class DurablePortfolioStore {
       }
       if (typeof h.resolutionDisposition !== 'string' || h.resolutionDisposition.trim().length === 0) {
         throw new InvalidPortfolioRequestError('each holding requires a resolutionDisposition');
+      }
+      if (h.exchange !== undefined && h.exchange !== 'NSE' && h.exchange !== 'BSE') {
+        throw new InvalidPortfolioRequestError(`holding ${h.symbol} carries an exchange outside the closed NSE/BSE vocabulary`);
       }
       total += h.marketValue;
       weightSum += h.weightPercentage;
@@ -1904,8 +1939,8 @@ export class DurablePortfolioStore {
         `INSERT INTO portfolio_holdings
            (canonical_owner_id, portfolio_id, revision, holding_key, symbol, company_id,
             quantity, average_buy_price, current_price, market_value, weight_percentage,
-            active, source_broker, lineage_digest, identity_status, resolution_disposition, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            active, source_broker, lineage_digest, identity_status, resolution_disposition, exchange, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const h of request.holdings) {
         insertHolding.run(
@@ -1925,6 +1960,7 @@ export class DurablePortfolioStore {
           h.lineageDigest,
           h.identityStatus,
           h.resolutionDisposition,
+          h.exchange ?? null,
           now,
         );
         this.afterMutation(`holding-insert:${h.symbol}`);
@@ -2035,7 +2071,7 @@ export class DurablePortfolioStore {
       if (revision > this.revisionCap) throw new RevisionConflictError(`the immutable revision lifecycle is capped at ${this.revisionCap}`);
       const restoredAt = new Date().toISOString();
       this.db.prepare(`INSERT INTO portfolio_revisions SELECT portfolio_id, canonical_owner_id, ?, 'RESTORE', total_market_value, weight_sum_percentage, holdings_count, provenance_digest, content_digest, ?, import_id FROM portfolio_revisions WHERE canonical_owner_id = ? AND portfolio_id = ? AND revision = ?`).run(revision, restoredAt, owner.canonicalOwnerId, portfolioId, expectedRevision);
-      this.db.prepare(`INSERT INTO portfolio_holdings SELECT canonical_owner_id, portfolio_id, ?, holding_key, symbol, company_id, quantity, average_buy_price, current_price, market_value, weight_percentage, active, source_broker, lineage_digest, identity_status, resolution_disposition, created_at, security_identity, dp_qty, available_qty, profit_loss, pnl_percentage, reconciliation_state FROM portfolio_holdings WHERE canonical_owner_id = ? AND portfolio_id = ? AND revision = ?`).run(revision, owner.canonicalOwnerId, portfolioId, expectedRevision);
+      this.db.prepare(`INSERT INTO portfolio_holdings SELECT canonical_owner_id, portfolio_id, ?, holding_key, symbol, company_id, quantity, average_buy_price, current_price, market_value, weight_percentage, active, source_broker, lineage_digest, identity_status, resolution_disposition, created_at, security_identity, dp_qty, available_qty, profit_loss, pnl_percentage, reconciliation_state, exchange FROM portfolio_holdings WHERE canonical_owner_id = ? AND portfolio_id = ? AND revision = ?`).run(revision, owner.canonicalOwnerId, portfolioId, expectedRevision);
       this.db.prepare("UPDATE portfolios SET status = 'ACTIVE', current_revision = ?, updated_at = ? WHERE canonical_owner_id = ? AND tenant_id = ? AND portfolio_id = ?").run(revision, restoredAt, owner.canonicalOwnerId, owner.tenantId, portfolioId);
       this.db.prepare('INSERT INTO portfolio_restore_receipts VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(owner.canonicalOwnerId, owner.tenantId, portfolioId, idempotencyKey, fingerprint, revision, restoredAt, isSaved);
       this.afterMutation('restore-receipt-insert');

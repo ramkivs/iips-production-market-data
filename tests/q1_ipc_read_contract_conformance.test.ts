@@ -998,6 +998,9 @@ describe('q1 / IPC read path conforms to CAP-03 DR-2 Option A', () => {
         // indexes. No existing column, row or meaning is changed.
         '007_daily_snapshot_observations',
         '008_unresolved_import_evidence',
+        // Additive listing-exchange persistence: one nullable column on
+        // portfolio_holdings. No existing column, row or meaning is changed.
+        '009_holding_exchange',
       ],
     );
     assert.deepEqual(
@@ -1011,8 +1014,9 @@ describe('q1 / IPC read path conforms to CAP-03 DR-2 Option A', () => {
         '989a75518ca2fb4803a037e4e59df9053a2e10f38b42a40e67fa4bea01e3f342',
         '82db05047585d2756a22533ebc62d78866c1149d2650b9e5672214a9f49399be',
         '66c61e2d476b8387656aa93222fc981def88d4fb3adbe205bd931d2dc445142e',
+        '2f7efce6f2676f394f9abe6a3fbe74488fa5d1935c98099ce73961805538a884',
       ],
-      'the applied schema is byte-frozen: migrations 001-006 are unchanged and only the authorized additive 007/008 were appended',
+      'the applied schema is byte-frozen: migrations 001-008 are unchanged and only the authorized additive 009 was appended',
     );
   });
 
