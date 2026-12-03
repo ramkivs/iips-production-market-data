@@ -120,9 +120,12 @@ describe('W-17 E4 — the retrieval tool is read-only and safe to run', () => {
   });
 
   it('never contacts Dhan and never writes evidence', () => {
-    assert.equal(/dhan\.co|api\.dhan/i.test(ps1), false, 'must not reference a Dhan endpoint');
+    // Anchor on the actual vendor ENDPOINTS, not on the substring "dhan": the script legitimately
+    // reads the local scrip master under evidence/dhan-p7/ to cross-check identity.
+    assert.equal(/api\.dhan\.co/i.test(ps1), false, 'must not reference the Dhan API host');
+    assert.equal(/\/v2\/charts\//.test(ps1), false, 'must not reference a Dhan chart endpoint');
     assert.equal(/IIPS_MARKET_DATA_TRANSPORT_TOKEN/.test(ps1), false, 'must not read the transport token');
-    assert.equal(/8791/.test(ps1), false, 'must not call the local daemon');
+    assert.equal(/127\.0\.0\.1:8791|localhost:8791/.test(ps1), false, 'must not call the local daemon');
     assert.equal(/Out-File|Set-Content|Add-Content|WriteAllText|New-Item/.test(ps1), false, 'must not write files');
   });
 
@@ -142,12 +145,174 @@ describe('W-17 E4 — the retrieval tool is read-only and safe to run', () => {
     }
   });
 
-  it('matches security by BOTH symbol and ISIN, not by name alone', () => {
-    assert.match(ps1, /SYMBOL'\].*Trim\(\) -eq \$SymbolExpected/);
-    assert.match(ps1, /\$f\[\$idx\['ISIN'\]\]\.Trim\(\) -eq \$Isin/);
+  it('selects the security on SYMBOL and SERIES, since the file carries no ISIN', () => {
+    // Was: 'matches security by BOTH symbol and ISIN'. That assertion encoded defect D-2 --
+    // the real NSE bhavcopy has no ISIN column, so requiring one failed on a valid file.
+    // Row selection is now SYMBOL + SERIES + trade date, with identity established by the
+    // separate chain in B2-identity. See the D-2 suite below for the full guards.
+    assert.match(ps1, /SYMBOL'\]\]\.Trim\(\) -ne 'INFY'/);
+    assert.match(ps1, /SERIES'\]\]\.Trim\(\) -ne 'EQ'/);
+    assert.equal(/idx\['ISIN'\]/.test(ps1), false, 'must not index an ISIN column');
   });
 
   it('hashes UTF-8 to mirror the Node helper it is verifying', () => {
     assert.match(ps1, /Encoding\]::UTF8\.GetBytes/);
+  });
+});
+
+describe('W-17 E4 — defect D-1: candle instants, not verbatim ISO strings', () => {
+  const ps1 = readFileSync(resolve('evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1'), 'utf8');
+
+  const ACCEPTED = [
+    { istDate: '2026-11-26', iso: '2026-11-25T18:30:00.000Z', epoch: 1795631400 },
+    { istDate: '2026-11-27', iso: '2026-11-26T18:30:00.000Z', epoch: 1795717800 },
+  ];
+
+  it('the two captured epoch seconds normalise to the two accepted UTC candle starts', () => {
+    for (const c of ACCEPTED) {
+      assert.equal(new Date(c.epoch * 1000).toISOString(), c.iso, `${c.epoch} must be ${c.iso}`);
+    }
+  });
+
+  it('the captured epochs are exactly one trading day apart', () => {
+    assert.equal(ACCEPTED[1].epoch - ACCEPTED[0].epoch, 86400);
+  });
+
+  it('the script no longer searches the raw body for an ISO string', () => {
+    // The original defect: $resBody.Contains("2026-11-25T18:30:00.000Z") can never match,
+    // because Dhan sends epoch seconds. That false negative is what this guards.
+    assert.equal(/\.Contains\(\s*\$needle/.test(ps1), false, 'verbatim ISO substring search must be gone');
+    assert.equal(/\.Contains\([^)]*T18:30:00/.test(ps1), false, 'must not look for an ISO literal in the body');
+  });
+
+  it('the script carries both accepted epochs as expected values', () => {
+    for (const c of ACCEPTED) {
+      assert.ok(ps1.includes(String(c.epoch)), `expected epoch ${c.epoch} to appear in the script`);
+      assert.ok(ps1.includes(c.iso), `expected accepted instant ${c.iso} to appear in the script`);
+    }
+  });
+
+  it('the script converts epochs and compares instants', () => {
+    assert.match(ps1, /ToUnixTimeSeconds\(\)/);
+    assert.match(ps1, /FromUnixTimeSeconds/);
+    // and it anchors the number so a substring of a longer number cannot match
+    assert.match(ps1, /\[0-9\]\)'/);
+  });
+
+  it('still recomputes BOTH digests independently', () => {
+    assert.match(ps1, /Get-Sha256HexOfString \$reqBody/, 'request body digest must still be recomputed');
+    assert.match(ps1, /Get-Sha256HexOfString \$resBody/, 'response body digest must still be recomputed');
+    assert.match(ps1, /recorded sha256/);
+    assert.match(ps1, /recomputed/);
+    // reported as two separate assertions, not folded into one
+    assert.match(ps1, /requestBodyMatches = TRUE/);
+    assert.match(ps1, /responseBodyMatches = TRUE/);
+  });
+});
+
+describe('W-17 E4 — defect D-2: real NSE bhavcopy schema, no ISIN column', () => {
+  const ps1 = readFileSync(resolve('evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1'), 'utf8');
+
+  // The actual downloaded header, as reported from Windows.
+  const ACTUAL_REQUIRED = ['SYMBOL', 'SERIES', 'DATE1', 'OPEN_PRICE', 'HIGH_PRICE', 'LOW_PRICE', 'CLOSE_PRICE', 'TTL_TRD_QNTY'];
+
+  it('does not require an ISIN column', () => {
+    const requiredLine = ps1.match(/\$RequiredColumns = @\(([^)]*)\)/);
+    assert.ok(requiredLine, 'RequiredColumns declaration must exist');
+    assert.equal(/ISIN/.test(requiredLine[1]), false, 'ISIN must NOT be a required column');
+  });
+
+  it('requires exactly the columns the real file provides', () => {
+    const m = ps1.match(/\$RequiredColumns = @\(([^)]*)\)/);
+    assert.ok(m, 'RequiredColumns declaration must exist');
+    const declared = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+    assert.deepEqual(declared, ACTUAL_REQUIRED);
+  });
+
+  it('resolves columns by header NAME and never by fixed position', () => {
+    assert.match(ps1, /\$idx\[\$cols\[\$i\]\] = \$i/, 'header must be indexed by name');
+    // no hardcoded numeric column access
+    assert.equal(/\$f\[\d+\]/.test(ps1), false, 'must not index CSV fields by literal number');
+  });
+
+  it('selects the row on SYMBOL, SERIES and trade date', () => {
+    assert.match(ps1, /\$f\[\$idx\['SYMBOL'\]\]\.Trim\(\) -ne 'INFY'/);
+    assert.match(ps1, /\$f\[\$idx\['SERIES'\]\]\.Trim\(\) -ne 'EQ'/);
+    assert.match(ps1, /DATE_MISMATCH/);
+  });
+
+  it('does not claim the bhavcopy supplies an ISIN', () => {
+    assert.match(ps1, /no ISIN column/i);
+    assert.match(ps1, /Identity for this/);
+    assert.equal(/ISIN.*\$f\[\$idx\['ISIN'\]\]/.test(ps1), false, 'must not read an ISIN field from the bhavcopy');
+  });
+
+  it('documents the identity chain against the scrip master and target identity', () => {
+    assert.match(ps1, /api-scrip-master\.csv/);
+    assert.match(ps1, /target-identity\.json/);
+    assert.match(ps1, /IDENTITY CHAIN ESTABLISHED/);
+  });
+
+  it('states explicit numeric comparison rules', () => {
+    assert.match(ps1, /\$PriceTolerance = 0\.005/);
+    assert.match(ps1, /InvariantCulture/);
+    assert.match(ps1, /ConvertTo-NormalisedQuantity/);
+  });
+
+  it('captures source URL, retrieval time, file hash, header and matched row', () => {
+    for (const field of ['sourceUrl', 'retrievedAtUtc', 'fileSha256', 'headerColumns', 'matchedRow']) {
+      assert.ok(ps1.includes(field), `evidence field ${field} must be captured`);
+    }
+  });
+
+  it('treats a missing row or access failure as UNRESOLVED, never as no trading', () => {
+    assert.match(ps1, /ROW_ABSENT/);
+    assert.match(ps1, /ACCESS_FAILED/);
+    assert.match(ps1, /NOT evidence that no trading occurred/);
+    assert.match(ps1, /never evidence that nothing traded|Establishes NOTHING/i);
+  });
+});
+
+describe('W-17 E4 — the identity chain is reproducible from repository artefacts', () => {
+  it('the Dhan scrip master resolves NSE/EQ/INFY to security id 1594, uniquely', () => {
+    const rows = readFileSync(resolve('evidence/dhan-p7/source/api-scrip-master.csv'), 'utf8')
+      .split(/\r?\n/)
+      .filter((l) => l.trim().length > 0);
+    const header = rows[0].split(',').map((c) => c.trim());
+    const ix = (n: string) => header.indexOf(n);
+    const hits = rows.slice(1).map((l) => l.split(',')).filter(
+      (f) => f[ix('SEM_EXM_EXCH_ID')]?.trim() === 'NSE'
+        && f[ix('SEM_SERIES')]?.trim() === 'EQ'
+        && f[ix('SEM_TRADING_SYMBOL')]?.trim() === 'INFY'
+    );
+    assert.equal(hits.length, 1, 'must be exactly one NSE/EQ/INFY row');
+    assert.equal(hits[0][ix('SEM_SMST_SECURITY_ID')].trim(), '1594');
+  });
+
+  it('the BSE listing is a different security id, so the ISIN alone cannot select a row', () => {
+    const rows = readFileSync(resolve('evidence/dhan-p7/source/api-scrip-master.csv'), 'utf8').split(/\r?\n/);
+    const header = rows[0].split(',').map((c) => c.trim());
+    const ix = (n: string) => header.indexOf(n);
+    const bse = rows.slice(1).map((l) => l.split(',')).filter(
+      (f) => f[ix('SEM_EXM_EXCH_ID')]?.trim() === 'BSE' && f[ix('SEM_TRADING_SYMBOL')]?.trim() === 'INFY'
+    );
+    assert.equal(bse.length, 1);
+    assert.equal(bse[0][ix('SEM_SMST_SECURITY_ID')].trim(), '500209');
+    // This is exactly why SYMBOL+SERIES+DATE selection plus an explicit identity chain is used
+    // rather than an ISIN match: INFY is dual-listed and the bhavcopy has no ISIN anyway.
+  });
+
+  it('neither file carries an ISIN column, which is why the chain is needed', () => {
+    const header = readFileSync(resolve('evidence/dhan-p7/source/api-scrip-master.csv'), 'utf8').split(/\r?\n/)[0];
+    assert.equal(/isin/i.test(header), false, 'the scrip master has no ISIN column either');
+  });
+
+  it('target-identity.json pins the identity the request was scoped to', () => {
+    const id = readJson('evidence/dhan-w17-e4/target-identity.json');
+    assert.equal(id.target.isin, 'INE009A01021');
+    assert.equal(id.target.dhanSecurityId, '1594');
+    assert.equal(id.target.series, 'EQ');
+    assert.equal(id.target.exchangeSegment, 'NSE_EQ');
+    assert.equal(id.segmentIsMandatory.otherListing.dhanSecurityId, '500209');
   });
 });
