@@ -798,3 +798,57 @@ variable in §4.4, and step `03b` in the preflight that fails on `LEGACY_ELAPSED
 - Your run proved §4.1-§4.4 and `07-PrepareDepthCapture.ps1 -Verify`. It did **not** prove
   §4.5, §4.6, §4.7 or §4.8.
 - W-17 remains **NOT VENDOR-QUALIFIED**.
+
+---
+
+## 11. Closure — attempt 3 executed, 2026-12-03
+
+This section is appended after the fact. Everything above is left as written on 2026-12-03
+*before* execution; it is the plan, and it is preserved as the plan.
+
+### §4.5–§4.8 are now proven, not merely static
+
+The preflight (§4.5) ran for real on Windows and passed readback, the corrected wire-body
+assertion, HTTP 200, parseable JSON and credential redaction. The dry run (§4.6), the live
+request (§4.7) and offline revalidation (§4.8) all ran. The "still unverified" list above is
+therefore superseded — the scripts have now been executed rather than only inspected.
+
+### Outcome, in the terms of §5
+
+§5 predicted four possible outcomes. The one that occurred is **the first row**:
+
+| Outcome | Occurred? |
+|---|---|
+| `PASS`, capture verified — wire contract held **and** vendor bytes digest-verified | **YES** — 22/22, `VL-RAW-01` `PASS` |
+| `INCOMPLETE`, `VL-RAW-01` BLOCKED | No — the attempt-2 failure did not repeat |
+| `FAIL` on `VL-WIRE-*` | No |
+| `FAIL` on `VL-STR-02` | No |
+
+The capture seam armed because `IIPS_DHAN_HTTP_CAPTURE_PATH` was present in the **daemon's**
+environment this time — see the §2 note. `LIVE_REQUEST_ATTEMPTED.txt` for attempt 3 exists and
+is consumed; no second request is possible from that package directory.
+
+### What §5 said a clean PASS would and would not establish — confirmed
+
+§5 stated: *"`PASS` … Establishes wire contract held and vendor bytes digest-verified.
+`VL-RAW-01` closes. Does **not** establish: traded sessions. Vendor qualification."*
+
+That is exactly what happened. `VL-RAW-01` closed; traded-session confirmation and vendor
+qualification did **not** follow, and were not expected to. **§5 was correct.**
+
+### Two things this runbook did not predict, both benign
+
+- **`dailyFreshness[*].quality: UNAVAILABLE`.** Expected behaviour, not a defect: D02 age is
+  `completedTradingDays * 86400`, so any historical candle exceeds twice the 86400 s threshold.
+  `suppressExecution: true` here is arithmetic, not a suppressed retrieval — the envelope is
+  `ok:true` and the historical path treats `dailyFreshness` as advisory only. See the acceptance
+  record §5.
+- **`coverageClaim: ACCESS_PENDING_UNVERIFIED`** on the envelope and on every candle. This is the
+  daemon deliberately declining to certify coverage. It is not an error, and it is the reason
+  two candles cannot be used to prove the dates traded.
+
+### Authoritative disposition
+
+See [`DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md`](./DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md).
+
+**W-17 E4: `OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED`. Qualification: `NOT_VENDOR_QUALIFIED`.**

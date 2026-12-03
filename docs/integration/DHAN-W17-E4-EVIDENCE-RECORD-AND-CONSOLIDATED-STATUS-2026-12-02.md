@@ -6,6 +6,17 @@
 **Remediation relied upon:** PR #239 (`490cbdd`, merged `6d49554`)
 **Machine-readable companions:** `evidence/dhan-w17-e4/request-manifest.json`, `evidence/dhan-w17-e4/target-identity.json`
 
+> **SUPERSEDED IN DISPOSITION ONLY — 2026-12-03.** Historical Attempt 3 subsequently produced a raw vendor
+> capture that joins to its own observation by correlation ID, so the `VL-RAW-01` limitation recorded in §2
+> below is **closed going forward**. See
+> [`DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md`](./DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md)
+> and `evidence/dhan-w17-e4/attempt3-acceptance-2026-12-03.json`.
+>
+> **This record is retained verbatim and is not rewritten.** Its findings were correct for attempt 2 on
+> 2026-12-02 and remain the accurate history of that attempt. Qualification is still **NOT_VENDOR_QUALIFIED**,
+> because 2026-11-26 and 2026-11-27 are still not confirmed as *traded* sessions from independent evidence —
+> the third of the three conditions in §5 remains unmet.
+
 > **Status: OBSERVED — PARTIALLY VERIFIED — NOT VENDOR-QUALIFIED.**
 > A historical request **was** made (2026-12-02) and returned a well-formed response. It is **not** a qualification:
 > the raw vendor exchange could not be independently verified, and the two requested dates are **not** confirmed traded sessions.

@@ -23,7 +23,8 @@ offline, and **no live Dhan historical request has been made**.
 ```
 evidence/dhan-w17-e4/
 ├── README.md                                  this runbook
-├── request-manifest.json                      merged candidate-window correction (authoritative dates)
+├── request-manifest.json                      candidate-window PLANNING record (w17-execute.mjs); see crossReference for attempt 3
+├── attempt3-acceptance-2026-12-03.json        attempt-3 acceptance assessment and disposition (authoritative for execution)
 ├── target-identity.json                       the one instrument identity this observation is scoped to
 ├── capture-template.json                      DELIBERATELY ABSENT (see §6)
 ├── scripts/
@@ -40,6 +41,28 @@ evidence/dhan-w17-e4/
 ├── reports/                                   human-readable summaries
 └── selftest/                                  generated self-test run (synthetic, offline)
 ```
+
+---
+
+## 1.1 Which record is authoritative for what
+
+Two records govern W-17 E4 and they answer different questions. Do not read one as the other.
+
+| Question | Record |
+|---|---|
+| What was **planned** for `w17-execute.mjs`, and what window is that tool gated on? | `request-manifest.json` — `recordStatus: PLANNING_ONLY_NOT_EXECUTED` |
+| What was **executed** on 2026-12-03, and was it accepted? | `attempt3-acceptance-2026-12-03.json` + `docs/integration/DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md` |
+
+The manifest's `candidateWindow` (`2026-12-02..2026-12-04` → vendor-exclusive `2026-12-05`) is
+**correct for its own tool** and is hard-asserted by `EX-GATE-04` (`w17-execute.mjs:138-142`).
+Historical attempt 3 used `scripts/attempt3/Invoke-W17E4-Attempt3.ps1`, which pins
+`2026-11-26..2026-11-27` → vendor-exclusive `2026-11-28` in a frozen hashtable and has no
+`EX-GATE-04`. **The manifest was not rewritten**; an additive `crossReference` block records the
+difference in both directions.
+
+**Attempt 3 disposition:** `OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED`,
+`VL-RAW-01` **CLOSED**, qualification **`NOT_VENDOR_QUALIFIED`** (2 of 3 conditions met; the
+traded-session condition is still open).
 
 ---
 

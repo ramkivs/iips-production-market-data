@@ -297,5 +297,46 @@
     "effect": "The W-17 candidate window 2026-12-02..2026-12-04 moved from ENTIRELY_OUTSIDE_COVERAGE to inside coverage, with an explicit NSE OPEN row per date.",
     "preserved": "BSE rows, coverage boundaries and all prior calendar information are unchanged; only NSE coverage was extended, and only to 2026-12-04.",
     "documentation": "docs/integration/IIPS-W06-NSE-1204-CALENDAR-COVERAGE-2026-12-01.md"
+  },
+  "crossReference": {
+    "kind": "ATTEMPT3_EXECUTION_RECORDED_ELSEWHERE",
+    "addedOn": "2026-12-03",
+    "whyThisExists": "This manifest is a PLANNING record: recordStatus PLANNING_ONLY_NOT_EXECUTED, and its candidateWindow 2026-12-02..2026-12-04 (vendor-exclusive 2026-12-05) is the window that w17-execute.mjs is gated on, hard-asserted by EX-GATE-04 at w17-execute.mjs:138-142. Historical Attempt 3 did not use that tool. It used evidence/dhan-w17-e4/scripts/attempt3/Invoke-W17E4-Attempt3.ps1, which pins a DIFFERENT window (2026-11-26..2026-11-27, vendor-exclusive 2026-11-28) in a frozen hashtable and carries no EX-GATE-04. Both windows are correct for their own tool. This entry records that fact without altering any planning value, because rewriting candidateWindow would falsify the planning record, break EX-GATE-04, and contradict this manifest's own pinned recordStatus and requestAuthorization fields.",
+    "noPlanningValueAltered": true,
+    "recordStatusUnchanged": "PLANNING_ONLY_NOT_EXECUTED remains correct for this record. Execution is recorded in the acceptance record below, which is a different record with a different subject.",
+    "attempt3": {
+      "tool": "evidence/dhan-w17-e4/scripts/attempt3/Invoke-W17E4-Attempt3.ps1",
+      "executedOn": "2026-12-03",
+      "oneShotMarker": "evidence/dhan-w17-e4-diagnostic-20261203-attempt3/LIVE_REQUEST_ATTEMPTED.txt",
+      "markerConsumed": true,
+      "secondRequestPermitted": false,
+      "correlationId": "bfb4b69c-098d-4da5-9878-525a01a4edc8",
+      "httpStatus": 200,
+      "window": {
+        "companyId": "EQ_INFY_IN",
+        "exchangeSegment": "NSE_EQ",
+        "isin": "INE009A01021",
+        "securityId": "1594",
+        "interval": "1D",
+        "callerFromDate": "2026-11-26",
+        "callerToDate": "2026-11-27",
+        "callerBoundarySemantics": "INCLUSIVE",
+        "vendorExclusiveToDate": "2026-11-28",
+        "boundaryConfirmedByObservation": true
+      },
+      "windowDiffersFromThisManifest": true,
+      "windowDifferenceReason": "Attempt 3 targeted a completed-session window already used by attempt 2. This manifest's candidateWindow governs the planned 02-04 Dec window for w17-execute.mjs. They are different requests for different tools.",
+      "rawCapture": "evidence/dhan-w17-e4/observations/raw-exchanges/raw-exchange-bfb4b69c-098d-4da5-9878-525a01a4edc8-e2.json",
+      "vlRaw01": "CLOSED",
+      "qualification": "NOT_VENDOR_QUALIFIED"
+    },
+    "authoritativeAssessment": {
+      "record": "evidence/dhan-w17-e4/attempt3-acceptance-2026-12-03.json",
+      "narrative": "docs/integration/DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md",
+      "disposition": "OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED",
+      "supersedesDispositionOf": "docs/integration/DHAN-W17-E4-EVIDENCE-RECORD-AND-CONSOLIDATED-STATUS-2026-12-02.md",
+      "doesNotSupersedeHistory": true
+    },
+    "artifactHostNote": "Attempt-3 observation, raw capture and validation JSON live on the Windows execution host and are not committed to this repository, consistent with attempts 1 and 2."
   }
 }
