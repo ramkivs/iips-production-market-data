@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-TRADED-SESSION-EVIDENCE-STATUS",
-  "revision": "2026-12-03.traded-session-evidence.3",
+  "revision": "2026-12-03.traded-session-evidence.4",
   "workItem": "W-17",
   "gate": "E4",
   "recordedOn": "2026-12-03",
@@ -96,10 +96,10 @@
   ],
   "conclusion": {
     "tradedConfirmed2026_11_26": true,
-    "tradedConfirmed2026_11_27": false,
-    "candleValuesIndependentlyCorroborated": false,
-    "reason": "2026-11-26 is now independently confirmed by an official NSE post-session file, with exact agreement on open, high, low, close and volume. 2026-11-27 remains UNRESOLVED because no comparison result for it has been reported. C11 requires both requested dates, so it is PARTIALLY_MET and qualification stays withheld.",
-    "criterionC11": "PARTIALLY_MET",
+    "tradedConfirmed2026_11_27": true,
+    "candleValuesIndependentlyCorroborated": true,
+    "reason": "Both requested dates are independently confirmed by official NSE post-session files with exact agreement on open, high, low, close and volume. The calendar rows were re-graded to DATED_REPORT_ARTIFACT through the governed generator in snapshot 2026-12-03.6.",
+    "criterionC11": "MET",
     "qualification": "NOT_VENDOR_QUALIFIED",
     "notChangedByThisRecord": true,
     "candleValuesIndependentlyCorroboratedNote": "The 2026-11-26 candle IS now corroborated on all five fields. The 2026-11-27 candle is not. The flag stays false because it is an all-dates assertion."
@@ -208,20 +208,22 @@
     "schemaMismatch": "UNRESOLVED. No positional fallback is permitted."
   },
   "statusChange": {
-    "c11": "PARTIALLY_MET",
+    "c11": "MET",
     "metFor": [
-      "2026-11-26"
-    ],
-    "notMetFor": [
+      "2026-11-26",
       "2026-11-27"
     ],
-    "dispositionUnchanged": true,
+    "notMetFor": [],
+    "calendarRegraded": true,
+    "regradedTo": "DATED_REPORT_ARTIFACT",
+    "regradedSnapshot": "calendars/ipd-equity-2026.v2026-12-03.6.json",
+    "dispositionState": "OBSERVED — WIRE VERIFIED — DAILY DATES CORROBORATED",
     "qualification": "NOT_VENDOR_QUALIFIED",
-    "note": "One date confirmed is not both dates confirmed. Qualification requires the full requested set."
+    "note": "C11 met does not qualify the vendor. Interval coverage beyond 1D is unobserved and providerResponseTimestamp is never declared."
   },
   "corroboration": {
     "record": "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
-    "2026-11-26": "CONFIRMED_TRADED_AND_VALUES_MATCH - official NSE sec_bhavdata_full_26112026.csv, all five fields exact",
-    "2026-11-27": "UNRESOLVED - no comparison result reported"
+    "2026-11-26": "CONFIRMED_TRADED_AND_VALUES_MATCH - sec_bhavdata_full_26112026.csv, all five fields exact",
+    "2026-11-27": "CONFIRMED_TRADED_AND_VALUES_MATCH - sec_bhavdata_full_27112026.csv, all five fields exact"
   }
 }

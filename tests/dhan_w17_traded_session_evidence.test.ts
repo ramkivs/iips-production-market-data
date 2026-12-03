@@ -43,22 +43,22 @@ function findArtefacts(dir: string, depth = 0, out: string[] = []): string[] {
 }
 
 describe('W-17 E4 — traded-session confirmation is not claimed', () => {
-  it('records 26-Nov confirmed and 27-Nov still unresolved', () => {
-    // Updated 2026-12-03: the Windows run produced an exact five-field match for 2026-11-26
-    // against the official NSE bhavcopy. Pretending both dates are still unconfirmed would now
-    // be the dishonest position, so this asserts the narrower but true state.
+  it('records BOTH dates confirmed, and C11 met', () => {
+    // Updated 2026-12-03 (second corroboration run): both official NSE files matched on all
+    // five fields. The honest position is now that both dates are confirmed - which is still
+    // NOT the same as the vendor being qualified.
     assert.equal(status.conclusion.tradedConfirmed2026_11_26, true);
-    assert.equal(status.conclusion.tradedConfirmed2026_11_27, false);
-    // all-dates assertion, so it stays false even though one candle is corroborated
-    assert.equal(status.conclusion.candleValuesIndependentlyCorroborated, false);
-    assert.equal(status.conclusion.criterionC11, 'PARTIALLY_MET');
+    assert.equal(status.conclusion.tradedConfirmed2026_11_27, true);
+    assert.equal(status.conclusion.candleValuesIndependentlyCorroborated, true);
+    assert.equal(status.conclusion.criterionC11, 'MET');
     assert.equal(status.conclusion.qualification, 'NOT_VENDOR_QUALIFIED');
   });
 
   it('agrees with the acceptance record it must not contradict', () => {
     const c11 = acceptance.criterionAssessment.find((c: any) => c.id === 'C11');
-    assert.equal(c11.status, 'NOT_MET');
+    assert.equal(c11.status, 'MET');
     assert.equal(acceptance.qualification, status.conclusion.qualification);
+    assert.equal(acceptance.qualification, 'NOT_VENDOR_QUALIFIED');
   });
 
   it('distinguishes publication of a report block from per-security trading data', () => {
@@ -449,31 +449,37 @@ describe('W-17 E4 — 26-Nov corroboration is preserved as evidence', () => {
     assert.equal(d.values.volume.dhan, d.values.volume.nse);
   });
 
-  it('does not invent the file hash the first run failed to capture', () => {
+  it('now carries the file hash the first run failed to capture, sourced not invented', () => {
     const d = corr.dates.find((x: any) => x.istTradingDate === '2026-11-26');
-    assert.equal(d.fileSha256, null, 'must stay null: the first run did not record it');
-    assert.match(d.fileSha256Note, /NOT CAPTURED/);
-    assert.equal(d.headerColumns, null);
+    // Captured on the SECOND run. It must equal the governed verifier's reported digest.
+    assert.equal(d.fileSha256, '2d3a4b9cc4bfff78e95e0a1cbb22529c58bef522fdbfd461804eefe52e387ab8');
+    assert.equal(d.fileBytes, 403413);
+    assert.equal(d.retrievedAtUtc, '2026-12-03T10:59:51.647Z');
+    assert.match(d.fileSha256Note, /CAPTURED on the second Windows run/);
+    assert.ok(Array.isArray(d.headerColumns) && d.headerColumns.includes('TTL_TRD_QNTY'));
+    assert.equal(d.headerColumns.includes('ISIN'), false, 'the file carries no ISIN column');
   });
 
-  it('marks 2026-11-27 UNRESOLVED and refuses to read that as no trading', () => {
+  it('records 2026-11-27 as confirmed with its own distinct file hash', () => {
     const d = corr.dates.find((x: any) => x.istTradingDate === '2026-11-27');
-    assert.equal(d.status, 'UNRESOLVED');
-    assert.equal(d.unresolvedIsNotEvidenceOfNoTrading, true);
+    assert.equal(d.status, 'CONFIRMED_TRADED_AND_VALUES_MATCH');
+    assert.equal(d.fileSha256, '784a7ca66cac4c398f8d9f4795f80321de98a5e954c7430e22c53c9ead024497');
+    assert.equal(d.fileBytes, 403571);
+    assert.equal(d.overallMatch, true);
   });
 
-  it('C11 is only PARTIALLY_MET, and qualification is still withheld', () => {
-    assert.equal(corr.criterionImpact.C11, 'PARTIALLY_MET');
-    assert.deepEqual(corr.criterionImpact.metFor, ['2026-11-26']);
-    assert.deepEqual(corr.criterionImpact.notMetFor, ['2026-11-27']);
+  it('C11 is MET, and qualification is still withheld', () => {
+    assert.equal(corr.criterionImpact.C11, 'MET');
+    assert.deepEqual(corr.criterionImpact.metFor, ['2026-11-26', '2026-11-27']);
+    assert.deepEqual(corr.criterionImpact.notMetFor, []);
     assert.equal(corr.qualification, 'NOT_VENDOR_QUALIFIED');
     assert.equal(corr.promotion, 'WITHHELD');
   });
 
   it('agrees with the status record it accompanies', () => {
     assert.equal(status.conclusion.tradedConfirmed2026_11_26, true);
-    assert.equal(status.conclusion.tradedConfirmed2026_11_27, false);
-    assert.equal(status.conclusion.criterionC11, 'PARTIALLY_MET');
+    assert.equal(status.conclusion.tradedConfirmed2026_11_27, true);
+    assert.equal(status.conclusion.criterionC11, 'MET');
     assert.equal(status.conclusion.qualification, 'NOT_VENDOR_QUALIFIED');
   });
 });

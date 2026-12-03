@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION",
-  "revision": "2026-12-03.attempt3-acceptance.2",
+  "revision": "2026-12-03.attempt3-acceptance.3",
   "workItem": "W-17",
   "gate": "E4",
   "recordedOn": "2026-12-03",
@@ -126,24 +126,28 @@
       "classification": "EXPECTED_BEHAVIOUR_NOT_A_DEFECT",
       "mechanism": "src/quality/freshness_evaluator.ts:136 sets D02 ageSeconds = completedTradingDays * 86400; :144-146 returns UNAVAILABLE and suppressExecution true when ageSeconds > 2 * threshold. The evaluator is arithmetic once the calendar resolves; UNAVAILABLE here means 'this historical candle is more than two completed trading days old', which is a tautology for any historical window.",
       "operationalConsequence": "None for the historical path. dhan_historical_adapter.ts:189-193 attaches dailyFreshness as an advisory projection only; nothing on the historical path converts suppression into a call failure. The envelope is ok:true. Reading suppressExecution:true as 'the retrieval was suppressed' would be wrong.",
-      "doesNotEstablish": "That freshness evaluation is working correctly for the live quote path — the D01 clock-skew defect remains a separate finding."
+      "doesNotEstablish": "That freshness evaluation is working correctly for the live quote path — the D01 clock-skew defect remains a separate finding.",
+      "remainingEvidenceRequired": "Nothing further is required to EXPLAIN C9, and nothing can 'close' it as a freshness qualification: for a historical window the verdict is arithmetic by construction (age = completedTradingDays * 86400 > 2 * 86400 whenever the dates are past). To turn C9 into an affirmative result the question has to change: it would require a LIVE D01 quote-path observation in an open session where calendarMode is SESSION_CALENDAR_CONFIGURED, the calendar resolves the observation date, and the verdict is GOOD. That is the D01 clock-skew remediation's acceptance case, not a historical-wire case, and it needs a new authorised live request."
     },
     {
       "id": "C10",
       "criterion": "Historical coverage and provenance qualified",
       "status": "PARTIALLY_MET",
       "evidence": "coverageClaim ACCESS_PENDING_UNVERIFIED on both the envelope and every candle, i.e. the daemon explicitly does NOT assert coverage. provenance.timestamps.evidence: marketTimestamp DECLARED, retrievalTimestamp DECLARED, providerResponseTimestamp NOT_DECLARED, cacheTimestamp NOT_AVAILABLE. revision.state BASELINE with contentDigest sha256:cb8eb6dc... and priorContentDigest null. servedFromCache false.",
-      "blockingGap": "providerResponseTimestamp NOT_DECLARED — Dhan's own response time is not available, so the offset between vendor availability and daemon retrieval cannot be measured from this evidence."
+      "blockingGap": "providerResponseTimestamp NOT_DECLARED — Dhan's own response time is not available, so the offset between vendor availability and daemon retrieval cannot be measured from this evidence.",
+      "remainingEvidenceRequired": "(a) providerResponseTimestamp is NOT_DECLARED in every Dhan response observed so far, so the offset between vendor availability and daemon retrieval cannot be measured. Closing this needs a response shape that carries a vendor-side timestamp, which no observation has yet produced; it is not closable by repeating the same request. (b) coverageClaim remains ACCESS_PENDING_UNVERIFIED by design; it is not a defect but it means the daemon never asserts coverage. The exchange-side confirmation now exists for both dates, which supplies the missing external half for this window only. (c) revision.state is BASELINE with no priorContentDigest, so vendor historical-retention and revision behaviour is untested; that needs a second observation of the same window at a later time to observe whether the vendor restates values. (d) isAdjusted is reported false but not validated against a corporate action; testing it needs an ex-date window."
     },
     {
       "id": "C11",
       "criterion": "Dates 2026-11-26 and 2026-11-27 confirmed as traded sessions from independent evidence",
-      "status": "NOT_MET",
-      "evidence": "calendars/ipd-equity-2026.v2026-12-01.5.json grades both rows evidenceGrade NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION. The snapshot's own coverageExtension.nse.priorForwardRowReconfirmation states: 'This record does NOT claim a dated 27-Nov-2026 post-session report was inspected; a formal post-close re-confirmation against dated NSE reports remains outstanding for that row.'",
+      "status": "MET",
+      "evidence": "Both requested dates independently confirmed by official NSE post-session files, with exact agreement on all five compared fields. 2026-11-26: sec_bhavdata_full_26112026.csv sha256 2d3a4b9cc4bfff78e95e0a1cbb22529c58bef522fdbfd461804eefe52e387ab8, INFY/EQ row OPEN 1151.00 HIGH 1185.00 LOW 1148.30 CLOSE 1183.00 TTL_TRD_QNTY 16676971. 2026-11-27: sec_bhavdata_full_27112026.csv sha256 784a7ca66cac4c398f8d9f4795f80321de98a5e954c7430e22c53c9ead024497, INFY/EQ row OPEN 1179.00 HIGH 1179.00 LOW 1151.30 CLOSE 1151.30 TTL_TRD_QNTY 10015114. Record: evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
       "whyTheCandlesDoNotCloseThis": "That two candles came back is vendor-sourced. Using the vendor's own output to certify that the vendor's dates are valid traded sessions is circular: a vendor can return a synthetic, back-filled or erroneous candle for a non-traded date, and the response carries exactly that disclaimer (ACCESS_PENDING_UNVERIFIED). Independent confirmation requires a dated NSE post-session artefact.",
       "priorRowGradingUnchanged": true,
       "reassessedOn": "2026-12-03",
-      "reassessment": "Re-examined every retained repository source after execution. No per-security NSE artefact for either date exists in the repository. The calendar's NSE-DATED-REPORTS-20261126 source proves NSE PUBLISHED a 26-Nov-2026 post-session block, but records file names only - no INFY values. No artefact confirms 27-Nov-2026 traded at all. Therefore this criterion REMAINS NOT_MET, now for a documented reason rather than an assumed one. See evidence/dhan-w17-e4/traded-session-evidence-status-2026-12-03.json."
+      "reassessment": "Was NOT_MET because no per-security artefact existed and no post-session comparison had been run. Both are now resolved: the governed verifier retrieved both official files and matched INFY by SYMBOL+SERIES with DATE1 verified, and the calendar rows were re-graded to DATED_REPORT_ARTIFACT through the governed generator in snapshot 2026-12-03.6.",
+      "whatChanged": "2026-12-03: both NSE files retrieved (HTTP 200), INFY/EQ rows located, all five fields matching with zero deltas. The prior PREV_CLOSE chain (26-Nov CLOSE 1183.00 == 27-Nov PREV_CLOSE 1183.00) confirms the two files describe consecutive sessions with none intervening.",
+      "doesNotEstablish": "That the vendor is qualified. It establishes that these two daily candles are correct against the exchange record, which is a necessary but insufficient condition for vendor qualification."
     },
     {
       "id": "C12",
@@ -161,10 +165,18 @@
         },
         {
           "condition": "dates confirmed as traded sessions from independent evidence",
-          "met": false
+          "met": true,
+          "metOn": "2026-12-03",
+          "evidence": "Both dates confirmed against official NSE post-session files; see C11 and evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json"
         }
       ],
-      "arithmetic": "2 of 3 met. Qualification remains withheld."
+      "arithmetic": "3 of 3 RECORDED conditions are now met. Qualification is nonetheless WITHHELD, because those three conditions were never sufficient on their own: interval coverage beyond 1D is unobserved, and providerResponseTimestamp is never declared. The recorded conditions describe the evidence axes for the daily window; they do not describe the full qualification scope.",
+      "whyStillNotMet": [
+        "Intervals other than 1D (5m, 1h, 1d) have no observed request/response pair.",
+        "providerResponseTimestamp is NOT_DECLARED on every response observed, so vendor-side availability cannot be measured.",
+        "Vendor revision/retention behaviour is untested (revision.state BASELINE with no priorContentDigest).",
+        "isAdjusted is reported false but never validated against a corporate action."
+      ]
     }
   ],
   "vlRaw01": {
@@ -244,36 +256,42 @@
   },
   "remainingGaps": [
     {
-      "gap": "2026-11-26 and 2026-11-27 not confirmed as traded sessions from independent evidence",
+      "gap": "Non-1D intervals (5m, 1h, 1d) unobserved for boundary semantics",
       "blocksQualification": true,
-      "closureAction": "Inspect dated NSE post-session artefacts for both dates: Market Activity Report MA261126.csv / MA271126.csv, or the full bhavcopy, or the index daily snapshot; then re-grade through the governed calendar process.",
-      "authorisationNeeded": "Read-only retrieval. No vendor request."
+      "closureAction": "Authorised live intervals, one at a time under the one-shot discipline",
+      "authorisationNeeded": "New authorisation + vendor quota"
     },
     {
       "gap": "providerResponseTimestamp NOT_DECLARED",
       "blocksQualification": false,
-      "closureAction": "Record as a standing provenance limitation. Not closable by more requests of this shape.",
-      "authorisationNeeded": "None; this is a documentation posture."
+      "closureAction": "Requires a vendor response shape carrying a response timestamp; not closable by repeating this request",
+      "authorisationNeeded": "Observation of a different response shape"
     },
     {
-      "gap": "VL-RAW-01 digest booleans not reproduced in this record",
+      "gap": "Vendor historical revision/retention behaviour untested (BASELINE, no prior digest)",
       "blocksQualification": false,
-      "closureAction": "Open the validation JSON on the execution host and quote requestBodyMatches / responseBodyMatches and the capture sha256 into the record.",
-      "authorisationNeeded": "None; local file read."
+      "closureAction": "A second observation of the same window at a later time",
+      "authorisationNeeded": "New authorisation"
     },
     {
-      "gap": "Non-1D intervals (5m, 1h, 1d) remain unobserved for boundary semantics",
-      "blocksQualification": true,
-      "closureAction": "Further authorised live intervals. Out of scope for this diagnostic.",
-      "authorisationNeeded": "New authorisation + vendor quota."
+      "gap": "isAdjusted not validated against a corporate action",
+      "blocksQualification": false,
+      "closureAction": "An ex-date window observation",
+      "authorisationNeeded": "New authorisation"
+    },
+    {
+      "gap": "dailyFreshness cannot affirmatively qualify a historical window (arithmetic)",
+      "blocksQualification": false,
+      "closureAction": "Pursue as the D01 live quote-path acceptance case instead",
+      "authorisationNeeded": "New authorised live request"
     }
   ],
   "disposition": {
-    "state": "OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED",
-    "previous": "OBSERVED — PARTIALLY VERIFIED — NOT VENDOR-QUALIFIED",
+    "state": "OBSERVED — WIRE VERIFIED — DAILY DATES CORROBORATED",
+    "previous": "OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED",
     "qualification": "NOT_VENDOR_QUALIFIED",
     "promotion": "WITHHELD",
-    "summary": "Attempt 3 closed the raw-wire gap that attempt 2 left open, and confirmed the daily inclusive-to-exclusive boundary by observation for the first time. It did not establish that 2026-11-26 or 2026-11-27 traded, and it did not qualify the vendor. Two of the three qualification conditions are now met, so the disposition moves from PARTIALLY VERIFIED to WIRE VERIFIED while qualification stays withheld."
+    "summary": "Attempt 3 closed the raw-wire gap and both requested daily dates are now independently confirmed against official NSE post-session files, with exact agreement on open, high, low, close and volume. Vendor qualification is still withheld because it requires more than two daily dates: interval coverage beyond 1D is unobserved, and providerResponseTimestamp is never declared."
   },
   "tradedSessionEvidenceReview": {
     "conductedOn": "2026-12-03",
@@ -287,5 +305,24 @@
     "retrievalToolExecuted": false,
     "c11StatusAfterReview": "NOT_MET",
     "dispositionChangedByThisReview": false
+  },
+  "calendarRegrade": {
+    "performedOn": "2026-12-03",
+    "authority": "explicit operator instruction",
+    "governedPath": "scripts/ipd-calendar-extend-nse.mjs --spec calendars/extensions/2026-12-03.regrade.nse.json",
+    "snapshotBefore": "calendars/ipd-equity-2026.v2026-12-01.5.json",
+    "snapshotAfter": "calendars/ipd-equity-2026.v2026-12-03.6.json",
+    "versionAfter": "2026-12-03.6",
+    "rowsChanged": 2,
+    "fieldsChanged": [
+      "evidenceGrade",
+      "source"
+    ],
+    "statusSessionsDayKindChanged": false,
+    "coverageChanged": false,
+    "otherRowsChanged": 0,
+    "sourcesAppended": 1,
+    "byteReproducible": "--check OK",
+    "downgradeExpressible": false
   }
 }

@@ -328,7 +328,14 @@
       "windowDifferenceReason": "Attempt 3 targeted a completed-session window already used by attempt 2. This manifest's candidateWindow governs the planned 02-04 Dec window for w17-execute.mjs. They are different requests for different tools.",
       "rawCapture": "evidence/dhan-w17-e4/observations/raw-exchanges/raw-exchange-bfb4b69c-098d-4da5-9878-525a01a4edc8-e2.json",
       "vlRaw01": "CLOSED",
-      "qualification": "NOT_VENDOR_QUALIFIED"
+      "qualification": "NOT_VENDOR_QUALIFIED",
+      "regrade": {
+        "performedOn": "2026-12-03",
+        "authority": "explicit operator instruction, post-session re-grade through the governed generator",
+        "snapshotProduced": "calendars/ipd-equity-2026.v2026-12-03.6.json",
+        "c11Outcome": "MET",
+        "bothDatesConfirmed": true
+      }
     },
     "authoritativeAssessment": {
       "record": "evidence/dhan-w17-e4/attempt3-acceptance-2026-12-03.json",
@@ -337,6 +344,22 @@
       "supersedesDispositionOf": "docs/integration/DHAN-W17-E4-EVIDENCE-RECORD-AND-CONSOLIDATED-STATUS-2026-12-02.md",
       "doesNotSupersedeHistory": true
     },
-    "artifactHostNote": "Attempt-3 observation, raw capture and validation JSON live on the Windows execution host and are not committed to this repository, consistent with attempts 1 and 2."
+    "artifactHostNote": "Attempt-3 observation, raw capture and validation JSON live on the Windows execution host and are not committed to this repository, consistent with attempts 1 and 2.",
+    "calendarRegrade": {
+      "kind": "POST_SESSION_REGRADE_PUBLISHED_ELSEWHERE",
+      "addedOn": "2026-12-03",
+      "supersedingSnapshot": "calendars/ipd-equity-2026.v2026-12-03.6.json",
+      "supersedingVersion": "2026-12-03.6",
+      "regradedDates": [
+        "2026-11-26",
+        "2026-11-27"
+      ],
+      "gradeFrom": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+      "gradeTo": "DATED_REPORT_ARTIFACT",
+      "spec": "calendars/extensions/2026-12-03.regrade.nse.json",
+      "evidenceRecord": "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
+      "whyThisManifestStillCitesDotFive": "calendarAssessment.calendarPath stays at v2026-12-01.5 on purpose. Attempt 3 was executed against that snapshot, its dailyFreshness records report calendarVersion 2026-12-01.5, and rewriting the pointer would misdescribe the observation's provenance. .5 remains the accurate record of what was loaded at execution time. .6 is the current grading authority and differs from .5 in exactly two evidenceGrade and two source fields.",
+      "noPlanningValueAltered": true
+    }
   }
 }
