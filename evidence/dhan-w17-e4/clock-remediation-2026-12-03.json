@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-CLOCK-REMEDIATION",
+  "revision": "2026-12-03.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "purpose": "Records the host clock remediation performed after the 2026-12-03 capture-config preflight returned a local HTTP 502 on a vendor 200. This file is a NEW record. It modifies no historical evidence and supersedes nothing.",
+  "priorObservation": {
+    "whatFailed": "POST /v1/quotes returned local HTTP 502 while the upstream vendor exchange was HTTP 200, JSON-parseable, status=success, and the requested instrument NSE_EQ/1594 was present with a full quote object.",
+    "localErrorCode": "STALE_DATA_SUPPRESSED",
+    "localErrorMessage": "Dhan quote age Infinitys exceeds twice the D01 freshness threshold; execution suppressed",
+    "derivedCause": "Clock ordering, not staleness. freshness_evaluator.ts:115 rejects dataTimeMs > evalTimeMs -> INVALID_OBSERVATION -> ageSeconds Infinity -> suppressExecution -> dhan_normalizer.ts:319-325 converts suppression to STALE_DATA_SUPPRESSED.",
+    "vendorEvidence": {
+      "lastTradeTime": "03/12/2026 11:40:09",
+      "lastTradeTimeUtc": "2026-12-03T06:10:09.000Z",
+      "captureSentAtUtc": "2026-12-03T06:10:08.000Z",
+      "captureReceivedAtUtc": "2026-12-03T06:10:08.000Z",
+      "captureLatencyMs": 271,
+      "receivePlusLatencyUtc": "2026-12-03T06:10:08.271Z",
+      "vendorMinusReceiveMs": 729,
+      "vendorMinusReceiveUpperBoundMs": 1728,
+      "interpretation": "The vendor reported a trade 729 ms AFTER the reply was received. Because last_trade_time is truncated to whole seconds, the true pre-sync skew is bounded at 729..1728 ms. The local clock lagged the exchange."
+    },
+    "captureDocument": "evidence/dhan-w17-e4/observations/raw-exchanges/raw-exchange-local-c56d3857-fa3f-4e14-9ea6-29489de11415-e1.json"
+  },
+  "remediation": {
+    "performedBy": "principal (operator), on the Windows host",
+    "scope": "host time service only; no IIPS configuration, source, or evidence changed",
+    "w32TimeService": "RUNNING",
+    "ntpSource": "time.windows.com",
+    "resynchronization": "SUCCESS",
+    "leapIndicator": 0,
+    "stratum": 5,
+    "postSyncSamplesMs": [4.605, 5.878, 14.180, 5.368, 14.902],
+    "sampleMeanMs": 8.987,
+    "sampleSpreadMs": 10.297,
+    "sign": "POSITIVE: the local clock is now marginally AHEAD of the reference, where it previously LAGGED."
+  },
+  "assessment": {
+    "magnitude": "Residual offset 8.987 ms mean. This is roughly 81x smaller than the 729 ms lower bound of the pre-sync gap.",
+    "sufficiency": "A 729 ms lag exceeded the whole-second truncation of the vendor timestamp by a wide margin, which is what produced dataTimeMs > evalTimeMs. At ~9 ms it does not.",
+    "residualRisk": "The offset is not zero, and 2 of the 5 samples are ~14 ms. Ordering between two independent clocks is never guaranteed at sub-10 ms. The evaluator guard remains correct and unchanged; it will still reject a vendor timestamp that leads local time by more than the jitter.",
+    "whatThisDoesNotProve": "This record does not prove the 502 is resolved. Resolution requires a subsequent exchange to classify as GOOD, and by the standing constraints no vendor request has been issued. The 502 is therefore NOT claimed as resolved."
+  },
+  "gateImpact": {
+    "quotePath": "The defect affected the quote path only, which is what the preflight -Execute probe exercises.",
+    "historicalPath": "Attempt 3 is unaffected in principle: dhan_historical_adapter.ts contains zero occurrences of suppressExecution or STALE_DATA_SUPPRESSED, so dailyFreshness is advisory metadata carried inside a dhanOk envelope, never a gate. Its only failure codes are MALFORMED_RESPONSE and UNRESOLVED_INSTRUMENT. Its requested window (2026-11-26..2026-11-27) is also days in the past, so second-level skew cannot affect candle dates.",
+    "attempt3Authorisation": "P2 remains outstanding. Nothing in this remediation authorises or constitutes attempt 3."
+  },
+  "noVendorActivityByThisRecord": {
+    "liveRequestPerformed": false,
+    "credentialReadPerformed": false,
+    "historicalExecutionPerformed": false,
+    "observationEvidenceGenerated": false
+  },
+  "qualification": "NOT VENDOR-QUALIFIED"
+}

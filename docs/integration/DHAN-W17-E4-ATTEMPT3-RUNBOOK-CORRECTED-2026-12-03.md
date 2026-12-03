@@ -22,6 +22,7 @@
 | **P0** | The daemon has a **trading calendar covering 2026-11-26 and 2026-11-27** | `IIPS_TRADING_CALENDAR_PATH` set before start; §4.5 `calendarMode` = `SESSION_CALENDAR_CONFIGURED` |
 | **P1** | The daemon writes raw captures, and writes them to the directory the validator reads | §4.5 returns `PROVEN` |
 | **P2** | The user explicitly authorises the vendor request(s) | Your instruction. The two previous authorisations are spent. §4.5 `-Execute` and §4.7 each spend one. |
+| **P3** | The host clock is synchronised within a few ms of a reference | `w32tm /stripchart` mean offset within a few ms; §4.5b |
 
 If any is false, stop. Attempt 3 without P1 reproduces attempt 2 exactly — a second
 `INCOMPLETE` and a wasted vendor request. Attempt 3 without P0 can still produce a valid
@@ -301,19 +302,39 @@ can never fire. `LOCAL_ONLY` was structurally incapable of proving capture. The 
 > historical request is a second, distinct request. If you do not want to spend it, run the
 > default form and stop: the runbook stays `NOT READY` at gate P1, which is the honest state.
 
-**Step 03b — calendar coverage.** Before any probe, the script reads
-`GET /v1/freshness?domain=D02_OHLCV` and prints `calendarMode`:
+**Step 03b — calendar configuration, queried on the D01 path.**
+
+> **Corrected 2026-12-03 after the first `-Execute` run.** This step previously read
+> `GET /v1/freshness?domain=D02_OHLCV` and treated `NOT_APPLICABLE` as "not a failure". That
+> was misleading: `NOT_APPLICABLE` arises from `!lookup?.entry` on the D02 domain, i.e. no
+> *historical* observation is retained yet, and it says **nothing** about whether
+> `IIPS_TRADING_CALENDAR_PATH` is set. A daemon with no calendar at all produced exactly that
+> value, and the gate passed.
+
+The script now queries the quote domain with the probe scope:
+
+```
+GET /v1/freshness?domain=D01_QUOTES&companyId=EQ_INFY_IN&exchangeSegment=NSE_EQ
+                 &securityId=ISIN:INE009A01021:EQ
+```
+
+`D01_QUOTES` derives `calendarMode` from whether a session context exists, not from cache
+contents, so it discriminates **on a cold daemon with an empty cache** (verified against the
+real `freshnessStatus` function):
 
 | `calendarMode` | Meaning | Gate |
 |---|---|---|
-| `SESSION_CALENDAR_CONFIGURED` | a calendar is loaded | pass — but see caveat |
+| `SESSION_CALENDAR_CONFIGURED` | a calendar is attached to the quote path | pass |
 | `LEGACY_ELAPSED_UNQUALIFIED` | **no** calendar configured | **FAIL** (P0) |
-| `NOT_APPLICABLE` | no historical evidence retained yet in this process | not a failure |
 
-`SESSION_CALENDAR_CONFIGURED` proves *a* snapshot is loaded, **not which one**. Diagnostics
-exposes neither the version nor its coverage end date, so a loaded `.3` snapshot (coverage to
-2026-11-26) still reads `SESSION_CALENDAR_CONFIGURED` while 2026-11-27 will attribute as
-`MISSING_COVERAGE`. Only the attempt-3 response settles that. Do not overclaim it.
+**Limit, stated plainly:** `SESSION_CALENDAR_CONFIGURED` proves *a* snapshot is loaded, not
+*which*. Diagnostics exposes neither the version nor its coverage end date, and `.3`
+(coverage to 2026-11-26) and `.5` (to 2026-12-04) are indistinguishable here. Confirm the
+loaded file out-of-band from the launching session:
+
+```powershell
+$env:IIPS_TRADING_CALENDAR_PATH
+```
 
 **Expected — PROVEN**
 
@@ -321,8 +342,8 @@ exposes neither the version nor its coverage end date, so a loaded `.3` snapshot
 == 03-diagnostics
   [OK]      vendorEgressMode   : IPD_SERVER_HTTPS
   [OK]      vendorRequestsTotal: <n>
-== 03b-calendar-coverage
-  [OK]      calendarMode: SESSION_CALENDAR_CONFIGURED
+== 03b-calendar-configuration
+  [OK]      calendarMode (D01_QUOTES, probe scope): SESSION_CALENDAR_CONFIGURED
 == 04-capture-proof
   [OK]      probe returned HTTP 200
 == 05-capture-readback
@@ -331,13 +352,49 @@ exposes neither the version nor its coverage end date, so a loaded `.3` snapshot
             outcome        : RESPONSE_RECEIVED
             pathSuffix     : /marketfeed/quote
   [OK]      captured path is the quote endpoint this probe targeted
-  [OK]      captured request body equals the canonical client body
+  [OK]      captured WIRE body equals the transformed expected payload
   [OK]      credential headers redacted: access-token
   [OK]      exactly one vendor request was counted for this probe
 
 == VERDICT
   PROVEN — the daemon has vendor egress and writes correlated raw captures.
 ```
+
+**Local API payload vs upstream wire payload — they are not the same object.**
+
+`/v1/quotes` accepts a *local* payload and the service rebuilds a *wire* payload before any
+HTTP call. The capture records the wire form, because that is what the transport was handed
+(`dhan_http_capture.ts`: "The exact outbound request body bytes, verbatim").
+
+```
+local API payload (what you POST)     : {"companyId":"EQ_INFY_IN",
+                                         "securityId":"ISIN:INE009A01021:EQ",
+                                         "exchangeSegment":"NSE_EQ"}
+upstream wire payload (what is sent)  : {"NSE_EQ":[1594]}
+```
+
+`1594` is the governed P7 `dhanSecurityId` for `ISIN:INE009A01021:EQ` on `NSE_EQ`
+(`evidence/dhan-p7/qualification-manifest.json`; the BSE listing is `500209` and is correctly
+not used). The transform is `DhanApiClient.buildQuoteRequestBody`
+(`dhan_api_client.ts:409-424`), which groups by segment and serialises the id as a JSON
+integer. The service passes only `{exchangeSegment, dhanSecurityId}` onward
+(`dhan_market_data_source.ts:124`); `companyId` and the ISIN never reach the wire.
+
+The assertion compares the captured body to `{"NSE_EQ":[1594]}`, **not** to the local payload.
+Comparing across those two layers can never pass, and did produce a second false `NOT_PROVEN`
+on 2026-12-03 against a daemon whose capture was correct.
+
+**Re-checking the assertion without a vendor request.** The script takes a readback mode that
+sends nothing:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\evidence\dhan-w17-e4\scripts\attempt3\Test-W17E4-DaemonCaptureConfig.ps1 `
+  -ExistingCapture 'evidence\dhan-w17-e4\observations\raw-exchanges\raw-exchange-local-c56d3857-fa3f-4e14-9ea6-29489de11415-e1.json'
+```
+
+Expected: `WIRE-BODY ASSERTION CORRECTED AND CONFIRMED`, exit 0. Readback does **not** prove
+capture configuration — it sends nothing — it only shows the assertion now describes what the
+capture actually contains.
 
 **What `PROVEN` does and does not mean.** It establishes that the capture writer is armed *in
 the daemon process* — not merely that this shell has the variable — that the daemon writes to
@@ -376,6 +433,35 @@ Remove-Item -LiteralPath 'H:\IIPS\...\raw-exchanges\raw-exchange-local-<random>-
 Drop `-WhatIf` once the printed path is confirmed to be the preflight's own file. Delete
 **nothing else** in that directory. If a capture was written but a *check* failed, keep it —
 that is evidence of a real defect, not a test artifact.
+
+### 4.5b **Clock check — read the offset before trusting any 502**
+
+**Where:** the IPD repo root, same window. **Changes:** none. **Vendor egress:** none.
+
+```powershell
+w32tm /stripchart /computer:time.windows.com /samples:5 /dataonly
+```
+
+Mean offset should be within a few milliseconds. Anything beyond ~100 ms explains a
+`STALE_DATA_SUPPRESSED` 502 without any further investigation.
+
+**Why this exists.** On 2026-12-03 the daemon's clock lagged the exchange by 729–1728 ms (from
+vendor evidence: `last_trade_time` was 729 ms *after* receipt, with `latencyMs` only 271). The
+evaluator correctly rejects a vendor timestamp that leads local time
+(`freshness_evaluator.ts:115`, `dataTimeMs > evalTimeMs` → `INVALID_OBSERVATION` →
+`ageSeconds: Infinity` → suppress), and `dhan_normalizer.ts:319-325` converts suppression into
+`STALE_DATA_SUPPRESSED`. The result was a local HTTP 502 on a vendor HTTP 200 whose payload was
+entirely valid.
+
+The guard is right; the host clock was wrong. It was resynchronised (W32Time RUNNING, source
+`time.windows.com`, resync SUCCESS, stratum 5, five post-sync samples 4.605–14.902 ms, mean
+**+8.987 ms**). See
+`evidence/dhan-w17-e4/clock-remediation-2026-12-03.json`.
+
+**This mitigation is not a resolution.** A ~9 ms residual still means two independent clocks,
+and ordering is not guaranteed at that scale. The 502 is only considered resolved once a
+subsequent exchange classifies `GOOD`, which requires a vendor request — and no such request has
+been made. Recording the fix is not the same as proving it.
 
 ### 4.6 Dry run — confirm the exact request
 
