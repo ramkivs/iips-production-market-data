@@ -47,6 +47,25 @@ function Write-Warn2([string] $Text){ Write-Host "  [WARN]    $Text" -Foreground
 function Write-Fail([string] $Text) { Write-Host "  [FAIL]    $Text" -ForegroundColor Red }
 function Write-Note([string] $Text) { Write-Host "            $Text" -ForegroundColor DarkGray }
 
+# Fixed-width row formatting WITHOUT composite format strings.
+#
+# DEFECT D-4 CORRECTED 2026-12-03: an earlier version used '{1,>14}', which is NOT valid .NET
+# composite formatting -- alignment takes a bare number ({1,14}), never a '>' prefix. PowerShell
+# throws "Invalid format string" at the first row and the whole comparison output is lost.
+#
+# Padding is now explicit and cannot throw on any input, including an empty string, a null, or
+# a culture-formatted double.
+function Format-Row {
+    param($C1, $C2, $C3, $C4, $C5)
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $a = [string]::Format($inv, '{0}', $C1)
+    $b = [string]::Format($inv, '{0}', $C2)
+    $c = [string]::Format($inv, '{0}', $C3)
+    $d = [string]::Format($inv, '{0}', $C4)
+    $e = [string]::Format($inv, '{0}', $C5)
+    return '  ' + $a.PadRight(9) + ' ' + $b.PadLeft(14) + ' ' + $c.PadLeft(14) + ' ' + $d.PadLeft(10) + '  ' + $e
+}
+
 $failures = New-Object System.Collections.ArrayList
 
 # -- frozen expected evidence -----------------------------------------------------------------
@@ -221,39 +240,91 @@ if ($null -ne $cap) {
     # would have been reported as missing. Epochs are now converted to instants and compared.
     Write-Note ''
     Write-Note 'CROSS-CHECK: does the captured vendor body carry the accepted candle instants?'
-    Write-Note 'Dhan sends epoch seconds; the observation stores ISO-8601 UTC. Compare instants.'
+    Write-Note 'Dhan emits the timestamp array in SCIENTIFIC NOTATION, e.g. 1.7956314E9.'
+    Write-Note 'The digits 1795631400 therefore never appear in the raw text, so a string or'
+    Write-Note 'regex search CANNOT work. The body is parsed as JSON and the numeric array'
+    Write-Note 'is read. (Earlier versions tried both a substring and an anchored regex; both'
+    Write-Note 'were wrong for exactly this reason. See defect D-3.)'
     if ([string]::IsNullOrEmpty($resBody)) {
         Write-Warn2 'no response body captured; cross-check cannot run'
     } else {
-        foreach ($c in $ReturnedCandles) {
-            $expectedIso = $c.CandleStartUtc
-            $expectedEpoch = [long] ([datetimeoffset]::Parse($expectedIso, [System.Globalization.CultureInfo]::InvariantCulture,
-                [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal).ToUnixTimeSeconds())
+        $vjson = $null
+        $parseErr = $null
+        try { $vjson = $resBody | ConvertFrom-Json } catch { $parseErr = $_.Exception.Message }
 
-            # Search for the epoch as a JSON number. Anchored on a non-digit either side so that
-            # 1795631400 cannot match inside 17956314000 or 11795631400.
-            $pattern = '(?<![0-9])' + $expectedEpoch + '(?![0-9])'
-            $found = [regex]::IsMatch($resBody, $pattern)
+        if ($null -eq $vjson) {
+            Write-Fail "captured response body is not parseable JSON: $parseErr"
+            $failures.Add('captured response body unparseable') | Out-Null
+        } else {
+            # Locate the numeric timestamp array. Dhan places it beside the candle arrays,
+            # normally at result.timestamp. Accept exactly these two paths and nothing else,
+            # so a wrong guess is reported rather than silently mis-read.
+            $tsArray = $null
+            $tsPath = $null
+            $propResult = $vjson.PSObject.Properties['result']
+            if ($null -ne $propResult -and $null -ne $propResult.Value) {
+                $p2 = $propResult.Value.PSObject.Properties['timestamp']
+                if ($null -ne $p2) { $tsArray = $p2.Value; $tsPath = 'result.timestamp' }
+            }
+            if ($null -eq $tsArray) {
+                $p1 = $vjson.PSObject.Properties['timestamp']
+                if ($null -ne $p1) { $tsArray = $p1.Value; $tsPath = 'timestamp' }
+            }
 
-            Write-Note ''
-            Write-Note "  IST date        : $($c.IstDate)"
-            Write-Note "  accepted start  : $expectedIso"
-            Write-Note "  expected epoch  : $expectedEpoch"
-            if ($found) {
-                # Round-trip the epoch back to an instant and compare it to the accepted value,
-                # so the assertion is on the INSTANT and not on the digit string.
-                $roundTrip = [datetimeoffset]::FromUnixTimeSeconds($expectedEpoch).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [System.Globalization.CultureInfo]::InvariantCulture)
-                if ($roundTrip -eq $expectedIso) {
-                    Write-Ok "epoch $expectedEpoch present and normalises to $roundTrip (matches observation)"
-                } else {
-                    Write-Fail "epoch $expectedEpoch normalises to $roundTrip, observation says $expectedIso"
-                    $failures.Add("epoch/instant disagreement for $($c.IstDate)") | Out-Null
-                }
+            if ($null -eq $tsArray) {
+                Write-Fail 'no numeric timestamp array found at result.timestamp or timestamp'
+                Write-Note '  Top-level keys present in the captured body:'
+                foreach ($pr in $vjson.PSObject.Properties) { Write-Note "    $($pr.Name)" }
+                $failures.Add('timestamp array absent from captured body') | Out-Null
             } else {
-                Write-Warn2 "epoch $expectedEpoch NOT found in captured vendor body"
-                Write-Note '  Either the capture covers a different window, or Dhan used a different'
-                Write-Note '  time base for this response. Report it; do not silently pass.'
-                $failures.Add("candle $($c.IstDate) absent from capture (epoch $expectedEpoch)") | Out-Null
+                Write-Ok "numeric timestamp array found at $tsPath ($(@($tsArray).Count) value(s))"
+
+                # Normalise the parsed values to epoch SECONDS. JSON parsing already resolved
+                # 1.7956314E9 to 1795631400; the units guard protects against milli/micro.
+                $observed = @()
+                foreach ($v in @($tsArray)) {
+                    $num = [double] $v
+                    if ([Math]::Abs($num) -ge 1e14) { $num = $num / 1e6 }
+                    elseif ([Math]::Abs($num) -ge 1e11) { $num = $num / 1e3 }
+                    $observed += [long] [Math]::Round($num)
+                }
+                Write-Note "  parsed epochs   : $($observed -join ', ')"
+
+                foreach ($c in $ReturnedCandles) {
+                    $expectedIso = $c.CandleStartUtc
+                    $expectedEpoch = [long] $c.ExpectedEpoch
+                    Write-Note ''
+                    Write-Note "  IST date        : $($c.IstDate)"
+                    Write-Note "  accepted start  : $expectedIso"
+                    Write-Note "  expected epoch  : $expectedEpoch"
+
+                    $present = $observed -contains $expectedEpoch
+                    if (-not $present) {
+                        Write-Warn2 "epoch $expectedEpoch NOT present in the parsed timestamp array"
+                        Write-Note "  observed array: $($observed -join ', ')"
+                        Write-Note '  Either the capture covers a different window, or Dhan used a'
+                        Write-Note '  different time base. Report it; do not silently pass.'
+                        $failures.Add("candle $($c.IstDate) absent from capture (epoch $expectedEpoch)") | Out-Null
+                        continue
+                    }
+
+                    # Assert on the INSTANT, derived independently from the parsed number.
+                    $roundTrip = [datetimeoffset]::FromUnixTimeSeconds($expectedEpoch).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+                    if ($roundTrip -eq $expectedIso) {
+                        Write-Ok "epoch $expectedEpoch -> $roundTrip (equals the accepted observation start)"
+                    } else {
+                        Write-Fail "epoch $expectedEpoch -> $roundTrip but observation says $expectedIso"
+                        $failures.Add("epoch/instant disagreement for $($c.IstDate)") | Out-Null
+                    }
+                }
+
+                # Report any extra timestamps so a wider-than-expected window is visible.
+                $expectedAll = @($ReturnedCandles | ForEach-Object { [long] $_.ExpectedEpoch })
+                $extra = @($observed | Where-Object { $expectedAll -notcontains $_ })
+                if ($extra.Count -gt 0) {
+                    Write-Warn2 "capture also carries timestamps not in the accepted observation: $($extra -join ', ')"
+                    Write-Note '  Not a failure, but the capture window is wider than the accepted pair.'
+                }
             }
         }
     }
@@ -500,7 +571,7 @@ if ($NoNse) {
         $rec.dhanValues = [ordered]@{ open = $c.Open; high = $c.High; low = $c.Low; close = $c.Close; volume = [string]$c.Volume }
 
         Write-Note ''
-        Write-Note ('  {0,-9} {1,>14} {2,>14} {3,>10}  {4}' -f 'field', 'NSE', 'DHAN', 'delta', 'result')
+        Write-Note (Format-Row 'field' 'NSE' 'DHAN' 'delta' 'result')
         $fields = @(
             @{ Name = 'open';  Nse = $nseO; Dhan = $c.Open },
             @{ Name = 'high';  Nse = $nseH; Dhan = $c.High },
@@ -517,7 +588,7 @@ if ($NoNse) {
                 delta = [Math]::Round($delta, 6); tolerance = $PriceTolerance; match = $match
             }
             $mark = if ($match) { 'MATCH' } else { 'DIFFERS' }
-            Write-Note ('  {0,-9} {1,14} {2,14} {3,10}  {4}' -f $fl.Name, $fl.Nse, $fl.Dhan, ([Math]::Round($delta, 4)), $mark)
+            Write-Note (Format-Row $fl.Name $fl.Nse $fl.Dhan ([Math]::Round($delta, 4)) $mark)
         }
 
         $volMatch = ($nseV -eq [string]$c.Volume)
@@ -526,7 +597,7 @@ if ($NoNse) {
             field = 'volume'; nse = $nseV; dhan = [string]$c.Volume
             delta = $null; tolerance = 'exact'; match = $volMatch
         }
-        Write-Note ('  {0,-9} {1,14} {2,14} {3,>10}  {4}' -f 'volume', $nseV, ([string]$c.Volume), '', $(if ($volMatch) { 'MATCH' } else { 'DIFFERS' }))
+        Write-Note (Format-Row 'volume' $nseV ([string]$c.Volume) '' $(if ($volMatch) { 'MATCH' } else { 'DIFFERS' }))
 
         if ($allMatch) {
             $rec.outcome = 'MATCH'
