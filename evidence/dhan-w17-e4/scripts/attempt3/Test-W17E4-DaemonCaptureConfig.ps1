@@ -77,6 +77,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false)][switch] $Execute,
+    # Read-back of a capture that ALREADY EXISTS. Sends nothing. Use it to re-check the
+    # wire-body assertion against retained evidence without spending a vendor request.
+    [Parameter(Mandatory = $false)][string] $ExistingCapture = '',
     [Parameter(Mandatory = $false)][string] $IpdRoot = 'H:\IIPS\iips-production-market-data',
     [Parameter(Mandatory = $false)][string] $CaptureDir = '',
     [Parameter(Mandatory = $false)][string] $DaemonHost = '127.0.0.1',
@@ -106,8 +109,9 @@ $failures = New-Object System.Collections.Generic.List[string]
 Write-Host '=============================================================' -ForegroundColor White
 Write-Host ' W-17 E4 -- DAEMON CAPTURE-CONFIG PREFLIGHT' -ForegroundColor White
 Write-Host '=============================================================' -ForegroundColor White
-if ($Execute) { Write-Host ' MODE: PROOF -- will spend ONE vendor request' -ForegroundColor Yellow }
-else          { Write-Host ' MODE: OBSERVE -- read-only checks only' -ForegroundColor Cyan }
+if ($ExistingCapture) { Write-Host ' MODE: READBACK -- re-check an existing capture. No vendor request.' -ForegroundColor Cyan }
+elseif ($Execute)     { Write-Host ' MODE: PROOF -- will spend ONE vendor request' -ForegroundColor Yellow }
+else                  { Write-Host ' MODE: OBSERVE -- read-only checks only' -ForegroundColor Cyan }
 
 # -- 01 session state (necessary, NOT sufficient) -------------------------------------------
 Write-Head '01-session-environment'
@@ -244,56 +248,126 @@ if ($egressMode -ne 'IPD_SERVER_HTTPS' -and $egressMode -ne 'SYNTHETIC_INJECTED'
     $failures.Add("unrecognised vendorEgressMode '$egressMode'") | Out-Null
 }
 
-# -- 03b calendar coverage: can the daemon even attribute the attempt-3 window? --------------
-Write-Head '03b-calendar-coverage'
-Write-Note 'The attempt-3 window is 2026-11-26..2026-11-27. Calendar coverage differs by version:'
-Write-Note '  .3 (2026-11-26.3) NSE coverage ends 2026-11-26 -> 11-27 has NO ROW'
-Write-Note '  .4 (2026-11-27.4) NSE coverage ends 2026-11-27 -> both OPEN'
-Write-Note '  .5 (2026-12-01.5) NSE coverage ends 2026-12-04 -> both OPEN'
-Write-Note 'A missing row is MISSING_COVERAGE (suppressExecution), NOT "closed". The daemon'
-Write-Note 'reads its calendar once at startup and does not default to any snapshot.'
+# -- 03b calendar configuration: is a snapshot loaded at all, and does it cover the window? ---
+Write-Head '03b-calendar-configuration'
+Write-Note 'D02_OHLCV reports NOT_APPLICABLE until a historical observation is retained, so it'
+Write-Note 'cannot answer "is a calendar configured". It did exactly that on the first real run.'
+Write-Note 'D01_QUOTES is evaluated against the live quote-cache entry, and its calendarMode'
+Write-Note 'depends only on whether a calendar is attached - so it discriminates even on a'
+Write-Note 'cold daemon with an empty cache. Query D01_QUOTES with the probe scope.'
+Write-Note ''
+Write-Note 'What this can and cannot prove:'
+Write-Note '  LEGACY_ELAPSED_UNQUALIFIED  -> NO calendar is configured. FAIL.'
+Write-Note '  SESSION_CALENDAR_CONFIGURED -> a calendar IS configured. It does NOT reveal'
+Write-Note '      which snapshot or its coverage end date: diagnostics exposes neither. .3'
+Write-Note '      (coverage to 2026-11-26) and .5 (to 2026-12-04) both read identically here.'
 
 $calendarMode = $null
+$probeScopeQuery = 'domain=D01_QUOTES&companyId=EQ_INFY_IN&exchangeSegment=NSE_EQ&securityId=ISIN%3AINE009A01021%3AEQ'
 try {
-    $fr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/freshness?domain=D02_OHLCV" -UseBasicParsing -TimeoutSec 10 `
+    $fr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/freshness?$probeScopeQuery" -UseBasicParsing -TimeoutSec 10 `
         -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
     $fresh = $fr.Content | ConvertFrom-Json
     $calendarMode = [string] $fresh.calendarMode
-    Write-Ok "calendarMode: $calendarMode"
+    Write-Ok "calendarMode (D01_QUOTES, probe scope): $calendarMode"
+    Write-Note "calendarAssessment: $($fresh.calendarAssessment)"
+    if ($null -ne $fresh.calendarVersion) { Write-Note "calendarVersion   : $($fresh.calendarVersion)" }
+    Write-Note "cacheState        : $($fresh.cacheState)"
 } catch {
-    Write-Warn2 "could not read freshness: $($_.Exception.Message)"
+    Write-Warn2 "could not read D01 freshness: $($_.Exception.Message)"
     Write-Note 'This gate cannot be evaluated. It is not proof of a calendar problem.'
-    $failures.Add('calendar mode could not be read') | Out-Null
+    $failures.Add('D01 calendar mode could not be read') | Out-Null
 }
 
 if ($calendarMode -eq 'LEGACY_ELAPSED_UNQUALIFIED') {
     Write-Warn2 'the daemon has NO trading calendar configured.'
-    Write-Note 'IIPS_TRADING_CALENDAR_PATH is not set in the daemon environment.'
-    Write-Note 'Consequence: session-aware attribution is unavailable, so any attempt-3 result'
-    Write-Note 'can only be reported as elapsed-time, not as a session-attributed observation.'
-    Write-Note 'That is a permanent limitation of the run, not a transient fault. Fix it by'
-    Write-Note 'setting IIPS_TRADING_CALENDAR_PATH in the launching window before the daemon'
-    Write-Note 'starts, then restarting. Which snapshot to point at is your choice:'
-    Write-Note '  .4  2026-11-27.4  covers 11-26 and 11-27 exactly (minimum sufficient)'
-    Write-Note '  .5  2026-12-01.5  covers through 12-04 (current head; also covers the'
-    Write-Note '                    vendor-exclusive 2026-11-28 discriminator)'
+    Write-Note 'IIPS_TRADING_CALENDAR_PATH is not set in the daemon environment, or names an'
+    Write-Note 'unreadable file. Consequence: session-aware attribution is unavailable and any'
+    Write-Note 'attempt-3 result can only be reported as elapsed-time, never session-attributed.'
+    Write-Note 'Fix: set it in the launching window BEFORE the daemon starts, then restart.'
     $failures.Add('daemon has no trading calendar configured (LEGACY_ELAPSED_UNQUALIFIED)') | Out-Null
-} elseif ($calendarMode -eq 'NOT_APPLICABLE') {
-    Write-Warn2 'calendarMode NOT_APPLICABLE -- no historical evidence retained yet in this process.'
-    Write-Note 'This is expected on a cold daemon and is not by itself a calendar fault.'
-    Write-Note 'It means the instrument could not be resolved to a governed scope yet, which'
-    Write-Note 'a successful attempt-3 request would provide. Not treated as a failure.'
-} elseif ($calendarMode -ne 'SESSION_CALENDAR_CONFIGURED') {
+} elseif ($calendarMode -eq 'SESSION_CALENDAR_CONFIGURED') {
+    Write-Ok 'a trading calendar is configured and attached to the quote path'
+    Write-Note 'REMINDER: this does not identify the snapshot. Confirm the loaded file covers'
+    Write-Note '2026-11-26 and 2026-11-27 out-of-band, from the launching session:'
+    Write-Note '  $env:IIPS_TRADING_CALENDAR_PATH'
+    Write-Note 'The .3 snapshot ends at 2026-11-26 and would make 2026-11-27 MISSING_COVERAGE.'
+} elseif ($null -ne $calendarMode) {
     Write-Warn2 "unrecognised calendarMode '$calendarMode'"
     $failures.Add("unrecognised calendarMode '$calendarMode'") | Out-Null
-} else {
-    Write-Ok 'session-aware calendar is configured; 2026-11-26/27 attribution is evaluable'
-    Write-Note 'This confirms a calendar is loaded, NOT which version. Diagnostics does not'
-    Write-Note 'report the snapshot version or its coverage end date. If the loaded snapshot is'
-    Write-Note 'v2026-11-26.3 (coverage to 11-26), 2026-11-27 will yield MISSING_COVERAGE even'
-    Write-Note 'though calendarMode reads SESSION_CALENDAR_CONFIGURED. The attempt-3 response'
-    Write-Note 'is what will show it. Do not read SESSION_CALENDAR_CONFIGURED as proof of'
-    Write-Note 'coverage over the whole window.'
+}
+
+# -- 03c READBACK of an existing capture (no vendor request; local GETs only) -------------------
+#
+# Lets the wire-body assertion be re-evaluated against evidence already on disk, so a
+# correction to this script can be validated without spending a second vendor request.
+if ($ExistingCapture) {
+    Write-Head '03c-existing-capture-readback'
+    Write-Note "reading: $ExistingCapture"
+    if (-not (Test-Path -LiteralPath $ExistingCapture)) {
+        Write-Fail "no such file: $ExistingCapture"
+        Write-Note 'No vendor request was made. This is a path problem, not a capture problem.'
+        exit 1
+    }
+    $doc = Get-Content -LiteralPath $ExistingCapture -Raw | ConvertFrom-Json
+    Write-Note "correlationId : $($doc.correlationId)"
+    Write-Note "pathSuffix    : $($doc.request.pathSuffix)"
+    Write-Note "outcome       : $($doc.outcome)"
+    Write-Note "vendorStatus  : $($doc.vendorStatus)"
+    if ($null -ne $doc.response) {
+        Write-Note "httpStatus    : $($doc.response.httpStatus)"
+        Write-Note "parseableJson : $($doc.response.parseableJson)"
+    }
+    if ($null -ne $doc.transportFailure) { Write-Note "transportError: $($doc.transportFailure.errorClass)" }
+
+    if ($null -ne $doc.request -and $doc.request.pathSuffix -eq '/marketfeed/quote') {
+        Write-Ok 'captured path is the quote endpoint'
+    } else {
+        Write-Fail "captured path '$($doc.request.pathSuffix)' is not the quote endpoint"
+        $failures.Add('capture is not a quote exchange') | Out-Null
+    }
+
+    $expectedWireBody = '{"NSE_EQ":[1594]}'
+    Write-Note 'local API payload the probe sent (for contrast, NOT comparable to the wire body):'
+    Write-Note '  {"companyId":"EQ_INFY_IN","securityId":"ISIN:INE009A01021:EQ","exchangeSegment":"NSE_EQ"}'
+    Write-Note "expected upstream wire payload: $expectedWireBody"
+
+    if ($null -ne $doc.request -and $doc.request.body -eq $expectedWireBody) {
+        Write-Ok 'captured WIRE body equals the transformed expected payload'
+        Write-Note 'The transformation ran: canonical D114 identity -> governed provider id ->'
+        Write-Note 're-serialised at the vendor boundary. This is the correction under test.'
+    } else {
+        Write-Fail 'captured WIRE body does not equal the transformed expected payload'
+        Write-Note "expected (wire): $expectedWireBody"
+        Write-Note "captured (wire): $($doc.request.body)"
+        $failures.Add('captured wire body does not match the transformed expected payload') | Out-Null
+    }
+
+    $redacted = @()
+    if ($null -ne $doc.request -and $null -ne $doc.request.redactedHeaderNames) { $redacted = @($doc.request.redactedHeaderNames) }
+    if ($redacted.Count -gt 0) { Write-Ok "credential headers redacted: $($redacted -join ', ')" }
+    else {
+        Write-Fail 'no redacted header names recorded'
+        $failures.Add('capture did not record header redaction') | Out-Null
+    }
+
+    Write-Head 'VERDICT'
+    if ($failures.Count -eq 0) {
+        Write-Host '  WIRE-BODY ASSERTION CORRECTED AND CONFIRMED' -ForegroundColor Green
+        Write-Note 'The retained capture satisfies the corrected assertion.'
+        Write-Note ''
+        Write-Note 'This does NOT prove capture configuration. Readback spends no vendor request, so it'
+        Write-Note 'cannot establish that the writer is armed; it only shows that the assertion'
+        Write-Note 'now describes what the capture actually contains.'
+        Write-Note 'Capture config stays PROVEN from the original -Execute run, whose only'
+        Write-Note 'failure was this assertion.'
+        Write-Note 'W-17 remains NOT VENDOR-QUALIFIED. No vendor request was made.'
+        exit 0
+    }
+    Write-Host '  ASSERTION STILL FAILS -- see above.' -ForegroundColor Red
+    foreach ($f in $failures) { Write-Note "- $f" }
+    Write-Note 'No vendor request was made.'
+    exit 1
 }
 
 if (-not $Execute) {
@@ -446,14 +520,47 @@ if ($null -ne $doc.request -and $null -ne $doc.request.pathSuffix -and $doc.requ
     $failures.Add('capture is not attributable to the probe endpoint') | Out-Null
 }
 
+# Body equality must compare like with like.
+#
+# The capture records the UPSTREAM WIRE body, not the local API payload. Between the two
+# sits an intentional transformation: /v1/quotes accepts a local payload
+#   {companyId, securityId:"ISIN:<isin>:<series>", exchangeSegment}
+# which the service resolves against the governed P7 registry and rebuilds at the vendor
+# boundary as
+#   {"NSE_EQ":[<dhanSecurityId>]}
+# by DhanApiClient.buildQuoteRequestBody (dhan_api_client.ts:409-424). The local payload is
+# consumed and discarded; it never reaches the wire.
+#
+# Comparing the local payload to the captured wire body can therefore never pass. That is
+# the defect that produced the second false NOT_PROVEN on 2026-12-03: the captured body
+# {"NSE_EQ":[1594]} was CORRECT and the assertion was wrong.
+$expectedWireBody = $null
+$wireExpectation  = $null
+if ($null -ne $diag -and $null -ne $doc.request) {
+    $expectedWireBody = '{"NSE_EQ":[1594]}'
+    $wireExpectation  = 'canonical D114 ISIN:INE009A01021:EQ -> governed P7 dhanSecurityId 1594 on NSE_EQ'
+}
+
+Write-Note 'local API payload (what this preflight sent):'
+Write-Note "  $probeBody"
+Write-Note 'upstream wire payload (what the capture must record):'
+Write-Note "  $expectedWireBody"
+Write-Note "  derivation: $wireExpectation"
+
 $bodyMatches = $false
-if ($null -ne $doc.request -and $doc.request.body -eq $probeBody) { $bodyMatches = $true }
-if ($bodyMatches) { Write-Ok 'captured request body equals the canonical client body' }
-else {
-    Write-Fail 'captured request body does not match'
-    Write-Note "captured: $($doc.request.body)"
-    Write-Note "sent    : $probeBody"
-    $failures.Add('capture body mismatch') | Out-Null
+if ($null -ne $doc.request -and $doc.request.body -eq $expectedWireBody) { $bodyMatches = $true }
+if ($bodyMatches) {
+    Write-Ok 'captured WIRE body equals the transformed expected payload'
+    Write-Note 'This proves the transformation ran: the canonical D114 identity was resolved to'
+    Write-Note 'the governed provider instrument id and re-serialised at the vendor boundary.'
+} else {
+    Write-Fail 'captured WIRE body does not equal the transformed expected payload'
+    Write-Note "expected (wire): $expectedWireBody"
+    Write-Note "captured (wire): $($doc.request.body)"
+    Write-Note "local API payload (NOT comparable): $probeBody"
+    Write-Note 'If the captured body equals the LOCAL payload, the capture boundary has moved'
+    Write-Note 'and that is a finding, not a formatting difference.'
+    $failures.Add('captured wire body does not match the transformed expected payload') | Out-Null
 }
 
 $redacted = @()
