@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-TARGET-IDENTITY",
-  "revision": "2026-12-01.1",
+  "revision": "2026-12-03.o3-thyrocare.2",
   "workItem": "W-17",
   "gate": "E4",
-  "purpose": "The single instrument identity the W-17 historical wire observation is scoped to. Declared explicitly so the execution leg never invents an identity and the validation leg has a fixed reference to check against.",
+  "purpose": "The instrument identities the W-17 historical wire observation is scoped to. Two targets are declared so the execution leg never invents an identity: THYROCARE (the O3 corporate-action target) and INFY_CONTROL (the same-window control). The legacy single-target `target` block is preserved unchanged for backward compatibility with w17-execute.mjs and w17-preflight.mjs, which still read it.",
   "target": {
     "companyId": "EQ_INFY_IN",
     "exchangeSegment": "NSE_EQ",
@@ -12,7 +12,14 @@
     "series": "EQ",
     "dhanSecurityId": "1594",
     "symbol": "INFOSYS LIMITED",
-    "canonicalSecurityId": "ISIN:INE009A01021:EQ"
+    "canonicalSecurityId": "ISIN:INE009A01021:EQ",
+    "supersededBodyTemplate": {
+      "supersededOn": "2026-12-03",
+      "by": "commit 11012c2 / PR #253 (Dhan daily request contract correction)",
+      "whatChanged": "The documented POST /charts/historical body carries expiryCode and does NOT carry interval.",
+      "note": "The `observedBodyTemplate` field above is retained verbatim as the historical record of what was believed before the correction. It is NOT current. Use wireShape.bodyTemplate below."
+    },
+    "stillCurrentFor": "companyId, exchangeSegment, isin, dhanSecurityId, series, symbol"
   },
   "resolutionBasis": {
     "source": "evidence/dhan-p7/qualification-manifest.json",
@@ -41,11 +48,124 @@
     "note": "The governed request builder emits securityId as a JSON string (\"1594\"), not a number. Confirmed by executing buildDhanHistoricalRequestBody and capturing the outbound body locally; this remains UNQUALIFIED at the vendor until an authorized observation confirms acceptance.",
     "instrumentField": "EQUITY",
     "historicalPath": "/v2/charts/historical",
-    "observedBodyTemplate": "{\"securityId\":\"1594\",\"exchangeSegment\":\"NSE_EQ\",\"instrument\":\"EQUITY\",\"interval\":\"1D\",\"fromDate\":\"2026-12-02\",\"toDate\":\"2026-12-05\"}"
+    "observedBodyTemplate": "{\"securityId\":\"1594\",\"exchangeSegment\":\"NSE_EQ\",\"instrument\":\"EQUITY\",\"expiryCode\":0,\"fromDate\":\"2025-11-14\",\"toDate\":\"2025-12-13\"}",
+    "bodyTemplate": "{\"securityId\":\"<id>\",\"exchangeSegment\":\"<seg>\",\"instrument\":\"EQUITY\",\"expiryCode\":0,\"fromDate\":\"<callerFrom>\",\"toDate\":\"<callerTo+1 calendar day>\"}",
+    "contractCorrectedOn": "2026-12-03",
+    "contractCorrectedBy": "commit 11012c2 (PR #253)",
+    "documentedFieldSet": [
+      "securityId",
+      "exchangeSegment",
+      "instrument",
+      "expiryCode",
+      "fromDate",
+      "toDate"
+    ],
+    "fieldsDeliberatelyAbsent": {
+      "interval": "Not a field of POST /charts/historical. It belongs to the separate /charts/intraday endpoint, which this boundary does not implement. validateDhanHistoricalRequest refuses every interval except 1D before transport."
+    },
+    "expiryCode": {
+      "value": 0,
+      "constant": "DHAN_HISTORICAL_EQUITY_EXPIRY_CODE",
+      "why": "Documented as an int request field for derivatives. For cash equity it is inapplicable; 0 matches the vendor published NSE_EQ/EQUITY sample body."
+    },
+    "boundary": {
+      "semantics": "EXCLUSIVE",
+      "derivation": "callerToDate + 1 calendar day (UTC arithmetic)",
+      "status": "IMPLEMENTED_AND_UNIT_TESTED; still UNOBSERVED at the vendor"
+    },
+    "unobservedWarning": "No request has ever carried expiryCode or omitted interval. Every prior observation (attempts 1-3) used the pre-correction body. A DH-905 or Data-API 814 on the next run is schema feedback about this body, not an availability finding."
   },
   "noVendorActivityByThisRecord": {
     "liveRequestPerformed": false,
     "credentialReadPerformed": false,
-    "observationEvidenceGenerated": false
+    "observationEvidenceGenerated": false,
+    "quotaConsumed": 0
+  },
+  "targets": {
+    "THYROCARE": {
+      "companyId": "EQ_THYROCARE_IN",
+      "exchangeSegment": "NSE_EQ",
+      "isin": "INE594H01019",
+      "series": "EQ",
+      "dhanSecurityId": "17032",
+      "symbol": "THYROCARE TECH LTD",
+      "canonicalSecurityId": "ISIN:INE594H01019:EQ",
+      "role": "PRIMARY \u2014 O3 corporate-action reachability target",
+      "window": {
+        "callerFromDate": "2025-11-14",
+        "callerToDate": "2025-12-12",
+        "vendorExclusiveToDate": "2025-12-13",
+        "expectedBars": 21
+      },
+      "corporateAction": {
+        "type": "BONUS_EQUITY",
+        "ratio": "2:1",
+        "exDate": "2025-11-28",
+        "recordDate": "2025-11-28",
+        "cumDate": "2025-11-27",
+        "d04Factor": 0.3333333333333333,
+        "frozenExpectations": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json",
+        "frozenExpectationsSha256": "c03acf3c8b6d629713cb1b27e14e923b23f2d7888e2f2f165135be77c62e3221"
+      },
+      "resolutionBasis": {
+        "source": "evidence/dhan-p7/qualification-manifest.json",
+        "disposition": "QUALIFIED",
+        "reason": "exact P04 D114 identity qualified",
+        "mappingProvenance": "DHAN_INSTRUMENT_MASTER",
+        "crossCheckedAgainst": "evidence/dhan-p7/source/api-scrip-master-detailed.csv",
+        "crossCheckResult": "NSE secId 17032 / ISIN INE594H01019 agrees"
+      },
+      "segmentIsMandatory": {
+        "required": true,
+        "reason": "EQ_THYROCARE_IN is dual-listed; the same AMBIGUOUS_MAPPING rule that applies to EQ_INFY_IN applies here.",
+        "otherListing": {
+          "exchangeSegment": "BSE_EQ",
+          "isin": "INE594H01019",
+          "series": "A",
+          "dhanSecurityId": "539871",
+          "selected": false
+        }
+      }
+    },
+    "INFY_CONTROL": {
+      "companyId": "EQ_INFY_IN",
+      "exchangeSegment": "NSE_EQ",
+      "isin": "INE009A01021",
+      "series": "EQ",
+      "dhanSecurityId": "1594",
+      "symbol": "INFOSYS LIMITED",
+      "canonicalSecurityId": "ISIN:INE009A01021:EQ",
+      "role": "CONTROL \u2014 same window, no corporate action; separates vendor-2025-coverage from this-window-coverage",
+      "window": {
+        "callerFromDate": "2025-11-14",
+        "callerToDate": "2025-12-12",
+        "vendorExclusiveToDate": "2025-12-13",
+        "expectedBars": 21
+      },
+      "corporateAction": null,
+      "resolutionBasis": {
+        "source": "evidence/dhan-p7/qualification-manifest.json",
+        "disposition": "QUALIFIED",
+        "reason": "exact P04 D114 identity qualified",
+        "mappingProvenance": "DHAN_INSTRUMENT_MASTER"
+      },
+      "segmentIsMandatory": {
+        "required": true,
+        "reason": "EQ_INFY_IN is dual-listed in the governed registry. Observed against the local daemon on 2026-12-01: a historical request without exchangeSegment returns HTTP 502 UNRESOLVED_INSTRUMENT with message AMBIGUOUS_MAPPING.",
+        "otherListing": {
+          "exchangeSegment": "BSE_EQ",
+          "isin": "INE009A01021",
+          "series": "A",
+          "dhanSecurityId": "500209",
+          "selected": false
+        }
+      }
+    }
+  },
+  "requestBudget": {
+    "historicalRequests": 2,
+    "thyrocare": 1,
+    "infyControl": 1,
+    "retryPolicy": "None. The one-shot marker is per package; a new attempt needs a new -PackageDir."
   }
 }

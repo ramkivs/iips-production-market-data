@@ -1,0 +1,472 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+    W-17 E4 O3 -- Thyrocare historical qualification, with an INFY same-window control.
+
+.DESCRIPTION
+    Issues AT MOST ONE live Dhan historical request per invocation through the local IPD
+    market-data daemon (POST http://127.0.0.1:8791/v1/historical), then writes an observation
+    record in the exact envelope shape `w17-validate.mjs` / `w17-revalidate.mjs` consume.
+
+    The intended run is EXACTLY TWO requests: one -Target THYROCARE, one -Target INFY_CONTROL.
+    Each invocation is independently one-shot, guarded by its own marker, in its own package.
+
+.WHY THIS SCRIPT EXISTS (and is not Invoke-W17E4-Attempt3.ps1)
+    Attempt 3's script hard-codes a single frozen window (EQ_INFY_IN 2026-11-26..2026-11-27)
+    in one hashtable, and w17-execute.mjs hard-asserts a different window at EX-GATE-04
+    (2026-12-02..2026-12-04). Neither can express a 2025 corporate-action window, and the O3
+    plan needs two different instruments in the SAME window. This script parameterises the
+    target while keeping every other mechanic identical to attempt 3: marker-before-request,
+    field-by-field body guard, capture join by correlation id, no retry on any outcome.
+
+.WHAT IT DOES NOT DO
+    It does not retry. It does not substitute an instrument, a window or an interval. It does
+    not read or log credential material. It does not contact the vendor itself -- every request
+    goes through the daemon, which owns the credential and the capture seam.
+
+.PARAMETER Target
+    THYROCARE    primary -- O3 corporate-action reachability target (2:1 bonus, ex 2025-11-28)
+    INFY_CONTROL same window, no corporate action -- separates vendor 2025 coverage from
+                 this-window coverage so a failure can be attributed rather than guessed.
+
+.PARAMETER Execute
+    Without it this is a DRY RUN: nothing is sent, nothing is written.
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File .\Invoke-W17E4-Thyrocare.ps1 -Target THYROCARE
+    powershell -ExecutionPolicy Bypass -File .\Invoke-W17E4-Thyrocare.ps1 -Target THYROCARE -Execute
+    powershell -ExecutionPolicy Bypass -File .\Invoke-W17E4-Thyrocare.ps1 -Target INFY_CONTROL -Execute
+
+.NOTES
+    Exit codes: 0 ok/dry-run, 2 guard failure, 3 package already used, 4 request failed.
+#>
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet('THYROCARE', 'INFY_CONTROL')]
+    [string] $Target,
+
+    [Parameter(Mandatory = $false)][switch] $Execute,
+    [Parameter(Mandatory = $false)][string] $IpdRoot = 'H:\IIPS\iips-production-market-data',
+    [Parameter(Mandatory = $false)][string] $PackageRoot = 'H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4-o3-thyrocare',
+    [Parameter(Mandatory = $false)][string] $CaptureDir = 'H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4\observations\raw-exchanges',
+    [Parameter(Mandatory = $false)][string] $DaemonHost = '127.0.0.1',
+    [Parameter(Mandatory = $false)][int] $DaemonPort = 8791,
+    [Parameter(Mandatory = $false)][string] $Interval = '1D',
+    [Parameter(Mandatory = $false)][int] $TimeoutMs = 60000
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# -- Frozen target table ---------------------------------------------------------------------
+# These are NOT parameters. Changing them changes what this run measures. The window is the
+# O3 window fixed by the frozen expectations record; the identities are the P7-qualified ones.
+$Targets = @{
+    THYROCARE = @{
+        CompanyId        = 'EQ_THYROCARE_IN'
+        ExchangeSegment  = 'NSE_EQ'
+        Isin             = 'INE594H01019'
+        SecurityId       = '17032'
+        Instrument       = 'EQUITY'
+        CallerFromDate   = '2025-11-14'
+        CallerToDate     = '2025-12-12'
+        VendorExclToDate = '2025-12-13'
+        ExpectedBars     = 21
+        Role             = 'PRIMARY - O3 corporate-action reachability (2:1 bonus, ex 2025-11-28)'
+    }
+    INFY_CONTROL = @{
+        CompanyId        = 'EQ_INFY_IN'
+        ExchangeSegment  = 'NSE_EQ'
+        Isin             = 'INE009A01021'
+        SecurityId       = '1594'
+        Instrument       = 'EQUITY'
+        CallerFromDate   = '2025-11-14'
+        CallerToDate     = '2025-12-12'
+        VendorExclToDate = '2025-12-13'
+        ExpectedBars     = 21
+        Role             = 'CONTROL - same window, no corporate action'
+    }
+}
+
+$T = $Targets[$Target]
+
+$TokenEnv = 'IIPS_MARKET_DATA_TRANSPORT_TOKEN'
+$CaptureEnv = 'IIPS_DHAN_HTTP_CAPTURE_PATH'
+
+# Only the daily endpoint is implemented. validateDhanHistoricalRequest refuses every other
+# interval before transport, so catch it here with a clearer message rather than a 400 later.
+if ($Interval -ne '1D') {
+    Write-Host "  [FAIL]    interval '$Interval' is not implemented: Dhan serves intraday candles on" -ForegroundColor Red
+    Write-Host "            POST /charts/intraday, which this boundary does not request. Only 1D is accepted." -ForegroundColor Red
+    exit 2
+}
+
+function Write-Head([string] $Text) { Write-Host ''; Write-Host "== $Text" -ForegroundColor White }
+function Write-Ok([string] $Text)   { Write-Host "  [OK]      $Text" -ForegroundColor Green }
+function Write-Warn2([string] $Text) { Write-Host "  [WARN]    $Text" -ForegroundColor Yellow }
+function Write-Fail([string] $Text) { Write-Host "  [FAIL]    $Text" -ForegroundColor Red }
+function Write-Note([string] $Text) { Write-Host "            $Text" -ForegroundColor DarkGray }
+
+function Get-Sha256Hex([string] $Text) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+        return ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
+    } finally { $sha.Dispose() }
+}
+
+# -- Paths -----------------------------------------------------------------------------------
+$PackageDir     = Join-Path $PackageRoot $Target
+$ObservationsDir = Join-Path $PackageDir 'observations'
+$MarkerPath     = Join-Path $PackageDir 'LIVE_REQUEST_ATTEMPTED.txt'
+
+Write-Head '01-plan'
+Write-Host (" MODE: {0}" -f $(if ($Execute) { 'LIVE -- exactly one request will be issued' } else { 'DRY RUN -- no request, no files written' }))
+Write-Note "target        : $Target"
+Write-Note "role          : $($T.Role)"
+Write-Note "companyId     : $($T.CompanyId)"
+Write-Note "identity      : securityId=$($T.SecurityId) instrument=$($T.Instrument) isin=$($T.Isin)"
+Write-Note "caller window : $($T.CallerFromDate) .. $($T.CallerToDate) (inclusive)"
+Write-Note "vendor bound  : toDate=$($T.VendorExclToDate) (exclusive; the daemon derives this)"
+Write-Note "expected bars : $($T.ExpectedBars)"
+Write-Note "package       : $PackageDir"
+
+# -- 02 request body (caller payload to the DAEMON) -------------------------------------------
+Write-Head '02-request'
+
+$RequestBody = [ordered]@{
+    companyId       = $T.CompanyId
+    exchangeSegment = $T.ExchangeSegment
+    isin            = $T.Isin
+    interval        = $Interval
+    fromDate        = $T.CallerFromDate
+    toDate          = $T.CallerToDate
+}
+$RequestBodyJson = ($RequestBody | ConvertTo-Json -Compress)
+
+Write-Note "endpoint      : POST http://$DaemonHost`:$DaemonPort/v1/historical"
+Write-Note "body          : $RequestBodyJson"
+Write-Note "caller window : $($T.CallerFromDate) .. $($T.CallerToDate) (inclusive)"
+Write-Note "vendor bound  : toDate=$($T.VendorExclToDate) (exclusive; the daemon derives this)"
+
+# Guard the exact body this run authorises. Field-by-field, not a string compare: PowerShell
+# 5.1 and 7 differ in JSON escaping and ordering, and a string compare would fail on cosmetics
+# while the body was in fact correct.
+$expectedFields = [ordered]@{
+    companyId       = $T.CompanyId
+    exchangeSegment = $T.ExchangeSegment
+    isin            = $T.Isin
+    interval        = $Interval
+    fromDate        = $T.CallerFromDate
+    toDate          = $T.CallerToDate
+}
+$bodyMismatch = @()
+foreach ($k in $expectedFields.Keys) {
+    if ($RequestBody[$k] -ne $expectedFields[$k]) {
+        $bodyMismatch += "$k expected '$($expectedFields[$k])' got '$($RequestBody[$k])'"
+    }
+}
+foreach ($k in @($RequestBody.Keys | Where-Object { -not $expectedFields.Contains($_) })) {
+    $bodyMismatch += "unexpected field '$k'"
+}
+if ($bodyMismatch.Count -gt 0) {
+    Write-Fail 'the daemon-bound body does not match the authorised body'
+    foreach ($m in $bodyMismatch) { Write-Note "- $m" }
+    exit 2
+}
+Write-Ok 'daemon-bound body matches the authorised body field-for-field'
+Write-Note 'NOTE: this is the DAEMON payload. The VENDOR body gains expiryCode and loses interval'
+Write-Note '      after the 11012c2 correction -- verify that in the raw capture, not here.'
+
+# -- 03 daemon reachability (read-only, no vendor egress) -------------------------------------
+Write-Head '03-daemon'
+
+$token = [string] $env:$TokenEnv
+if ([string]::IsNullOrWhiteSpace($token)) {
+    Write-Fail "$TokenEnv is not set in this session"
+    Write-Note 'Set it in the SAME window before running this script.'
+    exit 2
+}
+
+$owner = $null
+try {
+    $conn = Get-NetTCPConnection -LocalPort $DaemonPort -State Listen -ErrorAction Stop | Select-Object -First 1
+    if ($null -ne $conn) { $owner = [int] $conn.OwningProcess }
+} catch { $owner = $null }
+
+if ($null -eq $owner) {
+    Write-Fail "nothing is listening on $DaemonHost`:$DaemonPort"
+    Write-Note 'Start it with 03-Start-IipsServers.ps1 -StartMarketDataDaemon (see the runbook).'
+    exit 2
+}
+$proc = Get-Process -Id $owner -ErrorAction SilentlyContinue
+Write-Ok "listener present: PID $owner ($($proc.ProcessName))"
+
+$healthUri = "http://$DaemonHost`:$DaemonPort/v1/health"
+try {
+    $health = Invoke-WebRequest -Uri $healthUri -UseBasicParsing -TimeoutSec 5 `
+        -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
+    if ($health.StatusCode -ne 200) { Write-Fail "health returned HTTP $($health.StatusCode)"; exit 2 }
+    Write-Ok 'health: HTTP 200'
+} catch {
+    Write-Fail "health check failed: $($_.Exception.Message)"
+    exit 2
+}
+
+# -- 04 capture configuration (read-only) -----------------------------------------------------
+Write-Head '04-capture'
+
+$captureEnv = [string] $env:$CaptureEnv
+if ([string]::IsNullOrWhiteSpace($captureEnv)) {
+    Write-Warn2 "$CaptureEnv is unset in this shell -- the request will succeed but the raw wire"
+    Write-Note 'will be UNVERIFIABLE (VL-RAW-01 BLOCKED). Set it in the session that started the'
+    Write-Note 'daemon, then restart the daemon. This script does not fix that for you.'
+} else {
+    Write-Ok "capture path in this shell: $captureEnv"
+    Write-Note 'The daemon inherits its start-time environment. A value set here proves nothing'
+    Write-Note 'about the DAEMON; Test-W17E4-DaemonCaptureConfig.ps1 -Execute is what proves it.'
+}
+
+$preExistingHashes = @{}
+if (Test-Path -LiteralPath $CaptureDir) {
+    foreach ($f in @(Get-ChildItem -LiteralPath $CaptureDir -Filter 'raw-exchange-*.json' -ErrorAction SilentlyContinue)) {
+        $preExistingHashes[$f.Name] = $true
+    }
+}
+Write-Note "pre-existing captures in $CaptureDir : $($preExistingHashes.Count)"
+
+# -- 05 marker + one-shot enforcement ---------------------------------------------------------
+Write-Head '05-one-shot'
+
+if (Test-Path -LiteralPath $MarkerPath) {
+    Write-Fail 'a previous attempt already ran against this package:'
+    Write-Note $MarkerPath
+    Write-Note 'Refusing to issue a second request. Use a fresh package directory for a new attempt.'
+    exit 3
+}
+Write-Ok 'no marker present -- this package has not been used'
+
+if (-not $Execute) {
+    Write-Head 'DRY RUN -- nothing sent, nothing written'
+    Write-Note "Re-run with -Target $Target -Execute to issue the single authorised request."
+    exit 0
+}
+
+if (-not (Test-Path -LiteralPath $PackageDir)) { New-Item -ItemType Directory -Path $PackageDir -Force | Out-Null }
+if (-not (Test-Path -LiteralPath $ObservationsDir)) { New-Item -ItemType Directory -Path $ObservationsDir -Force | Out-Null }
+
+# Marker BEFORE the request: a crash mid-flight must not allow a silent second attempt.
+$correlationId = [guid]::NewGuid().ToString()
+$stampUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+$markerLines = @(
+    "W-17 E4 O3 THYROCARE -- LIVE REQUEST ATTEMPTED ($Target)",
+    "attemptedAtUtc   : $stampUtc",
+    "correlationId    : $correlationId",
+    "target           : $Target",
+    "companyId        : $($T.CompanyId)",
+    "endpoint         : POST http://$DaemonHost`:$DaemonPort/v1/historical",
+    "daemonBoundBody  : $RequestBodyJson",
+    "callerFromDate   : $($T.CallerFromDate)",
+    "callerToDate     : $($T.CallerToDate)",
+    "vendorExclusive  : $($T.VendorExclToDate)",
+    "captureDir       : $CaptureDir",
+    "packageDir       : $PackageDir",
+    "captureEnvInShell: $([string]$env:IIPS_DHAN_HTTP_CAPTURE_PATH)",
+    "issuedBy         : Invoke-W17E4-Thyrocare.ps1",
+    '',
+    'This marker is written BEFORE the request. Its presence forbids a second run against',
+    'this package. It does not by itself prove a request reached the vendor.',
+    ''
+)
+[System.IO.File]::WriteAllLines($MarkerPath, $markerLines, (New-Object System.Text.UTF8Encoding($false)))
+Write-Ok "marker written: $MarkerPath"
+Write-Ok "correlationId: $correlationId"
+
+# -- 06 the request ---------------------------------------------------------------------------
+Write-Head '06-request-sent'
+
+$uri = "http://$DaemonHost`:$DaemonPort/v1/historical"
+$headers = @{
+    Authorization      = "Bearer $token"
+    'Content-Type'     = 'application/json'
+    'X-IIPS-Action-Id' = $correlationId
+}
+
+$httpStatus = $null
+$bodyText = $null
+$durationMs = $null
+$transportError = $null
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+try {
+    $resp = Invoke-WebRequest -Uri $uri -Method Post -Body $RequestBodyJson -Headers $headers `
+        -ContentType 'application/json' -UseBasicParsing -TimeoutSec ([int]($TimeoutMs / 1000)) -ErrorAction Stop
+    $durationMs = $sw.ElapsedMilliseconds
+    $httpStatus = [int] $resp.StatusCode
+    $bodyText = $resp.Content
+} catch {
+    $durationMs = $sw.ElapsedMilliseconds
+    $transportError = $_.Exception.Message
+    if ($null -ne $_.Exception.Response) {
+        try {
+            $httpStatus = [int] $_.Exception.Response.StatusCode
+            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $bodyText = $reader.ReadToEnd()
+        } catch { }
+    }
+} finally { $sw.Stop() }
+
+$parsedBody = $null
+if (-not [string]::IsNullOrWhiteSpace($bodyText)) {
+    try { $parsedBody = $bodyText | ConvertFrom-Json } catch { $parsedBody = $null }
+}
+
+if ($null -ne $httpStatus) {
+    Write-Host "  HTTP $httpStatus in $durationMs ms" -ForegroundColor $(if ($httpStatus -eq 200) { 'Green' } else { 'Red' })
+} else {
+    Write-Fail "transport failure: $transportError"
+}
+if (-not [string]::IsNullOrWhiteSpace($bodyText)) {
+    $preview = if ($bodyText.Length -gt 400) { $bodyText.Substring(0, 400) + '...' } else { $bodyText }
+    Write-Note "body: $preview"
+}
+
+$returnedCount = $null
+if ($null -ne $parsedBody -and $parsedBody.PSObject.Properties.Name -contains 'result') {
+    $r = $parsedBody.result
+    if ($null -ne $r -and $r.PSObject.Properties.Name -contains 'returnedCandleCount') {
+        $returnedCount = [int] $r.returnedCandleCount
+    }
+}
+if ($null -ne $returnedCount) {
+    if ($returnedCount -eq $T.ExpectedBars) {
+        Write-Ok "returnedCandleCount: $returnedCount (matches the expected $($T.ExpectedBars))"
+    } else {
+        Write-Warn2 "returnedCandleCount: $returnedCount -- expected $($T.ExpectedBars)"
+        Write-Note 'Not necessarily a failure, but it is a DIFFERENT observation. Record it as such.'
+        Write-Note 'Do not retry; the one-shot marker already exists.'
+    }
+}
+
+if ($null -ne $httpStatus -and $httpStatus -ge 200 -and $httpStatus -lt 300) {
+    $classification = 'SUCCESS'
+} elseif ($null -ne $httpStatus -and $httpStatus -ge 400) {
+    $classification = 'FAILED'
+} elseif ($null -ne $transportError) {
+    $classification = 'FAILED'
+} else {
+    $classification = 'MALFORMED'
+}
+
+# -- 07 observation record --------------------------------------------------------------------
+$observation = [ordered]@{
+    schemaVersion  = 1
+    recordId       = 'DHAN-W17-E4-OBSERVATION'
+    observationId  = "W17-E4O3-$($stampUtc -replace '[:.]', '')"
+    correlationId  = $correlationId
+    generatedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+    repositoryHead = 'UNRECORDED'
+    vendorStatus   = 'NOT_VENDOR_QUALIFIED'
+    target         = [ordered]@{
+        label            = $Target
+        role             = $T.Role
+        companyId        = $T.CompanyId
+        exchangeSegment  = $T.ExchangeSegment
+        isin             = $T.Isin
+        dhanSecurityId   = $T.SecurityId
+        expectedBars     = $T.ExpectedBars
+    }
+    invocation     = [ordered]@{
+        route             = 'POST /v1/historical'
+        daemonBaseUrl     = "http://$DaemonHost`:$DaemonPort"
+        interval          = $Interval
+        authorizationFlag = '-Execute'
+        requestsIssued    = 1
+        retried           = $false
+    }
+    request        = [ordered]@{
+        daemonBoundBody       = $RequestBodyJson
+        daemonBoundBodySha256 = (Get-Sha256Hex $RequestBodyJson)
+        callerFromDate        = $T.CallerFromDate
+        callerToDate          = $T.CallerToDate
+        vendorExclusiveToDate = $T.VendorExclToDate
+        boundaryNote          = 'Caller-inclusive window; the daemon applies the documented exclusive daily conversion.'
+    }
+    response       = [ordered]@{
+        httpStatus    = $httpStatus
+        contentType   = 'application/json'
+        durationMs    = $durationMs
+        receivedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+        body          = $parsedBody
+        bodyBytes     = if ($null -ne $bodyText) { [System.Text.Encoding]::UTF8.GetByteCount($bodyText) } else { 0 }
+        bodySha256    = if ($null -ne $bodyText) { Get-Sha256Hex $bodyText } else { $null }
+        returnedCandleCount = $returnedCount
+    }
+    outcome        = [ordered]@{
+        classification   = $classification
+        ok               = ($classification -eq 'SUCCESS')
+        failureCode      = if ($null -ne $parsedBody -and $parsedBody.PSObject.Properties.Name -contains 'error') { $parsedBody.error.code } else { $null }
+        failureMessage   = if ($null -ne $parsedBody -and $parsedBody.PSObject.Properties.Name -contains 'error') { $parsedBody.error.message } else { $null }
+        vendorHttpStatus = $null
+    }
+    rawVendorCapture = [ordered]@{
+        available      = $false
+        captureRoot    = $CaptureDir
+        correlationId  = $null
+        exchangeCount  = 0
+        exchanges      = @()
+        reason         = 'resolved after the exchange by step 08; not asserted here'
+    }
+}
+
+$obsStamp = $stampUtc -replace '[:.]', '-'
+$obsPath = Join-Path $ObservationsDir "observation-$Interval-$obsStamp.json"
+$obsJson = $observation | ConvertTo-Json -Depth 12
+[System.IO.File]::WriteAllText($obsPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
+$latestPath = Join-Path $ObservationsDir 'observation-latest.json'
+[System.IO.File]::WriteAllText($latestPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
+Write-Ok "observation written: $obsPath"
+Write-Ok "observation-latest : $latestPath"
+
+# -- 08 capture join (read-only) ---------------------------------------------------------------
+Write-Head '08-capture-join'
+
+Start-Sleep -Seconds 2   # the daemon writes the capture at the transport seam, synchronously
+$matching = @()
+$newFiles = @()
+if (Test-Path -LiteralPath $CaptureDir) {
+    $now = @(Get-ChildItem -LiteralPath $CaptureDir -Filter 'raw-exchange-*.json' -ErrorAction SilentlyContinue)
+    foreach ($f in $now) { if (-not $preExistingHashes.ContainsKey($f.Name)) { $newFiles += $f.Name } }
+    foreach ($f in $now) {
+        try {
+            $doc = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json
+            if ($doc.correlationId -eq $correlationId) { $matching += $f.Name }
+        } catch { }
+    }
+}
+
+Write-Ok "new capture files since this run: $($newFiles.Count)"
+foreach ($f in $newFiles) { Write-Note $f }
+Write-Ok "captures matching ${correlationId}: $($matching.Count)"
+foreach ($f in $matching) { Write-Note $f }
+
+if ($matching.Count -eq 0) {
+    Write-Warn2 'NO capture matches this correlation id.'
+    Write-Note 'The request may still have succeeded -- but the raw wire is now UNVERIFIABLE.'
+    Write-Note 'Do NOT associate any other capture file with this attempt.'
+} else {
+    Write-Ok "raw exchange captured: $($matching[0])"
+    Write-Note 'Next: confirm the VENDOR body carries expiryCode and NOT interval:'
+    Write-Note "  Get-Content '$CaptureDir\$($matching[0])' | Select-String '\"expiryCode\":0','\"interval\"'"
+}
+
+# -- summary ------------------------------------------------------------------------------------
+Write-Head 'SUMMARY'
+Write-Note "target        : $Target"
+Write-Note "classification: $classification"
+Write-Note "httpStatus    : $httpStatus"
+Write-Note "correlationId : $correlationId"
+Write-Note "observation   : $obsPath"
+Write-Note 'qualification : NOT_VENDOR_QUALIFIED (a successful request does not qualify the vendor)'
+
+if ($classification -ne 'SUCCESS') { exit 4 }
+exit 0

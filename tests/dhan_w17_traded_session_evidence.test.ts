@@ -101,7 +101,12 @@ describe('W-17 E4 — calendar grading still refuses to infer tradedness', () =>
       const row = (calendar.days as any[]).find((d) => d.exchange === 'NSE' && d.date === date);
       assert.ok(row, `missing NSE row for ${date}`);
       assert.equal(row.status, 'OPEN');
-      assert.equal(row.evidenceGrade, 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION');
+      // The grade may be the original calendar inference or the later governed re-grade
+      // against a dated NSE report. It must never be derived from a vendor candle.
+      assert.ok(
+        ['NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION', 'DATED_REPORT_ARTIFACT'].includes(row.evidenceGrade),
+        `${date} graded from something other than the calendar: ${row.evidenceGrade}`
+      );
     });
   }
 
