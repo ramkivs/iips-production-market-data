@@ -1,0 +1,89 @@
+{
+  "record": "W-17 E4 O3 - THYROCARE empirical attempt - EXECUTION OUTCOME",
+  "recordedAt": "2026-12-03",
+  "outcome": "NOT_EXECUTED - STOPPED BEFORE ANY VENDOR REQUEST",
+  "requestsIssued": 0,
+  "quotaConsumed": 0,
+  "monetaryChargeIncurred": "INR 0 - no request was sent, so no Data API call was consumed against the monthly subscription",
+
+  "frozenExpectations": {
+    "path": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json",
+    "sha256": "c03acf3c8b6d629713cb1b27e14e923b23f2d7888e2f2f165135be77c62e3221",
+    "frozenBeforeAnyVendorRequest": true,
+    "factor": 0.3333333333333333,
+    "factorIsExactOneThird": true,
+    "expectedSessions": 21,
+    "expectedBars": 21
+  },
+
+  "blockers": [
+    {
+      "id": "B1-NO-ADJUSTMENT-VENDOR-OUTPUT",
+      "severity": "FATAL_TO_PLANNED-COMPARISON",
+      "title": "The planned adjustment-on vs adjustment-off comparison is not supported by the contract",
+      "establishedHow": "Read the adapter and DTO code, then constructed the actual wire body by executing buildDhanHistoricalRequestBody against the built dist/ modules. No vendor contact was involved.",
+      "finding": "The historical request boundary accepts six parameters and none of them is an adjustment flag. The exact wire body the adapter would emit for this target is: {\"securityId\":\"17032\",\"exchangeSegment\":\"NSE_EQ\",\"instrument\":\"EQUITY\",\"interval\":\"1D\",\"fromDate\":\"2025-11-14\",\"toDate\":\"2025-12-13\"}. Fields matching /adjust/i: 0.",
+      "corroboration": [
+        "src/providers/dhan/dhan_historical_dto.ts DhanHistoricalRequest has no adjustment member: companyId, interval, fromDate, toDate, exchangeSegment, isin.",
+        "src/providers/dhan/dhan_historical_adapter.ts declares isAdjusted:false at lines 159 and 205 with the comment 'Adjustment status is unverified pre-access; declared unadjusted rather than assumed.'",
+        "src/providers/dhan/dhan_api_client.ts sends only Content-Type, access-token and client-id headers; there is no adjustment query parameter or header.",
+        "The public DhanHQ v2 HistoricalDataRequest shape (securityId, exchangeSegment, instrument, expiryCode, fromDate, toDate) likewise carries no adjustment field, and the vendor documents the platform as already returning corporate-action-adjusted history rather than exposing a toggle."
+      ],
+      "consequence": "Two calls with identical bodies cannot differ. Running 'adjustment-on' and 'adjustment-off' would produce two identical requests and consume two of the authorised observations to learn nothing. The failure mode the user guarded against ('do not assume a toggle exists') is exactly the one this check caught.",
+      "effectOnPlan": "The second observation is cancelled. A single observation remains theoretically able to establish REACHABILITY but cannot establish adjustment behaviour by itself."
+    },
+    {
+      "id": "B2-NO-EXTERNAL-EGRESS",
+      "severity": "HARD-BLOCKER",
+      "title": "api.dhan.co is not reachable from this execution environment",
+      "establishedHow": "DNS resolves api.dhan.co to a CloudFront distribution, but TLS to port 443 fails: 'OpenSSL SSL_connect: SSL_ERROR_SYSCALL', HTTP 000. Sandbox egress is allowlisted to a fixed host set that does not include api.dhan.co.",
+      "consequence": "No HTTP request can physically leave this sandbox for the vendor. This is independent of credentials or rate limits."
+    },
+    {
+      "id": "B3-NO-CREDENTIALS",
+      "severity": "HARD-BLOCKER",
+      "title": "No Dhan authentication material is present",
+      "establishedHow": "DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN are both unset; ~/.iips credential store does not exist. The repo's credential CLI is Windows DPAPI-oriented (DHAN_CREDENTIAL_KEY_PATHS / DPAPI carriers), which this Linux sandbox cannot use.",
+      "consequence": "Even with egress, every call would return DH-905 Input_Exception or an auth failure. The token is also 24-hour-lived, so any value supplied would need to be minted at execution time."
+    }
+  ],
+
+  "limitsEstablished": {
+    "dataApiRateLimit": "5 requests per second",
+    "dataApiDailyCap": "100000 requests per day",
+    "perMinutePerHourCaps": "removed per the vendor's May 2025 Data API upgrade",
+    "historicalDepth": "5 years",
+    "price": "INR 499 + taxes per month for the Data API subscription, waived if 25+ trades were executed in the trailing 30 days",
+    "assessmentOfPlannedCost": "Two requests against a 100,000/day cap is 0.002% of the daily allowance. The binding cost is the monthly subscription, not the per-call charge. Both planned observations were well inside the limits; limits were never the blocker.",
+    "note": "These are documented vendor figures, cited, not measured."
+  },
+
+  "observations": {
+    "adjustmentOn": "NOT_ISSUED - blocker B1 (no such request variant exists) and B2/B3",
+    "adjustmentOff": "NOT_ISSUED - blocker B1 and B2/B3",
+    "missing": "ALL 21 expected bars are missing, because no request was issued. This is an ABSENCE OF EXECUTION, not a vendor MISSING_SESSION finding. It must not be reported as evidence about the vendor.",
+    "duplicate": "NONE", "unexpected": "NONE", "stale": "NONE", "failed": "NONE (no call attempted, so there is no failure status to record)",
+    "unavailable": "The dataset as a whole is UNAVAILABLE for the reason 'no execution environment', which is distinct from 'vendor reports unavailable'."
+  },
+
+  "whatRemainsUnmeasured": [
+    "Dhan reachability for 2025-11-14..2025-12-12 - UNMEASURED.",
+    "Whether Dhan returns corporate-action-adjusted or raw daily candles - UNMEASURED.",
+    "Whether Dhan serves pre-bonus ISIN history - UNMEASURED.",
+    "Whether Dhan's ex-date handling divides by 3 or leaves a discontinuity - UNMEASURED.",
+    "Whether the adapter's wire body is even accepted by the vendor: it sends 'interval' which the vendor declares only on the intraday endpoint, and omits 'expiryCode' which the vendor declares on the daily endpoint. This schema divergence is an UNVERIFIED RISK that was already present and remains untested."
+  ],
+
+  "disposition": {
+    "vendorQualification": "NOT_VENDOR_QUALIFIED",
+    "changed": false,
+    "reason": "No empirical evidence was collected. Qualification cannot advance on a run that executed nothing, and success of two requests would not have qualified the vendor in any case."
+  },
+
+  "recommendedPathForward": [
+    "Re-run this exact plan from an environment with outbound access to api.dhan.co and a live 24h access token, using the frozen expectations file above unchanged (sha256 c03acf3c...3221) so the pre-registration stands.",
+    "Issue ONE historical read for the target window, not two. The adjustment toggle does not exist, so the comparison must change: compare the single returned series against the frozen expectation shape (a ~-66.6% step at 2025-11-28 means raw; a continuous transition means already-adjusted).",
+    "Additionally request the SAME window for INFY as a control at the same time, so a schema rejection can be attributed to the instrument or the boundary rather than guessed at.",
+    "Confirm the adapter's wire body is accepted before concluding anything about adjustment: a DH-905 would indicate the 'interval' vs 'expiryCode' divergence, not a data-availability finding."
+  ]
+}

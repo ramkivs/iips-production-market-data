@@ -333,14 +333,24 @@ describe('W19-3: cache behaviour is deterministic and verifiable', () => {
     assert.equal(d02(r).refreshOutcome, 'SKIPPED_FRESH');
   });
 
-  it('W19-302: different intervals and ranges never coalesce', async () => {
+  it('W19-302: different ranges never coalesce', async () => {
     const r = rig();
     await r.service.getHistorical(HIST_REQUEST);
-    await r.service.getHistorical({ ...HIST_REQUEST, interval: '1h' });
     await r.service.getHistorical({ ...HIST_REQUEST, toDate: '2026-11-20' });
-    assert.equal(r.transport.calls.length, 3, 'distinct identities must each fetch');
-    assert.equal(r.service.getHistoricalRetentionSummary().retained, 3);
+    assert.equal(r.transport.calls.length, 2, 'distinct identities must each fetch');
+    assert.equal(r.service.getHistoricalRetentionSummary().retained, 2);
     assert.equal(r.service.getHistoricalRetentionSummary().cacheHits, 0);
+  });
+
+  it('W19-302b: a non-daily interval is refused before transport, never cached', async () => {
+    // Only the daily endpoint is implemented; intraday belongs to POST /charts/intraday.
+    // The request must be refused at validation and must not reach the wire.
+    const r = rig();
+    const refused = await r.service.getHistorical({ ...HIST_REQUEST, interval: '1h' });
+    assert.equal(refused.ok, false);
+    if (!refused.ok) assert.equal(refused.failure.code, 'UNSUPPORTED_INTERVAL');
+    assert.equal(r.transport.calls.length, 0, 'an unimplemented interval must not reach transport');
+    assert.equal(r.service.getHistoricalRetentionSummary().retained, 0);
   });
 
   it('W19-303: an unresolvable identity is never cached and never served from retention', async () => {
