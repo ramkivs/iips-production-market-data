@@ -41,6 +41,16 @@ export function dhanIntervalMs(interval: DhanHistoricalInterval): number {
 
 export const DHAN_HISTORICAL_PATH = '/charts/historical';
 
+/**
+ * Documented `expiryCode` value sent for cash equity on the daily endpoint.
+ *
+ * POST /charts/historical documents `expiryCode` as an int request field ("Expiry of the
+ * instrument (for derivatives)"). For a cash-equity scrip expiry is inapplicable, and Dhan's
+ * own published sample request sends `expiryCode: 0` for an NSE_EQ EQUITY security. Sending 0
+ * therefore matches the documented shape without inventing a derivative semantic.
+ */
+export const DHAN_HISTORICAL_EQUITY_EXPIRY_CODE = 0;
+
 /** Maximum window accepted per request by this boundary (deterministic guard, not a vendor claim). */
 export const DHAN_MAX_HISTORICAL_WINDOW_DAYS = 365 * 5;
 
@@ -82,6 +92,21 @@ export function validateDhanHistoricalRequest(
     return dhanFailure('UNSUPPORTED_INTERVAL', `Unsupported historical interval: ${String(request.interval)}`, {
       field: 'interval',
     });
+  }
+  // Only the daily endpoint is implemented. Dhan carries minute/hourly candles on a separate
+  // POST /charts/intraday endpoint, which this boundary does not yet build a request for.
+  // Previously a non-daily interval was forwarded to POST /charts/historical, an endpoint that
+  // documents no interval field at all - either the vendor would ignore it (silently returning
+  // DAILY candles for a minute request) or reject it. Refuse explicitly instead of sending it.
+  if (request.interval !== '1D') {
+    return dhanFailure(
+      'UNSUPPORTED_INTERVAL',
+      `Interval ${String(request.interval)} is not implemented: Dhan serves intraday candles on ` +
+        `POST /charts/intraday, which this boundary does not yet request. Only the daily ` +
+        `endpoint (POST ${DHAN_HISTORICAL_PATH}) is implemented, so interval 1D is the only ` +
+        `accepted value.`,
+      { field: 'interval' }
+    );
   }
   if (!ISO_DATE.test(request.fromDate || '') || !ISO_DATE.test(request.toDate || '')) {
     return dhanFailure('INVALID_DATE_RANGE', 'fromDate and toDate must be ISO calendar dates (YYYY-MM-DD)', {
@@ -168,7 +193,12 @@ export function parseDhanHistoricalResponse(raw: unknown): DhanResult<DhanHistor
  * Builds the vendor request body from a validated canonical range.
  * Daily callers use inclusive dates; Dhan documents an exclusive toDate.
  * Convert only the daily upper bound, using UTC calendar arithmetic (not trading days).
- * Other provisional intervals are deliberately unchanged. No credential material.
+ *
+ * Field set follows the documented POST /charts/historical request:
+ * securityId, exchangeSegment, instrument, expiryCode, fromDate, toDate.
+ * `interval` is deliberately NOT sent: the daily endpoint documents no such field, and the
+ * intraday vocabulary belongs to the separate /charts/intraday endpoint, which is not
+ * implemented here (see validateDhanHistoricalRequest). No credential material.
  */
 export function buildDhanHistoricalRequestBody(params: {
   dhanSecurityId: string;
@@ -177,12 +207,11 @@ export function buildDhanHistoricalRequestBody(params: {
   fromDate: string;
   toDate: string;
 }): string {
-  // PROVISIONAL vendor request shape; no credential material is ever included.
   return JSON.stringify({
     securityId: params.dhanSecurityId,
     exchangeSegment: params.exchangeSegment,
     instrument: 'EQUITY',
-    interval: params.interval,
+    expiryCode: DHAN_HISTORICAL_EQUITY_EXPIRY_CODE,
     fromDate: params.fromDate,
     toDate: params.interval === '1D'
       ? new Date(Date.parse(`${params.toDate}T00:00:00.000Z`) + 86_400_000).toISOString().split('T')[0]

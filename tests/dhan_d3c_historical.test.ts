@@ -91,7 +91,7 @@ describe('DHAN-D3C historical DTO & adapter (synthetic)', () => {
     assert.ok(!JSON.stringify(r.value.candles).includes('SYNTH-NSE-EQ'));
   });
 
-  it('D3C-02: supported intervals map to canonical intervals; invalid interval rejected', () => {
+  it('D3C-02: interval vocabulary maps to canonical intervals; invalid interval rejected', () => {
     assert.deepStrictEqual([...DHAN_SUPPORTED_HISTORICAL_INTERVALS], ['1m', '5m', '15m', '1h', '1D']);
     const bad = validateDhanHistoricalRequest({
       companyId: 'C', interval: '3D' as never, fromDate: '2026-09-21', toDate: '2026-09-23',
@@ -265,7 +265,7 @@ describe('DHAN-D3C historical DTO & adapter (synthetic)', () => {
     }
   });
 
-  it('D3C-11: request body carries interval and no credential material', () => {
+  it('D3C-11: request body follows the documented daily schema and carries no credential material', () => {
     const body = buildDhanHistoricalRequestBody({
       dhanSecurityId: 'SYNTH-NSE-EQ-1001',
       exchangeSegment: 'NSE_EQ',
@@ -274,8 +274,24 @@ describe('DHAN-D3C historical DTO & adapter (synthetic)', () => {
       toDate: '2026-09-23',
     });
     const parsed = JSON.parse(body);
-    assert.strictEqual(parsed.interval, '1D');
     assert.strictEqual(parsed.securityId, 'SYNTH-NSE-EQ-1001');
+    // Documented POST /charts/historical fields.
+    assert.strictEqual(parsed.expiryCode, 0);
+    assert.strictEqual(parsed.exchangeSegment, 'NSE_EQ');
+    assert.strictEqual(parsed.instrument, 'EQUITY');
+    // `interval` is NOT a field of the daily endpoint; it belongs to /charts/intraday.
+    assert.strictEqual(Object.hasOwn(parsed, 'interval'), false);
     assert.ok(!/token|clientId|secret/i.test(body));
+  });
+
+  it('D3C-12: non-daily intervals are refused rather than sent to the daily endpoint', () => {
+    const refused = validateDhanHistoricalRequest({
+      companyId: 'C', interval: '1h', fromDate: '2026-09-21', toDate: '2026-09-23',
+    });
+    assert.strictEqual(refused.ok, false);
+    if (!refused.ok) {
+      assert.strictEqual(refused.failure.code, 'UNSUPPORTED_INTERVAL');
+      assert.match(refused.failure.message, /charts\/intraday/);
+    }
   });
 });
