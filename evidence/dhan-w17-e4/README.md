@@ -25,6 +25,7 @@ evidence/dhan-w17-e4/
 ├── README.md                                  this runbook
 ├── request-manifest.json                      candidate-window PLANNING record (w17-execute.mjs); see crossReference for attempt 3
 ├── attempt3-acceptance-2026-12-03.json        attempt-3 acceptance assessment and disposition (authoritative for execution)
+├── traded-session-evidence-status-2026-12-03.json  what retained evidence does/does not prove about 26 & 27 Nov trading
 ├── target-identity.json                       the one instrument identity this observation is scoped to
 ├── capture-template.json                      DELIBERATELY ABSENT (see §6)
 ├── scripts/
@@ -63,6 +64,19 @@ difference in both directions.
 **Attempt 3 disposition:** `OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED`,
 `VL-RAW-01` **CLOSED**, qualification **`NOT_VENDOR_QUALIFIED`** (2 of 3 conditions met; the
 traded-session condition is still open).
+
+---
+
+### 1.2 Open evidence question — one command
+
+`C11` (are 26 and 27 November 2026 confirmed **traded**?) is still `NOT_MET`. A read-only
+script re-checks the capture digests and fetches the two official NSE bhavcopy files:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\evidence\dhan-w17-e4\scripts\attempt3\Test-W17E4-Attempt3Evidence.ps1
+```
+
+Issues **no Dhan request**, writes nothing. `-NoNse` skips the network part.
 
 ---
 

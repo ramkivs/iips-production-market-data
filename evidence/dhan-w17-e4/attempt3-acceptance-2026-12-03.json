@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION",
-  "revision": "2026-12-03.attempt3-acceptance.1",
+  "revision": "2026-12-03.attempt3-acceptance.2",
   "workItem": "W-17",
   "gate": "E4",
   "recordedOn": "2026-12-03",
@@ -98,7 +98,7 @@
       "status": "MET",
       "evidence": "One new capture raw-exchange-bfb4b69c-098d-4da5-9878-525a01a4edc8-e2.json; its filename correlation id equals the observation correlation id bfb4b69c-098d-4da5-9878-525a01a4edc8; w17-revalidate reported 1 match and resolved VL-RAW-01 to PASS.",
       "verdict": "CLOSED",
-      "residualWording": "VL-RAW-01's label asserts digest verification. The revalidation harness prints only the aggregate; the per-exchange requestBodyMatches / responseBodyMatches booleans live in the validation JSON and are not reproduced in the pasted console output. The capture's own sha256 is likewise not printed. Therefore 'CLOSED' here rests on the harness's PASS, not on independently re-hashed bytes in this record. Re-confirmation requires opening the validation JSON on the execution host.",
+      "residualWording": "VL-RAW-01's label asserts digest verification. The revalidation harness prints only the aggregate; the per-exchange requestBodyMatches / responseBodyMatches booleans live in the validation JSON and are not reproduced in the pasted console output. The capture's own sha256 is likewise not printed. Therefore 'CLOSED' here rests on the harness's PASS, not on independently re-hashed bytes in this record. REMEDY PREPARED 2026-12-03: evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1 part A recomputes both digests independently of the harness (UTF-8 sha256 of request.body and response.bodyText). It has NOT been executed; until it is, this criterion rests on the aggregate PASS. The decision is unchanged.",
       "doesNotEstablish": [
         "That this closes W-17. It closes one of three qualification conditions.",
         "That the capture proves session attribution — the capture is wire evidence, not calendar evidence."
@@ -141,7 +141,9 @@
       "status": "NOT_MET",
       "evidence": "calendars/ipd-equity-2026.v2026-12-01.5.json grades both rows evidenceGrade NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION. The snapshot's own coverageExtension.nse.priorForwardRowReconfirmation states: 'This record does NOT claim a dated 27-Nov-2026 post-session report was inspected; a formal post-close re-confirmation against dated NSE reports remains outstanding for that row.'",
       "whyTheCandlesDoNotCloseThis": "That two candles came back is vendor-sourced. Using the vendor's own output to certify that the vendor's dates are valid traded sessions is circular: a vendor can return a synthetic, back-filled or erroneous candle for a non-traded date, and the response carries exactly that disclaimer (ACCESS_PENDING_UNVERIFIED). Independent confirmation requires a dated NSE post-session artefact.",
-      "priorRowGradingUnchanged": true
+      "priorRowGradingUnchanged": true,
+      "reassessedOn": "2026-12-03",
+      "reassessment": "Re-examined every retained repository source after execution. No per-security NSE artefact for either date exists in the repository. The calendar's NSE-DATED-REPORTS-20261126 source proves NSE PUBLISHED a 26-Nov-2026 post-session block, but records file names only - no INFY values. No artefact confirms 27-Nov-2026 traded at all. Therefore this criterion REMAINS NOT_MET, now for a documented reason rather than an assumed one. See evidence/dhan-w17-e4/traded-session-evidence-status-2026-12-03.json."
     },
     {
       "id": "C12",
@@ -149,9 +151,18 @@
       "status": "NOT_MET",
       "evidence": "qualification NOT_VENDOR_QUALIFIED in the revalidation output; health endpoint reports providerQualification SYNTHETIC_ONLY_NOT_LIVE_QUALIFIED and liveProviderConnectivity NOT_CHECKED_PRE_ACCESS.",
       "qualificationConditions": [
-        { "condition": "observed, contract-conforming response", "met": true },
-        { "condition": "independently verified raw vendor evidence", "met": true },
-        { "condition": "dates confirmed as traded sessions from independent evidence", "met": false }
+        {
+          "condition": "observed, contract-conforming response",
+          "met": true
+        },
+        {
+          "condition": "independently verified raw vendor evidence",
+          "met": true
+        },
+        {
+          "condition": "dates confirmed as traded sessions from independent evidence",
+          "met": false
+        }
       ],
       "arithmetic": "2 of 3 met. Qualification remains withheld."
     }
@@ -168,8 +179,22 @@
   },
   "dailyFreshness": {
     "records": [
-      { "candleStart": "2026-11-25T18:30:00.000Z", "istTradingDate": "2026-11-26", "completedTradingDays": 4, "ageSeconds": 345600, "quality": "UNAVAILABLE", "suppressExecution": true },
-      { "candleStart": "2026-11-26T18:30:00.000Z", "istTradingDate": "2026-11-27", "completedTradingDays": 3, "ageSeconds": 259200, "quality": "UNAVAILABLE", "suppressExecution": true }
+      {
+        "candleStart": "2026-11-25T18:30:00.000Z",
+        "istTradingDate": "2026-11-26",
+        "completedTradingDays": 4,
+        "ageSeconds": 345600,
+        "quality": "UNAVAILABLE",
+        "suppressExecution": true
+      },
+      {
+        "candleStart": "2026-11-26T18:30:00.000Z",
+        "istTradingDate": "2026-11-27",
+        "completedTradingDays": 3,
+        "ageSeconds": 259200,
+        "quality": "UNAVAILABLE",
+        "suppressExecution": true
+      }
     ],
     "calendarVersion": "2026-12-01.5",
     "calendarVersionSignificance": "This is the first observation that pins the loaded snapshot from the daemon itself. freshness_evaluator.ts:117 emits calendarVersion from the parsed calendar inside the validity gate, so its presence proves the calendar parsed, contains an OPEN row for the candle's IST trading date, and completed the completedTradingDays walk. It resolves the earlier limitation that .3 and .5 were indistinguishable, because calendars/ipd-equity-2026.v2026-11-26.3.json declares version '2026-11-26.3' and .5 declares '2026-12-01.5'.",
@@ -179,10 +204,23 @@
   "calendarCoverage": {
     "snapshot": "calendars/ipd-equity-2026.v2026-12-01.5.json",
     "version": "2026-12-01.5",
-    "nseContinuousCoverage": { "startDate": "2026-11-01", "endDate": "2026-12-04" },
+    "nseContinuousCoverage": {
+      "startDate": "2026-11-01",
+      "endDate": "2026-12-04"
+    },
     "rowsInWindow": [
-      { "date": "2026-11-26", "status": "OPEN", "evidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION", "tradedConfirmed": false },
-      { "date": "2026-11-27", "status": "OPEN", "evidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION", "tradedConfirmed": false }
+      {
+        "date": "2026-11-26",
+        "status": "OPEN",
+        "evidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+        "tradedConfirmed": false
+      },
+      {
+        "date": "2026-11-27",
+        "status": "OPEN",
+        "evidenceGrade": "NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION",
+        "tradedConfirmed": false
+      }
     ],
     "supportedBy": "For 2026-11-27 the row also cites dated 26-Nov-2026 NSE/NCL circulars (NCL-CMPT-77621, CML-77632, CML-77624) and dated begin-of-day files (C_VAR1_27112026_1.DAT). These are PRE-session artefacts: they schedule the date, they do not show closing prices. Recorded so the distinction between 'scheduled' and 'traded' stays visible.",
     "distinction": "Coverage (a row exists) is not grading (how strongly it is evidenced) and neither is tradedness (whether a post-session report exists)."
@@ -236,5 +274,18 @@
     "qualification": "NOT_VENDOR_QUALIFIED",
     "promotion": "WITHHELD",
     "summary": "Attempt 3 closed the raw-wire gap that attempt 2 left open, and confirmed the daily inclusive-to-exclusive boundary by observation for the first time. It did not establish that 2026-11-26 or 2026-11-27 traded, and it did not qualify the vendor. Two of the three qualification conditions are now met, so the disposition moves from PARTIALLY VERIFIED to WIRE VERIFIED while qualification stays withheld."
+  },
+  "tradedSessionEvidenceReview": {
+    "conductedOn": "2026-12-03",
+    "record": "evidence/dhan-w17-e4/traded-session-evidence-status-2026-12-03.json",
+    "dhanRequestIssued": false,
+    "nseArtefactsFoundInRepository": 0,
+    "publicationRecordedNotValues": true,
+    "publicationSource": "calendars/ipd-equity-2026.v2026-12-01.5.json sources[NSE-DATED-REPORTS-20261126]",
+    "venueAccessFromAnalysisEnvironment": "UNAVAILABLE - no outbound egress to nseindia.in; retrieval must run on the Windows host",
+    "retrievalTool": "evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1",
+    "retrievalToolExecuted": false,
+    "c11StatusAfterReview": "NOT_MET",
+    "dispositionChangedByThisReview": false
   }
 }
