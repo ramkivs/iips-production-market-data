@@ -327,9 +327,45 @@ real `freshnessStatus` function):
 | `SESSION_CALENDAR_CONFIGURED` | a calendar is attached to the quote path | pass |
 | `LEGACY_ELAPSED_UNQUALIFIED` | **no** calendar configured | **FAIL** (P0) |
 
-**Limit, stated plainly:** `SESSION_CALENDAR_CONFIGURED` proves *a* snapshot is loaded, not
-*which*. Diagnostics exposes neither the version nor its coverage end date, and `.3`
-(coverage to 2026-11-26) and `.5` (to 2026-12-04) are indistinguishable here. Confirm the
+**StrictMode and conditional fields — why the first real run failed here.**
+
+`FreshnessStatus` is a *conditional-shape* contract. `dhan_freshness_status.ts:92` spreads
+`calendarVersion`, `calendarIssue`, `ageBasis` and `sessionState` **only when a freshness
+evaluation actually ran**. On a cold quote cache there is no entry to evaluate, so those keys
+are absent from the JSON:
+
+```
+cold cache (cacheState MISS):
+  calendarMode       : SESSION_CALENDAR_CONFIGURED
+  calendarAssessment : NOT_EVALUATED
+  calendarVersion    : (absent)
+```
+
+The script runs under `Set-StrictMode -Version Latest`, so reading `$fresh.calendarVersion`
+where the property does not exist is a **terminating** error, not `$null`. The first
+`-ExistingCapture` run read it directly; the resulting property-not-found error aborted the
+read and was reported as "the D01 freshness read could not be completed".
+
+The script now probes every optional field through a `Get-OptionalProperty` helper and prints
+`(absent - no evaluation ran, so no snapshot identity is exposed)` rather than failing. Only
+`calendarMode` is required, because only `calendarMode` is always emitted.
+
+Regression coverage: `tests/dhan_w17_freshness_projection_shape.test.ts` pins the real shape,
+including the absence of the four conditional fields on a cold cache.
+
+**Three facts, deliberately kept separate.**
+
+| Fact | Established by §4.5 `03b`? |
+|---|---|
+| (1) A calendar is **attached** to the D01 quote path | **Yes** — `calendarMode` |
+| (2) The calendar **snapshot identity** | **No** — `calendarVersion` is absent without an evaluation, and diagnostics exposes no version |
+| (3) **Coverage** of 2026-11-26 / 2026-11-27 | **No** — not exposed by this projection at all |
+
+`SESSION_CALENDAR_CONFIGURED` establishes (1) only. It must never be read as (2) or (3).
+`.3` (coverage to 2026-11-26) and `.5` (to 2026-12-04) both report this identical value — the
+projection cannot distinguish them, which is asserted in the regression test. Facts (2) and (3)
+are confirmed out-of-band from the launching session, and definitively only by the attempt-3
+response itself. Confirm the
 loaded file out-of-band from the launching session:
 
 ```powershell
