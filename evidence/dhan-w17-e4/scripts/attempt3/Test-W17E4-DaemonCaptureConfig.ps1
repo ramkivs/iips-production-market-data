@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    W-17 E4 attempt-3 — prove the DAEMON process can write a raw capture.
+    W-17 E4 attempt-3 -- prove the DAEMON process can write a raw capture.
 
 .DESCRIPTION
     The whole point of attempt 3 is to capture the raw Dhan exchange with the same
@@ -15,8 +15,8 @@
         Start-IipsService -Label 'ipd-market-data-daemon' -Environment $daemonEnv
       where $daemonEnv contains ONLY NODE_ENV, IIPS_MARKET_DATA_DAEMON_HOST,
       IIPS_MARKET_DATA_DAEMON_PORT and IIPS_MARKET_DATA_TRANSPORT_TOKEN.
-      Start-IipsService applies that hashtable with Set-Item Env:\... — mutating the
-      CALLER's process environment — and then calls Start-IipsNativeDetachedProcess,
+      Start-IipsService applies that hashtable with Set-Item Env:\... -- mutating the
+      CALLER's process environment -- and then calls Start-IipsNativeDetachedProcess,
       which invokes Win32 CreateProcess with lpEnvironment = NULL. NULL means
       "inherit the parent's environment block", so the daemon receives its four
       injected variables PLUS every variable already set in the session that ran the
@@ -24,33 +24,55 @@
 
     WHAT THIS SCRIPT DOES
       It does NOT read another process's environment block. There is no reliable
-      native way to read a running child's environment from PowerShell 5.1 without
-      Ptrace-class tricks, and ReadProcessMemory would need elevation and 64-bit
-      pointer walking that would silently give wrong answers. Instead it proves the
-      property that actually matters, empirically:
+      native way to read a running child's environment from PowerShell 5.1, and
+      ReadProcessMemory pointer-walking would need elevation and give wrong answers.
+      Instead it proves the property that actually matters, empirically:
 
-        Does the daemon write a capture document when asked to make an exchange?
+        Does the daemon write a capture document when it makes an exchange?
 
-      Step A proves the observation path survives authentication (no vendor egress).
-      Step B proves the capture writer fires (no vendor egress) by inducing a
-      transport failure the capture seam still records.
-      Step C reads back the capture and verifies it carries the correlation id we
-      supplied and that its request body hashes to what we sent.
+      CORRECTION (supersedes the first published version of this script)
+        The first version tried to prove this with POST /v1/connection/verify
+        {"mode":"LOCAL_ONLY"} and it could never have worked. LOCAL_ONLY returns
+        BEFORE any HTTP call is made:
 
-    A capture written by THIS preflight is a test artifact. It is clearly stamped and
-    it is NOT attempt-3 evidence. Delete it before the live run so step 04 of the
-    execution script starts from a clean baseline.
+          dhan_api_client.ts:1218
+            if (options?.localOnly === true || probeInstrument === null) {
+              this.stateRecorder.recordLocalReadinessVerified();
+              return { outcome: 'VERIFIED_LOCAL_ONLY', probeAttempted: false, ... };
+            }
+
+        `probeAttempted: false` is enforced by the schema validator
+        (dhan_market_data_service.ts:855). No transport.send() follows, so the capture
+        seam -- which runs inside the client's request path -- is never reached. The
+        preflight therefore reported NOT_PROVEN on a daemon that may have been
+        perfectly configured. That was a false negative in THIS TOOL, not a finding
+        about the daemon.
+
+      The only routes that reach a vendor exchange are the market-data ones
+      (/v1/quotes, /v1/historical). There is no vendor-free way to exercise the
+      capture seam. So -Execute sends ONE /v1/quotes request for a fixed instrument
+      and accepts any response, including a vendor rejection: the capture is written
+      before the outcome is interpreted, so a 4xx still proves the writer is armed.
+
+    VENDOR EGRESS
+      -Execute makes exactly one vendor request. That request is NOT authorised by
+      the attempt-3 authorisation; it must be counted and authorised separately.
+      The live attempt-3 request itself remains a second, distinct request.
+
+    A capture written by this preflight is a TEST ARTIFACT. It is not attempt-3
+    evidence. Delete it before the live run, or the execution script's "new captures"
+    count will be off by one.
 
 .PARAMETER Execute
-    Arms step B (the induced transport failure). Without it, only step A runs.
+    Arms the single vendor probe. Without it, only read-only checks run.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\Test-W17E4-DaemonCaptureConfig.ps1
-    # read-only checks only: is the daemon up, is the token right.
+    # read-only: is the daemon up, is the token right, is the dir right. No vendor egress.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\Test-W17E4-DaemonCaptureConfig.ps1 -Execute
-    # adds the induced-transport-failure capture proof. Still no vendor request.
+    # adds ONE /v1/quotes request to prove the capture writer fires. VENDOR EGRESS.
 #>
 [CmdletBinding()]
 param(
@@ -82,12 +104,12 @@ $verdict = 'NOT_PROVEN'
 $failures = New-Object System.Collections.Generic.List[string]
 
 Write-Host '=============================================================' -ForegroundColor White
-Write-Host ' W-17 E4 — DAEMON CAPTURE-CONFIG PREFLIGHT' -ForegroundColor White
+Write-Host ' W-17 E4 -- DAEMON CAPTURE-CONFIG PREFLIGHT' -ForegroundColor White
 Write-Host '=============================================================' -ForegroundColor White
-if ($Execute) { Write-Host ' MODE: PROOF — will induce one local transport failure' -ForegroundColor Yellow }
-else          { Write-Host ' MODE: OBSERVE — read-only checks only' -ForegroundColor Cyan }
+if ($Execute) { Write-Host ' MODE: PROOF -- will spend ONE vendor request' -ForegroundColor Yellow }
+else          { Write-Host ' MODE: OBSERVE -- read-only checks only' -ForegroundColor Cyan }
 
-# ── 01 session state (necessary, NOT sufficient) ───────────────────────────────────────────
+# -- 01 session state (necessary, NOT sufficient) -------------------------------------------
 Write-Head '01-session-environment'
 Write-Note 'These describe THIS PowerShell window, not the daemon.'
 Write-Note 'They are necessary preconditions for inheritance and prove nothing on their own.'
@@ -116,10 +138,10 @@ if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Fail "$TokenEnv is not set in this session"
     $failures.Add('transport token unset') | Out-Null
 } else {
-    Write-Ok "$TokenEnv present ($($token.Length) chars) — value never printed"
+    Write-Ok "$TokenEnv present ($($token.Length) chars) -- value never printed"
 }
 
-# ── 02 daemon identity and attribution ─────────────────────────────────────────────────────
+# -- 02 daemon identity and attribution -----------------------------------------------------
 Write-Head '02-daemon-process'
 
 $owner = $null
@@ -133,7 +155,7 @@ if ($null -eq $owner) {
     Write-Note 'Start it with 03-Start-IipsServers.ps1 -StartMarketDataDaemon, or restart it'
     Write-Note 'from a session where the capture variable is set.'
     Write-Note ''
-    Write-Host '  VERDICT: NOT_PROVEN — no daemon to prove anything about.' -ForegroundColor Red
+    Write-Host '  VERDICT: NOT_PROVEN -- no daemon to prove anything about.' -ForegroundColor Red
     exit 2
 }
 
@@ -155,36 +177,166 @@ if ($cmdLine -match 'dhan_local_daemon') {
     $failures.Add('listener is not the market-data daemon') | Out-Null
 }
 
-# ── 03 authenticated health ───────────────────────────────────────────────────────────────
-Write-Head '03-health'
+# -- 03 diagnostics: authoritative egress mode and vendor accounting -------------------------
+Write-Head '03-diagnostics'
+Write-Note 'GET /v1/diagnostics reports what the DAEMON decided, not what this window thinks.'
+Write-Note 'Two fields matter: vendorEgressMode (is egress even possible?) and'
+Write-Note 'requestCounters.vendorRequestsTotal (did anything actually leave?).'
+
+$diag = $null
 try {
-    $health = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/health" -UseBasicParsing -TimeoutSec 5 `
+    $dr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/diagnostics" -UseBasicParsing -TimeoutSec 10 `
         -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
-    Write-Ok "health: HTTP $($health.StatusCode)"
-    Write-Note "body: $($health.Content)"
+    $diag = $dr.Content | ConvertFrom-Json
 } catch {
-    Write-Fail "authenticated health failed: $($_.Exception.Message)"
+    Write-Fail "authenticated diagnostics failed: $($_.Exception.Message)"
     Write-Note 'A 401 means this session holds a different token than the daemon.'
-    $failures.Add('health probe failed') | Out-Null
+    Write-Note 'Without diagnostics the egress mode is unknown, and a probe would be a guess.'
+    $failures.Add('diagnostics probe failed') | Out-Null
+}
+
+$egressMode    = $null
+$vendorBefore  = $null
+$qualification = $null
+if ($null -ne $diag) {
+    $egressMode    = [string] $diag.vendorEgressMode
+    $qualification = [string] $diag.providerQualification
+    if ($null -ne $diag.requestCounters) { $vendorBefore = [int] $diag.requestCounters.vendorRequestsTotal }
+    Write-Ok "vendorEgressMode   : $egressMode"
+    Write-Ok "vendorRequestsTotal: $vendorBefore"
+    Write-Note "providerQualification: $qualification"
+    Write-Note "providerState      : $($diag.providerState)"
+    Write-Note "credentialResolutionOutcome: $($diag.credentialResolutionOutcome)"
+    Write-Note "qualifiedMappingsLoaded: $($diag.qualifiedMappingsLoaded)"
+}
+
+# A local-only daemon can never write a capture: the transport is not invoked at all, so the
+# capture seam is unreachable. Saying so here is the difference between a diagnosis and a
+# 20-second wait that ends in a meaningless FAIL.
+if ($egressMode -eq 'DISABLED_PRE_ACCESS') {
+    Write-Head 'VERDICT'
+    Write-Host '  CAPTURE_UNPROVABLE_BY_THIS_DAEMON -- no vendor egress is enabled.' -ForegroundColor Yellow
+    Write-Note 'The daemon composed PreAccessNoNetworkTransport, so transport.send() is never'
+    Write-Note 'reached and the capture seam cannot fire. No probe, of any shape, can produce'
+    Write-Note 'a capture document against this process.'
+    Write-Note ''
+    Write-Note 'This is NOT evidence that IIPS_DHAN_HTTP_CAPTURE_PATH is missing or wrong.'
+    Write-Note 'It is evidence that the daemon is running with vendor egress disabled, which'
+    Write-Note 'the runbook requires to be IPD_SERVER_HTTPS for attempt 3.'
+    Write-Note ''
+    Write-Note 'Do not proceed to the live request. Resolve egress first (credential/vault'
+    Write-Note 'readiness as reported by the vaultBackendId and providerReadiness fields),'
+    Write-Note 'restart the daemon, and re-run this preflight.'
+    exit 3
+}
+
+if ($egressMode -eq 'SYNTHETIC_INJECTED') {
+    Write-Warn2 'egress mode is SYNTHETIC_INJECTED -- a test transport is injected.'
+    Write-Note 'A probe will not reach the vendor, so vendorRequestsTotal will not move,'
+    Write-Note 'but the capture seam still fires (injection is attached at the client).'
+    Write-Note 'The probe result below is still meaningful for capture, not for wiring.'
+    $failures.Add('daemon egress mode is SYNTHETIC_INJECTED, not IPD_SERVER_HTTPS') | Out-Null
+}
+
+if ($egressMode -ne 'IPD_SERVER_HTTPS' -and $egressMode -ne 'SYNTHETIC_INJECTED') {
+    Write-Warn2 "unrecognised vendorEgressMode '$egressMode'"
+    Write-Note 'Refusing to interpret it. Report this rather than guessing.'
+    $failures.Add("unrecognised vendorEgressMode '$egressMode'") | Out-Null
+}
+
+# -- 03b calendar coverage: can the daemon even attribute the attempt-3 window? --------------
+Write-Head '03b-calendar-coverage'
+Write-Note 'The attempt-3 window is 2026-11-26..2026-11-27. Calendar coverage differs by version:'
+Write-Note '  .3 (2026-11-26.3) NSE coverage ends 2026-11-26 -> 11-27 has NO ROW'
+Write-Note '  .4 (2026-11-27.4) NSE coverage ends 2026-11-27 -> both OPEN'
+Write-Note '  .5 (2026-12-01.5) NSE coverage ends 2026-12-04 -> both OPEN'
+Write-Note 'A missing row is MISSING_COVERAGE (suppressExecution), NOT "closed". The daemon'
+Write-Note 'reads its calendar once at startup and does not default to any snapshot.'
+
+$calendarMode = $null
+try {
+    $fr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/freshness?domain=D02_OHLCV" -UseBasicParsing -TimeoutSec 10 `
+        -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
+    $fresh = $fr.Content | ConvertFrom-Json
+    $calendarMode = [string] $fresh.calendarMode
+    Write-Ok "calendarMode: $calendarMode"
+} catch {
+    Write-Warn2 "could not read freshness: $($_.Exception.Message)"
+    Write-Note 'This gate cannot be evaluated. It is not proof of a calendar problem.'
+    $failures.Add('calendar mode could not be read') | Out-Null
+}
+
+if ($calendarMode -eq 'LEGACY_ELAPSED_UNQUALIFIED') {
+    Write-Warn2 'the daemon has NO trading calendar configured.'
+    Write-Note 'IIPS_TRADING_CALENDAR_PATH is not set in the daemon environment.'
+    Write-Note 'Consequence: session-aware attribution is unavailable, so any attempt-3 result'
+    Write-Note 'can only be reported as elapsed-time, not as a session-attributed observation.'
+    Write-Note 'That is a permanent limitation of the run, not a transient fault. Fix it by'
+    Write-Note 'setting IIPS_TRADING_CALENDAR_PATH in the launching window before the daemon'
+    Write-Note 'starts, then restarting. Which snapshot to point at is your choice:'
+    Write-Note '  .4  2026-11-27.4  covers 11-26 and 11-27 exactly (minimum sufficient)'
+    Write-Note '  .5  2026-12-01.5  covers through 12-04 (current head; also covers the'
+    Write-Note '                    vendor-exclusive 2026-11-28 discriminator)'
+    $failures.Add('daemon has no trading calendar configured (LEGACY_ELAPSED_UNQUALIFIED)') | Out-Null
+} elseif ($calendarMode -eq 'NOT_APPLICABLE') {
+    Write-Warn2 'calendarMode NOT_APPLICABLE -- no historical evidence retained yet in this process.'
+    Write-Note 'This is expected on a cold daemon and is not by itself a calendar fault.'
+    Write-Note 'It means the instrument could not be resolved to a governed scope yet, which'
+    Write-Note 'a successful attempt-3 request would provide. Not treated as a failure.'
+} elseif ($calendarMode -ne 'SESSION_CALENDAR_CONFIGURED') {
+    Write-Warn2 "unrecognised calendarMode '$calendarMode'"
+    $failures.Add("unrecognised calendarMode '$calendarMode'") | Out-Null
+} else {
+    Write-Ok 'session-aware calendar is configured; 2026-11-26/27 attribution is evaluable'
+    Write-Note 'This confirms a calendar is loaded, NOT which version. Diagnostics does not'
+    Write-Note 'report the snapshot version or its coverage end date. If the loaded snapshot is'
+    Write-Note 'v2026-11-26.3 (coverage to 11-26), 2026-11-27 will yield MISSING_COVERAGE even'
+    Write-Note 'though calendarMode reads SESSION_CALENDAR_CONFIGURED. The attempt-3 response'
+    Write-Note 'is what will show it. Do not read SESSION_CALENDAR_CONFIGURED as proof of'
+    Write-Note 'coverage over the whole window.'
 }
 
 if (-not $Execute) {
     Write-Head 'VERDICT'
-    Write-Host '  NOT_PROVEN — steps 01-03 cannot establish capture configuration.' -ForegroundColor Yellow
-    Write-Note 'Re-run with -Execute to add the empirical capture proof (still no vendor request).'
+    if ($failures.Count -gt 0) {
+        Write-Host '  NOT_PROVEN -- observe mode found the defects listed above.' -ForegroundColor Red
+        foreach ($f in $failures) { Write-Note "- $f" }
+        Write-Note 'Fix these before spending any vendor request.'
+        exit 1
+    }
+    Write-Host '  NOT_PROVEN -- steps 01-03b cannot establish capture configuration.' -ForegroundColor Yellow
+    Write-Note 'Read-only checks pass and egress mode is known, but a capture can only be'
+    Write-Note 'proven by a real exchange. Two options:'
+    Write-Note '  (a) authorize ONE extra vendor request and re-run with -Execute;'
+    Write-Note '  (b) skip this proof and accept that a missing attempt-3 capture would be'
+    Write-Note '      indistinguishable from a misconfigured daemon. Not recommended.'
     exit 0
 }
 
-# ── 04 STEP B — induce a local transport failure the capture seam will record ─────────────
+if ($failures.Count -gt 0) {
+    Write-Head 'VERDICT'
+    Write-Host '  NOT_PROVEN -- refusing to spend a vendor request on an unhealthy daemon.' -ForegroundColor Red
+    foreach ($f in $failures) { Write-Note "- $f" }
+    Write-Note 'Fix the failures above. Nothing was sent.'
+    exit 1
+}
+
+# -- 04 the single probe ---------------------------------------------------------------------
 Write-Head '04-capture-proof'
-Write-Note 'Sending POST /v1/connection/verify {mode:"LOCAL_ONLY"} with a valid trace id.'
-Write-Note 'LOCAL_ONLY performs no vendor egress. The capture seam records every HTTP exchange'
-Write-Note 'the client makes, including a transport failure, so this proves the writer is armed'
-Write-Note 'without spending a vendor request.'
+Write-Note 'Sending exactly ONE POST /v1/quotes.'
+Write-Note ''
+Write-Note 'This IS a vendor request and it is NOT covered by the attempt-3 authorisation.'
+Write-Note 'It must be authorised and counted separately. The attempt-3 historical request'
+Write-Note 'remains a second, distinct request. Expected vendorRequestsTotal delta: 1.'
+Write-Note ''
+Write-Note 'The probe body uses the canonical D114 security id, because /v1/quotes rejects'
+Write-Note 'anything else at the HTTP layer, before the service or provider is invoked.'
+Write-Note 'It is resolved against the governed registry, so a missing mapping would show'
+Write-Note 'up as 502 UNRESOLVED_INSTRUMENT with no capture.'
 
 if (-not (Test-Path -LiteralPath $CaptureDir)) {
     Write-Warn2 "capture directory absent: $CaptureDir"
-    Write-Note 'The daemon creates it on first capture. That absence is itself uninformative.'
+    Write-Note 'The daemon creates it on first capture. Absence here is uninformative.'
 }
 
 $before = @{}
@@ -193,93 +345,173 @@ if (Test-Path -LiteralPath $CaptureDir) {
         $before[$f.Name] = $true
     }
 }
+Write-Note "captures present BEFORE probe: $($before.Count)"
 
-$proofId = [guid]::NewGuid().ToString()
-$verifyBody = '{"mode":"LOCAL_ONLY"}'
-$verifyUrl = "http://$DaemonHost`:$DaemonPort/v1/connection/verify"
-Write-Note "proof correlation id: $proofId"
+$probeBody = '{"companyId":"EQ_INFY_IN","securityId":"ISIN:INE009A01021:EQ","exchangeSegment":"NSE_EQ"}'
+$probeUrl = "http://$DaemonHost`:$DaemonPort/v1/quotes"
+Write-Note "probe body: $probeBody"
 
-$verifyStatus = $null
+$probeStatus = $null
+$probeBodyText = ''
 try {
-    $vr = Invoke-WebRequest -Uri $verifyUrl -Method POST -UseBasicParsing -TimeoutSec 30 `
+    $vr = Invoke-WebRequest -Uri $probeUrl -Method POST -UseBasicParsing -TimeoutSec 60 `
         -Headers @{
             'Authorization'        = "Bearer $token"
             'X-IIPS-Trace-Version' = '1'
-            'X-IIPS-Action-Id'     = $proofId
-        } -ContentType 'application/json' -Body $verifyBody -ErrorAction Stop
-    $verifyStatus = [int] $vr.StatusCode
+            'X-IIPS-Action-Id'     = ([guid]::NewGuid().ToString())
+        } -ContentType 'application/json' -Body $probeBody -ErrorAction Stop
+    $probeStatus = [int] $vr.StatusCode
+    $probeBodyText = [string] $vr.Content
 } catch {
-    try { $verifyStatus = [int] $_.Exception.Response.StatusCode } catch { $verifyStatus = $null }
+    try { $probeStatus = [int] $_.Exception.Response.StatusCode } catch { $probeStatus = $null }
+    try {
+        if ($null -ne $_.Exception.Response) {
+            $stream = $_.Exception.Response.GetResponseStream()
+            $reader = New-Object System.IO.StreamReader($stream)
+            $probeBodyText = $reader.ReadToEnd()
+            $reader.Dispose()
+        }
+    } catch { }
 }
-Write-Ok "verifyConnection returned HTTP $verifyStatus (any status is acceptable here)"
 
-# ── 05 look for a capture carrying the proof correlation id ────────────────────────────────
+if ($null -eq $probeStatus) {
+    Write-Warn2 'the probe produced no HTTP status (the daemon surfaced a local failure)'
+} else {
+    Write-Ok "probe returned HTTP $probeStatus"
+}
+if ($probeBodyText.Length -gt 0) {
+    $head = $probeBodyText
+    if ($head.Length -gt 500) { $head = $head.Substring(0, 500) + '...' }
+    Write-Note "body: $head"
+}
+
+# -- 05 capture readback (delta-based) -------------------------------------------------------
 Write-Head '05-capture-readback'
-Write-Note "polling $CaptureDir for up to $WaitSeconds s for a capture with correlationId $proofId"
+Write-Note "polling $CaptureDir for up to $WaitSeconds s for a capture that did not exist before"
 
-$match = $null
+$newFiles = @()
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
 while ((Get-Date) -lt $deadline) {
+    $newFiles = @()
     if (Test-Path -LiteralPath $CaptureDir) {
         foreach ($f in @(Get-ChildItem -LiteralPath $CaptureDir -Filter 'raw-exchange-*.json' -ErrorAction SilentlyContinue)) {
-            try {
-                $doc = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json
-                if ($doc.correlationId -eq $proofId) { $match = $f; break }
-            } catch { }
+            if (-not $before.ContainsKey($f.Name)) { $newFiles += $f }
         }
     }
-    if ($null -ne $match) { break }
+    if ($newFiles.Count -gt 0) { break }
     Start-Sleep -Seconds 1
 }
 
-if ($null -eq $match) {
-    Write-Fail 'NO capture was written for the proof correlation id.'
+if ($newFiles.Count -eq 0) {
+    Write-Fail 'the probe produced NO new capture document.'
     Write-Note ''
-    Write-Note 'This is the attempt-2 failure mode. The daemon is capture-blind.'
-    Write-Note 'The most likely cause: the variable was set AFTER the daemon started, in a'
-    Write-Note 'different window, or not at all. Restart the daemon from a session where'
-    Write-Note "  `$env:$CaptureEnv = '$CaptureDir'"
-    Write-Note 'is already set, then re-run this preflight.'
+    Write-Note 'Candidate causes, all of which look identical from here:'
+    Write-Note '  a) the daemon process does not have IIPS_DHAN_HTTP_CAPTURE_PATH in its'
+    Write-Note '     environment block (started before it was set, or from another window);'
+    Write-Note '  b) it has a DIFFERENT value than $CaptureDir, so the file went elsewhere;'
+    Write-Note '  c) the directory is not writable by the daemon account.'
     Write-Note ''
-    Write-Host '  VERDICT: NOT_PROVEN — do NOT proceed to the live request.' -ForegroundColor Red
+    Write-Note 'This preflight cannot distinguish them: the environment block of a running'
+    Write-Note 'process is not readable from PowerShell 5.1. Resolve it by restarting the'
+    Write-Note 'daemon from a window where the variable is set, and by searching the disk:'
+    Write-Note '  Get-ChildItem H:\IIPS -Recurse -Filter ''raw-exchange-*.json'' -ErrorAction SilentlyContinue |'
+    Write-Note '    Select-Object FullName, LastWriteTime'
+    Write-Note ''
+    Write-Host '  VERDICT: NOT_PROVEN -- do NOT proceed to the live request.' -ForegroundColor Red
     exit 1
 }
 
-Write-Ok "capture written: $($match.FullName)"
+Write-Ok "$($newFiles.Count) new capture document(s) appeared"
+$match = $newFiles[0]
+Write-Ok "reading: $($match.FullName)"
 $doc = Get-Content -LiteralPath $match.FullName -Raw | ConvertFrom-Json
 
 Write-Note "correlationId  : $($doc.correlationId)"
 Write-Note "exchangeSeq    : $($doc.exchangeSequence)"
 Write-Note "outcome        : $($doc.outcome)"
 Write-Note "capturedAtUtc  : $($doc.capturedAtUtc)"
+Write-Note "vendorStatus   : $($doc.vendorStatus)"
+Write-Note "pathSuffix     : $($doc.request.pathSuffix)"
 if ($null -ne $doc.response) { Write-Note "httpStatus     : $($doc.response.httpStatus)" }
 if ($null -ne $doc.transportFailure) { Write-Note "transportError : $($doc.transportFailure.errorClass)" }
 
-# The capture must be internally consistent, not merely present.
+# The document must correspond to THIS probe, not to some concurrent traffic.
+# /v1/quotes does not thread the W-24 actionId into the capture, so correlationId will be
+# 'local-<random>'; the body is the only reliable discriminator available.
+if ($null -ne $doc.request -and $null -ne $doc.request.pathSuffix -and $doc.request.pathSuffix -eq '/marketfeed/quote') {
+    Write-Ok 'captured path is the quote endpoint this probe targeted'
+} else {
+    Write-Fail "captured path '$($doc.request.pathSuffix)' is not this probe's endpoint"
+    Write-Note 'Another request wrote that file. Re-run when the daemon is otherwise idle.'
+    $failures.Add('capture is not attributable to the probe endpoint') | Out-Null
+}
+
 $bodyMatches = $false
-if ($null -ne $doc.request -and $doc.request.body -eq $verifyBody) { $bodyMatches = $true }
-if ($bodyMatches) { Write-Ok 'captured request body equals what this preflight sent' }
-else { Write-Fail 'captured request body does not match what was sent'; $failures.Add('capture body mismatch') | Out-Null }
+if ($null -ne $doc.request -and $doc.request.body -eq $probeBody) { $bodyMatches = $true }
+if ($bodyMatches) { Write-Ok 'captured request body equals the canonical client body' }
+else {
+    Write-Fail 'captured request body does not match'
+    Write-Note "captured: $($doc.request.body)"
+    Write-Note "sent    : $probeBody"
+    $failures.Add('capture body mismatch') | Out-Null
+}
 
-if ($doc.correlationId -eq $proofId) { Write-Ok 'correlation id round-tripped through the daemon' }
-
-# The capture must be secret-free: the credential header must be redacted.
 $redacted = @()
 if ($null -ne $doc.request -and $null -ne $doc.request.redactedHeaderNames) { $redacted = @($doc.request.redactedHeaderNames) }
 if ($redacted.Count -gt 0) { Write-Ok "credential headers redacted: $($redacted -join ', ')" }
-else { Write-Warn2 'no redacted header names recorded — check the capture writer' }
+else {
+    Write-Fail 'no redacted header names recorded'
+    Write-Note 'A capture carrying live credential material must not be kept as evidence.'
+    $failures.Add('capture did not record header redaction') | Out-Null
+}
+
+# Vendor accounting: the probe must have been a real egress, and counted exactly once.
+$vendorAfter = $null
+try {
+    $dr2 = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/diagnostics" -UseBasicParsing -TimeoutSec 10 `
+        -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
+    $d2 = $dr2.Content | ConvertFrom-Json
+    if ($null -ne $d2.requestCounters) { $vendorAfter = [int] $d2.requestCounters.vendorRequestsTotal }
+} catch { Write-Warn2 'could not re-read diagnostics to confirm vendor accounting' }
+
+if ($null -ne $vendorBefore -and $null -ne $vendorAfter) {
+    $delta = $vendorAfter - $vendorBefore
+    Write-Note "vendorRequestsTotal: $vendorBefore -> $vendorAfter (delta $delta)"
+    if ($egressMode -eq 'IPD_SERVER_HTTPS') {
+        if ($delta -eq 1) { Write-Ok 'exactly one vendor request was counted for this probe' }
+        else {
+            Write-Warn2 "expected a delta of 1, observed $delta"
+            Write-Note 'Do not assume this was only the probe: something else used the daemon.'
+            $failures.Add("vendor request delta was $delta, expected 1") | Out-Null
+        }
+    }
+}
 
 Write-Head 'VERDICT'
 if ($failures.Count -eq 0) {
-    Write-Host '  PROVEN — the daemon writes raw captures and correlates them correctly.' -ForegroundColor Green
-    Write-Note 'The proof capture is a TEST ARTIFACT, not attempt-3 evidence.'
-    Write-Note 'Delete it before the live run, so the execution script starts from a clean'
-    Write-Note 'baseline (otherwise its "new captures" count is off by one):'
-    Write-Note "  Remove-Item -LiteralPath '$($match.FullName)' -WhatIf"
-    Write-Note 'Drop -WhatIf once the path above is confirmed to be the test artifact.'
-    Write-Note 'Do NOT delete any other file in that directory.'
+    Write-Host '  PROVEN -- the daemon has vendor egress and writes correlated raw captures.' -ForegroundColor Green
+    Write-Note 'What this establishes:'
+    Write-Note '  * the capture writer is armed in the DAEMON process, not just this shell;'
+    Write-Note '  * the capture directory the daemon writes to is the one the validator reads;'
+    Write-Note '  * request bodies are recorded verbatim; credentials are redacted.'
+    Write-Note ''
+    Write-Note 'What this does NOT establish, and must not be reported as established:'
+    Write-Note '  * correlation id round-trip. /v1/quotes does not pass the W-24 actionId to'
+    Write-Note '    the capture seam, so its capture is keyed local-<random>. Only the'
+    Write-Note '    HISTORICAL path threads the actionId (service.ts:1811). The join is'
+    Write-Note '    therefore proven only by the attempt-3 capture itself, not by this probe.'
+    Write-Note '  * any vendor qualification. W-17 stays NOT VENDOR-QUALIFIED.'
+    Write-Note ''
+    Write-Note 'The probe capture(s) are TEST ARTIFACTS, not attempt-3 evidence:'
+    foreach ($nf in $newFiles) { Write-Note "  $($nf.FullName)" }
+    Write-Note 'Delete exactly those, once you have confirmed the paths above:'
+    Write-Note "  Remove-Item -LiteralPath <each path above> -WhatIf"
+    Write-Note 'Drop -WhatIf to actually delete. Delete nothing else in that directory.'
     exit 0
 }
-Write-Host '  NOT_PROVEN — see failures above.' -ForegroundColor Red
+
+Write-Host '  NOT_PROVEN -- see failures above.' -ForegroundColor Red
 foreach ($f in $failures) { Write-Note "- $f" }
+Write-Note 'If a capture WAS written but a check failed, keep it: it is evidence of a real'
+Write-Note 'defect, not a test artifact to be tidied away.'
 exit 1

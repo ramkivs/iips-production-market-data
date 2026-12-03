@@ -15,15 +15,23 @@
 
 ---
 
-## 0. Prerequisites — both must be true before §5
+## 0. Prerequisites — all three must be true before §5
 
 | | Prerequisite | How it is discharged |
 |---|---|---|
-| **P1** | The daemon is running **with** `IIPS_DHAN_HTTP_CAPTURE_PATH` in its own environment | §4 preflight returns `PROVEN` |
-| **P2** | The user explicitly authorises **one** live Dhan request | Your instruction. The two previous authorisations are spent. |
+| **P0** | The daemon has a **trading calendar covering 2026-11-26 and 2026-11-27** | `IIPS_TRADING_CALENDAR_PATH` set before start; §4.5 `calendarMode` = `SESSION_CALENDAR_CONFIGURED` |
+| **P1** | The daemon writes raw captures, and writes them to the directory the validator reads | §4.5 returns `PROVEN` |
+| **P2** | The user explicitly authorises the vendor request(s) | Your instruction. The two previous authorisations are spent. §4.5 `-Execute` and §4.7 each spend one. |
 
-If either is false, stop. Attempt 3 without P1 reproduces attempt 2 exactly — a second
-`INCOMPLETE` and a wasted vendor request.
+If any is false, stop. Attempt 3 without P1 reproduces attempt 2 exactly — a second
+`INCOMPLETE` and a wasted vendor request. Attempt 3 without P0 can still produce a valid
+**wire** observation, but it cannot be *attributed to a session*, and the distinguishing
+2026-11-28 request (§4.7) loses its calendar basis.
+
+> **P0 is new, added 2026-12-03.** It was missing from the first published version of this
+> runbook and is a real gap: the repository holds three calendar snapshots whose NSE coverage
+> ends on different dates, and the daemon reads whichever one `IIPS_TRADING_CALENDAR_PATH`
+> names **once at startup**. A missing row evaluates to `MISSING_COVERAGE`, never "closed".
 
 ---
 
@@ -185,12 +193,26 @@ answer with the previous implementation and look healthy.
 ```powershell
 $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN = '<your transport token>'
 $env:IIPS_DHAN_HTTP_CAPTURE_PATH = 'H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4\observations\raw-exchanges'
+$env:IIPS_TRADING_CALENDAR_PATH = 'H:\IIPS\iips-production-market-data\calendars\ipd-equity-2026.v2026-12-01.5.json'
 
 powershell -ExecutionPolicy Bypass -File .\03-Start-IipsServers.ps1 -StartMarketDataDaemon
 ```
 
-**Why both, in this window.** The daemon inherits this session's environment (§2). Setting
-either after the start, or in a different window, means the daemon does not see it.
+**Why all three, in this window.** The daemon inherits this session's environment (§2). Setting
+any of them after the start, or in a different window, means the daemon does not see it.
+
+**Which calendar.** Coverage differs by snapshot, and only the coverage matters here:
+
+| Snapshot | NSE coverage ends | 2026-11-26 | 2026-11-27 |
+|---|---|---|---|
+| `…v2026-11-26.3.json` | 2026-11-26 | `OPEN` | **no row → `MISSING_COVERAGE`** |
+| `…v2026-11-27.4.json` | 2026-11-27 | `OPEN` | `OPEN` |
+| `…v2026-12-01.5.json` | 2026-12-04 | `OPEN` | `OPEN` ← recommended |
+
+`.5` is recommended only because it is the current head and also covers the vendor-exclusive
+`2026-11-28` discriminator. **`.3` is insufficient** and would make 2026-11-27 attribute as
+missing coverage. If `IIPS_TRADING_CALENDAR_PATH` is unset the daemon does not guess: it runs
+`LEGACY_ELAPSED_UNQUALIFIED`, which §4.5 flags as a failure.
 
 **Why no `-StartIpdShell`/`-StartIpdIpc`.** Not needed for a historical request. Smaller
 surface, fewer failure modes.
@@ -220,54 +242,140 @@ That is a precondition, not an incidental cost — see §7 for what to do if IRR
 
 ### 4.5 **Preflight** — prove the daemon writes captures
 
+> **Corrected 2026-12-03 after the first real Windows execution.** The first published
+> version of this section was wrong in a way that could not work. It is replaced in full
+> below. If you already ran the old §4.5 and got `NOT_PROVEN`, that result was a false
+> negative produced by the tool, not a finding about your daemon.
+
 **Where:** the IPD repo root. **Do this before any live request.**
 **Changes:** none to evidence; writes one throwaway test capture.
-**Vendor egress:** **none.**
+**Vendor egress:** **none** for the default run; **exactly one** request for `-Execute`.
 
 ```powershell
 cd H:\IIPS\iips-production-market-data
 powershell -ExecutionPolicy Bypass -File .\evidence\dhan-w17-e4\scripts\attempt3\Test-W17E4-DaemonCaptureConfig.ps1
 ```
 
-The default (no `-Execute`) runs read-only checks and will end `NOT_PROVEN` by design. Then:
+The default (no `-Execute`) runs read-only checks and always ends `NOT_PROVEN` — by design,
+because nothing has been proven yet. It now also prints the daemon's own `vendorEgressMode`,
+which decides whether a proof is even possible.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\evidence\dhan-w17-e4\scripts\attempt3\Test-W17E4-DaemonCaptureConfig.ps1 -Execute
 ```
 
-**What `-Execute` does.** Sends `POST /v1/connection/verify {"mode":"LOCAL_ONLY"}` with its
-own trace id. `LOCAL_ONLY` performs **no vendor egress**. If the daemon can capture at all, the
-capture seam records this exchange (a `RESPONSE_RECEIVED` document, or a
-`TRANSPORT_FAILURE` one — either proves the writer is armed), and the script reads it back and
-verifies the correlation id and request body round-tripped.
+**Why the old version could not work.** It proved capture with
+`POST /v1/connection/verify {"mode":"LOCAL_ONLY"}`. That mode returns before any HTTP call:
+
+```ts
+// src/providers/dhan/dhan_api_client.ts:1218
+if (options?.localOnly === true || probeInstrument === null) {
+  this.stateRecorder.recordLocalReadinessVerified();
+  return { outcome: 'VERIFIED_LOCAL_ONLY', probeAttempted: false, ... };
+}
+```
+
+`probeAttempted: false` is enforced by the schema (`dhan_market_data_service.ts:855`), and
+`transport.send()` is never reached — so the capture seam, which lives inside that send path,
+can never fire. `LOCAL_ONLY` was structurally incapable of proving capture. The same applies to
+`PreAccessNoNetworkTransport` (no egress at all) and to a `null` probe instrument.
+
+**What `-Execute` does now.**
+
+1. `GET /v1/diagnostics` — reads `vendorEgressMode` and `requestCounters.vendorRequestsTotal`.
+   If the mode is `DISABLED_PRE_ACCESS` the script stops with exit code **3** and says
+   `CAPTURE_UNPROVABLE_BY_THIS_DAEMON`. No probe is spent, and this is explicitly **not** a
+   statement about `IIPS_DHAN_HTTP_CAPTURE_PATH`.
+2. Sends **one** `POST /v1/quotes` with the canonical identity
+   `{"companyId":"EQ_INFY_IN","securityId":"ISIN:INE009A01021:EQ","exchangeSegment":"NSE_EQ"}`.
+   Any HTTP status is acceptable: the capture is written at the transport seam *before* the
+   status is interpreted, and a transport failure is captured too (`dhan_api_client.ts:668`).
+3. Re-reads `vendorRequestsTotal` and requires a delta of **exactly 1**.
+4. Walks the capture directory for a **file that did not exist before the probe** — not a
+   correlation-id search — and checks the captured `pathSuffix` is `/marketfeed/quote` and the
+   captured body equals the canonical body the client built. It also requires the credential
+   headers to be recorded as redacted.
+
+> **Vendor-egress disclosure.** Step 2 is a real vendor request. It is **not** covered by the
+> attempt-3 authorisation and must be authorised and counted separately. Attempt 3's
+> historical request is a second, distinct request. If you do not want to spend it, run the
+> default form and stop: the runbook stays `NOT READY` at gate P1, which is the honest state.
+
+**Step 03b — calendar coverage.** Before any probe, the script reads
+`GET /v1/freshness?domain=D02_OHLCV` and prints `calendarMode`:
+
+| `calendarMode` | Meaning | Gate |
+|---|---|---|
+| `SESSION_CALENDAR_CONFIGURED` | a calendar is loaded | pass — but see caveat |
+| `LEGACY_ELAPSED_UNQUALIFIED` | **no** calendar configured | **FAIL** (P0) |
+| `NOT_APPLICABLE` | no historical evidence retained yet in this process | not a failure |
+
+`SESSION_CALENDAR_CONFIGURED` proves *a* snapshot is loaded, **not which one**. Diagnostics
+exposes neither the version nor its coverage end date, so a loaded `.3` snapshot (coverage to
+2026-11-26) still reads `SESSION_CALENDAR_CONFIGURED` while 2026-11-27 will attribute as
+`MISSING_COVERAGE`. Only the attempt-3 response settles that. Do not overclaim it.
 
 **Expected — PROVEN**
 
 ```
+== 03-diagnostics
+  [OK]      vendorEgressMode   : IPD_SERVER_HTTPS
+  [OK]      vendorRequestsTotal: <n>
+== 03b-calendar-coverage
+  [OK]      calendarMode: SESSION_CALENDAR_CONFIGURED
+== 04-capture-proof
+  [OK]      probe returned HTTP 200
 == 05-capture-readback
-  [OK]      capture written: H:\IIPS\...\raw-exchanges\raw-exchange-<uuid>-e1.json
-            correlationId  : <uuid>
-            outcome        : TRANSPORT_FAILURE
-  [OK]      captured request body equals what this preflight sent
-  [OK]      correlation id round-tripped through the daemon
+  [OK]      1 new capture document(s) appeared
+            correlationId  : local-<random>
+            outcome        : RESPONSE_RECEIVED
+            pathSuffix     : /marketfeed/quote
+  [OK]      captured path is the quote endpoint this probe targeted
+  [OK]      captured request body equals the canonical client body
   [OK]      credential headers redacted: access-token
+  [OK]      exactly one vendor request was counted for this probe
 
 == VERDICT
-  PROVEN — the daemon writes raw captures and correlates them correctly.
+  PROVEN — the daemon has vendor egress and writes correlated raw captures.
 ```
 
-**If `NOT_PROVEN`** — the daemon is capture-blind. Do **not** proceed. The daemon was started
-without the variable: return to §4.2, confirm both variables are set in the window **before**
-§4.4, and repeat. This is the single most important gate in the runbook.
+**What `PROVEN` does and does not mean.** It establishes that the capture writer is armed *in
+the daemon process* — not merely that this shell has the variable — that the daemon writes to
+the directory the validator reads, that bodies are recorded verbatim, and that credentials are
+redacted. It does **not** establish correlation-id round-trip: `/v1/quotes` does not pass the
+W-24 actionId to the capture seam, so that capture is keyed `local-<random>`. Only the
+historical path threads the actionId (`dhan_market_data_service.ts:1811`), so the join is proven
+by the attempt-3 capture itself. It does not confer any vendor qualification: W-17 remains
+**NOT VENDOR-QUALIFIED**.
 
-**Then remove the test artifact** so the live run starts from a clean baseline:
+**If `CAPTURE_UNPROVABLE_BY_THIS_DAEMON` (exit 3)** — the daemon has vendor egress disabled.
+This is a wiring/credential problem, not a capture problem. Do not proceed. Check
+`providerReadiness`, `vaultBackendId` and `credentialResolutionOutcome` in the same payload,
+resolve egress per §4.2/§4.4, restart the daemon, and re-run.
+
+**If `NOT_PROVEN` with no new capture file** — the script lists the three indistinguishable
+causes (variable absent from the daemon's environment block, different directory value, or a
+non-writable directory) and gives you a disk-wide search:
 
 ```powershell
-Remove-Item -LiteralPath 'H:\IIPS\...\raw-exchanges\raw-exchange-<uuid>-e1.json' -WhatIf
+Get-ChildItem H:\IIPS -Recurse -Filter 'raw-exchange-*.json' -ErrorAction SilentlyContinue |
+  Select-Object FullName, LastWriteTime
+```
+
+A file found somewhere else is proof of cause (b) and is a *config* defect, not a capture
+defect. No file anywhere, after a restart from a window where the variable is set, is the
+attempt-2 failure mode.
+
+**Then remove the test artifact** so the live run starts from a clean baseline. The script
+prints the exact paths it created:
+
+```powershell
+Remove-Item -LiteralPath 'H:\IIPS\...\raw-exchanges\raw-exchange-local-<random>-e1.json' -WhatIf
 ```
 
 Drop `-WhatIf` once the printed path is confirmed to be the preflight's own file. Delete
-**nothing else** in that directory.
+**nothing else** in that directory. If a capture was written but a *check* failed, keep it —
+that is evidence of a real defect, not a test artifact.
 
 ### 4.6 Dry run — confirm the exact request
 
@@ -333,7 +441,9 @@ as such.
 - `HTTP 500/502` → the daemon could not complete. Check
   `...\logs\services-<stamp>\ipd-market-data-daemon.err.log`. **Do not retry** — the
   one-shot marker already exists.
-- `captures matching <uuid>: 0` → capture failed despite §4.5. The observation is still
+- `captures matching <uuid>: 0` → no historical capture was written. §4.5 proved the *quote* path
+  captures; only the historical path threads the W-24 actionId, so this is a distinct failure. The
+  observation is still
   written; the result will be `INCOMPLETE` again. Do **not** associate any other file.
 - `transport failure` → local, not a vendor response. The marker exists; a new attempt needs
   a new package.
@@ -431,7 +541,8 @@ one directory, joined by correlation id and by nothing else.
 |---|---|
 | IRR unhealthy, so `03-Start…` rolls back the daemon (exit 3/4) | Fix IRR, or start the daemon out-of-band as a documented deviation — but you **lose** the `03-Start` ownership and PID-manifest guarantees. Prefer fixing IRR. |
 | Port 8791 held by an unattributable process | `Get-CimInstance Win32_Process -Filter "ProcessId = <pid>"` to identify it. Do not kill blind. |
-| Preflight `NOT_PROVEN` twice | Stop. Report the preflight output. The daemon is not inheriting; guessing further wastes requests. |
+| Preflight `NOT_PROVEN` twice | Stop. Report the preflight output. The environment block of the running daemon cannot be read back, so guessing further is not diagnosis. |
+| Preflight exits **3** (`CAPTURE_UNPROVABLE_BY_THIS_DAEMON`) | `vendorEgressMode` is `DISABLED_PRE_ACCESS`. No probe was spent. This is an egress/credential fault, not a capture fault. Resolve egress, restart, re-run. |
 | Token unknown | `IIPS_MARKET_DATA_TRANSPORT_TOKEN` is session-set, not stored in the repo. It must be the value the daemon holds; a mismatch yields `401` on health. |
 | Live request returned an error | **No retry.** The marker exists. Record it, revalidate offline, and open a fresh package for any new attempt. |
 
@@ -439,7 +550,12 @@ one directory, joined by correlation id and by nothing else.
 
 ## 8. Readiness assessment
 
-**READY FOR USER EXECUTION**, contingent on P1 (§4.5 `PROVEN`) and P2 (your authorisation).
+**READY FOR USER EXECUTION**, contingent on **P0** (§4.5 `calendarMode`), **P1** (§4.5
+`PROVEN`) and **P2** (your authorisation).
+
+> **Re-issued 2026-12-03 after the first real execution failed.** Two defects were found in the
+> deliverables themselves, plus one gap in the runbook. All three are corrected here. Details
+> in §10.
 
 **Verified in this pass**
 
@@ -481,9 +597,82 @@ and remains outstanding.** No source is invented here. Until it is obtained, W-1
 | 4.1 | `git rev-parse --short HEAD` | none |
 | 4.2 | `06-Stop-IipsServers.ps1` | stops stack |
 | 4.3 | `07-Prepare-DepthCapture.ps1 -Build` | rebuilds `dist\` |
-| 4.4 | `$env:… ; 03-Start-IipsServers.ps1 -StartMarketDataDaemon` | starts stack |
-| 4.5 | `Test-W17E4-DaemonCaptureConfig.ps1 [-Execute]` | 1 local call, **no vendor** |
+| 4.4 | `$env:` token + `IIPS_DHAN_HTTP_CAPTURE_PATH` + `IIPS_TRADING_CALENDAR_PATH`; `03-Start-IipsServers.ps1 -StartMarketDataDaemon` | starts 3 services, writes PID manifest |
+| 4.5 | `Test-W17E4-DaemonCaptureConfig.ps1 [-Execute]` | **1 vendor request** (`-Execute` only; default run is local-only) |
 | 4.6 | `Invoke-W17E4-Attempt3.ps1` | dry run, writes nothing |
 | 4.7 | `Invoke-W17E4-Attempt3.ps1 -Execute` | **1 vendor request** |
 | 4.8 | `w17-revalidate.mjs --observation … --raw-capture-dir … --out …` | offline |
 | 4.9 | `06-Stop-IipsServers.ps1` | stops stack |
+
+---
+
+## 10. Post-execution defect record — first real Windows run, 2026-12-03
+
+You ran the package successfully up to §4.5 and got `NOT_PROVEN`. That result was **not** a
+finding about your daemon. It was three defects in my deliverables.
+
+### D-1 (owner: the preflight script) — the proof mode was structurally incapable
+
+The preflight proved capture with `POST /v1/connection/verify {"mode":"LOCAL_ONLY"}`.
+`LOCAL_ONLY` returns before any HTTP call:
+
+```ts
+// src/providers/dhan/dhan_api_client.ts:1218
+if (options?.localOnly === true || probeInstrument === null) {
+  this.stateRecorder.recordLocalReadinessVerified();
+  return { outcome: 'VERIFIED_LOCAL_ONLY', probeAttempted: false, ... };
+}
+```
+
+`dhan_market_data_service.ts:855` forbids `LOCAL_ONLY` with `probeAttempted`, and
+`transport.send()` is never reached — so the capture seam, which lives inside that send path,
+could never fire. The old §4.5 could not return `PROVEN` on *any* daemon, correctly configured
+or not. **Your `NOT_PROVEN` carries no information about your daemon.**
+
+Corroborating evidence that your environment was right all along: `IIPS_DHAN_HTTP_CAPTURE_PATH`
+appeared in both the operator snapshot and the effective-at-launch snapshot, and
+`07-PrepareDepthCapture.ps1 -Verify` matched the manifest row, live PID 25780, and port 8791
+ownership.
+
+**Fix:** the probe is now one `POST /v1/quotes` for a fixed non-W-17 identity, gated by
+`vendorEgressMode`, with a `vendorRequestsTotal` delta assertion and a delta-based capture
+readback. This spends one vendor request; §4.5 says so explicitly and you must authorise it
+separately from attempt 3. Readback no longer looks for a correlation id, because
+`/v1/quotes` does not thread the W-24 actionId into the capture seam (only the historical path
+does, at `dhan_market_data_service.ts:1811`); it discriminates on `pathSuffix` and the captured
+body instead.
+
+### D-2 (owner: the script encoding) — BOM-less UTF-8 broke PowerShell 5.1
+
+Both `.ps1` files were UTF-8 **without BOM** and contained non-ASCII (em dashes and box-drawing,
+26 and 18 lines). `powershell -File` decodes a BOM-less file as ANSI/cp1252, so a 3-byte em dash
+became three cp1252 characters, one of which is a quote — producing a spurious
+`Missing closing '}'` at `:121 char:48`. Direct `.\script.ps1` invocation parses differently,
+which is why it looked intermittent.
+
+**Fix:** both scripts are now **pure ASCII** (0 non-ASCII bytes, no BOM). Encoding ambiguity is
+eliminated rather than papered over.
+
+### D-3 (owner: the runbook) — no calendar prerequisite
+
+The daemon reads `IIPS_TRADING_CALENDAR_PATH` once at startup and does not default to any
+snapshot. Without it, `calendarMode` is `LEGACY_ELAPSED_UNQUALIFIED`. The three snapshots in the
+repository disagree over the attempt-3 window:
+
+| Snapshot | NSE coverage ends | 2026-11-27 |
+|---|---|---|
+| `…v2026-11-26.3.json` | 2026-11-26 | no row → `MISSING_COVERAGE` |
+| `…v2026-11-27.4.json` | 2026-11-27 | `OPEN` |
+| `…v2026-12-01.5.json` | 2026-12-04 | `OPEN` |
+
+The first runbook said nothing about this. **Fix:** new prerequisite **P0**, a third environment
+variable in §4.4, and step `03b` in the preflight that fails on `LEGACY_ELAPSED_UNQUALIFIED`.
+
+### What is still unverified
+
+- **§4.5 has still never been executed.** No PowerShell exists in this environment. It was
+  checked statically: pure ASCII, balanced delimiters, no direct vendor endpoint, an
+  exit-code table that distinguishes "no capture" from "no egress" from "no calendar".
+- Your run proved §4.1-§4.4 and `07-PrepareDepthCapture.ps1 -Verify`. It did **not** prove
+  §4.5, §4.6, §4.7 or §4.8.
+- W-17 remains **NOT VENDOR-QUALIFIED**.
