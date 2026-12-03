@@ -6,6 +6,7 @@
  */
 
 export * from './anomaly_detector.js';
+export * from './corporate_action_adjustment.js';
 export * from './daily_bar_freshness.js';
 export * from './freshness_evaluator.js';
 export * from './freshness_thresholds.js';
