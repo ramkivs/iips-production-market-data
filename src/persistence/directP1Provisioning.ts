@@ -301,6 +301,9 @@ const EXPECTED_MIGRATION_IDS = [
   // existing column, row or meaning.
   '007_daily_snapshot_observations',
   '008_unresolved_import_evidence',
+  // 009 is additive listing-exchange persistence: one nullable column on
+  // portfolio_holdings. It changes no existing column, row or meaning.
+  '009_holding_exchange',
 ] as const;
 
 const EXPECTED_TABLE_COLUMNS: Readonly<Record<string, readonly ExpectedColumnSpec[]>> = {
@@ -360,6 +363,9 @@ const EXPECTED_TABLE_COLUMNS: Readonly<Record<string, readonly ExpectedColumnSpe
     { name: 'profit_loss', type: 'REAL', notnull: 0, pk: 0 },
     { name: 'pnl_percentage', type: 'REAL', notnull: 0, pk: 0 },
     { name: 'reconciliation_state', type: 'TEXT', notnull: 0, pk: 0 },
+    // 009: the listing exchange the import row carried, stored verbatim
+    // (NULL = the row carried no exchange; never inferred or defaulted).
+    { name: 'exchange', type: 'TEXT', notnull: 0, pk: 0 },
   ],
   portfolio_restore_receipts: [
     { name: 'canonical_owner_id', type: 'TEXT', notnull: 1, pk: 1 },

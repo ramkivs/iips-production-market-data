@@ -19,7 +19,7 @@ function fixture(saved = false, at = 1) {
  if(at !== 1) {
    db.prepare('UPDATE portfolio_holdings SET revision=?').run(original); // no-op, fixtures stay FK-valid
    db.prepare('INSERT INTO portfolio_revisions SELECT portfolio_id,canonical_owner_id,?,operation,total_market_value,weight_sum_percentage,holdings_count,provenance_digest,content_digest,created_at,import_id FROM portfolio_revisions WHERE revision=?').run(at,original);
-   db.prepare('INSERT INTO portfolio_holdings SELECT canonical_owner_id,portfolio_id,?,holding_key,symbol,company_id,quantity,average_buy_price,current_price,market_value,weight_percentage,active,source_broker,lineage_digest,identity_status,resolution_disposition,created_at,security_identity,dp_qty,available_qty,profit_loss,pnl_percentage,reconciliation_state FROM portfolio_holdings WHERE revision=?').run(at,original);
+   db.prepare('INSERT INTO portfolio_holdings SELECT canonical_owner_id,portfolio_id,?,holding_key,symbol,company_id,quantity,average_buy_price,current_price,market_value,weight_percentage,active,source_broker,lineage_digest,identity_status,resolution_disposition,created_at,security_identity,dp_qty,available_qty,profit_loss,pnl_percentage,reconciliation_state,exchange FROM portfolio_holdings WHERE revision=?').run(at,original);
    db.prepare('UPDATE portfolios SET current_revision=?').run(at);
  }
  const current = at !== 1 ? at : original;

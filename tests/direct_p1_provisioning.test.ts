@@ -356,6 +356,7 @@ describe('Direct P1 Provisioning — Runtime & Dependency Validation', () => {
     assert.deepEqual(report.migrationIds.slice(6), [
       '007_daily_snapshot_observations',
       '008_unresolved_import_evidence',
+      '009_holding_exchange',
     ]);
     assert.equal(report.principalLabel, 'ramki-personal-local');
     assert.equal(report.tenantId, 'ipd-personal-local');
