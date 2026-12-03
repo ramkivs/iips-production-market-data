@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-TRADED-SESSION-EVIDENCE-STATUS",
+  "revision": "2026-12-03.traded-session-evidence.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "recordedOn": "2026-12-03",
+  "title": "What the retained repository evidence does and does not prove about 2026-11-26 / 2026-11-27 traded sessions",
+  "purpose": "Records the result of a repository-wide search for independent NSE post-session confirmation of the two attempt-3 dates, so the C11 gap is stated from inspected evidence rather than assumed. No Dhan request was made.",
+  "noVendorActivityByThisRecord": true,
+  "searched": {
+    "on": "2026-12-03",
+    "scope": "entire repository, all file types, excluding node_modules and dist",
+    "terms": [
+      "26112026", "27112026", "MA261126", "MA271126",
+      "sec_bhavdata_full_26", "sec_bhavdata_full_27",
+      "bhavcopy", "BhavCopy_NSE_CM_0_0_0_202611", "ind_close_all_",
+      "INE009A01021", "1151.3", "1183"
+    ]
+  },
+  "findings": [
+    {
+      "id": "E1",
+      "source": "calendars/ipd-equity-2026.v2026-12-01.5.json sources[NSE-DATED-REPORTS-20261126]",
+      "states": "At 2026-11-26 23:08 IST, api/marketStatus reported Capital Market closed for tradeDate 26-Nov-2026 15:30 (NIFTY 50 close 25,884.50), and all-reports had published the complete 26-Nov-2026 post-session block, including BhavCopy_NSE_CM_0_0_0_20261126_F_0000.csv.zip and sec_bhavdata_full_26112026.csv.",
+      "proves": "NSE published a post-session report set for 26-Nov-2026, and the exchange-level session for that date closed as scheduled.",
+      "doesNotProve": [
+        "That INFOSYS specifically traded on 26-Nov-2026.",
+        "Any per-security OHLCV value. The source record lists file NAMES, not file CONTENTS."
+      ],
+      "whyNotSufficient": "This is a record-of-publication. It was captured to re-confirm a calendar row, not to verify a specific security's prices, and no row values were retained."
+    },
+    {
+      "id": "E2",
+      "source": "docs/integration/IIPS-W06-NSE-1127-CALENDAR-COVERAGE-2026-11-26.md §2.4",
+      "states": "The same post-close check confirmed the Thursday 26 November 2026 NSE Capital Market session occurred as scheduled, and lists the published report block.",
+      "proves": "A second retained statement of the same publication fact, consistent with E1.",
+      "doesNotProve": "Identical limits to E1. It is not an independent per-security artefact either."
+    },
+    {
+      "id": "E3",
+      "source": "calendars/ipd-equity-2026.v2026-12-01.5.json, NSE rows for the two dates",
+      "states": "Both 2026-11-26 and 2026-11-27 carry evidenceGrade NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION. The 2026-11-27 row cites dated 26-Nov-2026 circulars (NCL-CMPT-77621, CML-77632, CML-77624) and dated begin-of-day files (C_VAR1_27112026_1.DAT, eq_band_changes_27112026.csv).",
+      "proves": "27-Nov-2026 was affirmatively scheduled as a live Capital Market date by dated 26-Nov-2026 notices; 26-Nov-2026 was not a declared holiday.",
+      "doesNotProve": [
+        "That either session traded. Begin-of-day files are pre-session artefacts.",
+        "Anything about INFOSYS."
+      ],
+      "whyNotSufficient": "Scheduling is not trading. The snapshot's own coverageExtension text says post-close re-confirmation for 2026-11-27 'remains outstanding', and for 2026-11-26 there is only E1/E2 publication evidence with no retained values."
+    },
+    {
+      "id": "E4",
+      "source": "repository-wide artefact search",
+      "states": "No sec_bhavdata_full_26112026.csv, no sec_bhavdata_full_27112026.csv, no MA261126/MA271126 report, no ind_close_all_ for either date, and no per-security price file for any date in November 2026 exists in the repository.",
+      "proves": "The repository holds no per-security NSE artefact that could confirm the candle values.",
+      "doesNotProve": "That such artefacts do not exist at NSE. They are retrievable; they are simply not retained here."
+    },
+    {
+      "id": "E5",
+      "source": "evidence/d114-legacy/historical-acquisition-manifest.json",
+      "states": "The only bulk bhavcopy acquisition in the repository covers targetRange 2016-09-20 .. 2024-07-07.",
+      "proves": "The retained bulk data ends in 2024 and cannot cover November 2026.",
+      "doesNotProve": "Nothing further. It is simply out of range."
+    },
+    {
+      "id": "E6",
+      "source": "docs/integration/IPD-D3-MARKET-CLOSED-FRESHNESS-DECISION-BLOCKER-2026-11-19.md:147",
+      "states": "The NSE URL https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_08112026.csv was tried previously and returned 'Failed to fetch page (HTTP 500)'; its bytes were not inspected. By contrast the BSE equivalent was successfully inspected on that occasion.",
+      "proves": "The URL pattern for the official NSE full bhavcopy is established and was previously used in this project.",
+      "doesNotProve": "That the November 2026 files are currently retrievable. Automated fetch has failed against this endpoint before, so an HTTP 500 must be treated as an ACCESS failure, never as evidence that no trading occurred."
+    },
+    {
+      "id": "E7",
+      "source": "origin note",
+      "states": "Arena has no outbound access to nseindia.in or nsearchives.nseindia.com (TLS to :443 fails; only github.com and pypi.org are reachable).",
+      "proves": "The retrieval cannot be performed from the analysis environment.",
+      "doesNotProve": "Nothing about NSE. It is a network-path limitation, not an evidence finding.",
+      "consequence": "Retrieval must run on the Windows execution host, which is why a read-only script is provided rather than a fetched result."
+    },
+    {
+      "id": "E8",
+      "source": "attempt-3 daemon response, coverageClaim field",
+      "states": "coverageClaim is ACCESS_PENDING_UNVERIFIED on the envelope and on every candle; provenance.timestamps.evidence.providerResponseTimestamp is NOT_DECLARED.",
+      "proves": "The daemon explicitly declines to certify coverage, and the vendor's own response time is unavailable.",
+      "doesNotProve": "That the candles are wrong.",
+      "whyThisMatters": "It is why the vendor's own returned candles cannot be used to certify the vendor's own dates. That would be circular."
+    }
+  ],
+  "conclusion": {
+    "tradedConfirmed2026_11_26": false,
+    "tradedConfirmed2026_11_27": false,
+    "candleValuesIndependentlyCorroborated": false,
+    "reason": "Publication of a post-session block is recorded for 26-Nov-2026, but no per-security value for INFOSYS is retained for either date, and no artefact confirms 27-Nov-2026 traded at all. Scheduling evidence (E3) is not trading evidence.",
+    "criterionC11": "REMAINS NOT_MET",
+    "qualification": "NOT_VENDOR_QUALIFIED",
+    "notChangedByThisRecord": true
+  },
+  "whatIsMissing": [
+    {
+      "item": "NSE full security-wise bhavcopy for 26-Nov-2026",
+      "file": "sec_bhavdata_full_26112026.csv",
+      "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112026.csv",
+      "wouldEstablish": "INFOSYS (ISIN INE009A01021) OPEN/HIGH/LOW/CLOSE/TTL_TRD_QNTY on that date, and whether the security appears at all."
+    },
+    {
+      "item": "NSE full security-wise bhavcopy for 27-Nov-2026",
+      "file": "sec_bhavdata_full_27112026.csv",
+      "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_27112026.csv",
+      "wouldEstablish": "The same for 27-Nov-2026. This is the date with the weakest evidence: no post-session confirmation of any kind exists yet."
+    }
+  ],
+  "retrievalTool": {
+    "path": "evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1",
+    "readOnly": true,
+    "issuesVendorRequest": false,
+    "writesFiles": false,
+    "parts": {
+      "A": "Recomputes the two digest checks behind VL-RAW-01 (request body and response body, UTF-8 sha256) and cross-checks that the captured vendor body contains both accepted candle starts.",
+      "B": "Retrieves the two official NSE bhavcopy files with browser-like headers, locates INFY by BOTH symbol and ISIN, and compares NSE OPEN/HIGH/LOW/CLOSE/VOLUME against the daemon's returned candle values.",
+      "C": "Prints the current calendar grading for both dates so the artifact state is captured alongside the result."
+    },
+    "verifiedStatically": [
+      "pure ASCII, no BOM",
+      "balanced delimiters",
+      "digest algorithm mirrors w17-common.mjs:210 (Node createHash utf8)",
+      "bhavcopy column lookup is by header NAME, not fixed index; a column-set change fails loudly instead of misreading",
+      "security match requires symbol AND ISIN to agree",
+      "HTTP 500/403 is reported as an ACCESS failure and is never treated as evidence of no trading"
+    ],
+    "notExecutedInArena": "No PowerShell runtime exists in the analysis environment; the script has not been run. It must be run on the Windows host."
+  },
+  "evidenceIntegrity": {
+    "observationModified": false,
+    "rawCaptureModified": false,
+    "validationJsonModified": false,
+    "calendarModified": false,
+    "previousAcceptanceRecordAltered": false,
+    "note": "This record adds a status finding only. The attempt-3 acceptance record of 2026-12-03 keeps C11 NOT_MET; this record explains, from inspected sources, why that remains correct."
+  }
+}

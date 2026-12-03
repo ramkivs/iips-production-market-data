@@ -181,4 +181,40 @@ Qualification requires all three of:
 | Prior evidence record | `docs/integration/DHAN-W17-E4-EVIDENCE-RECORD-AND-CONSOLIDATED-STATUS-2026-12-02.md` | This repository |
 | Attempt-3 runbook | `docs/integration/DHAN-W17-E4-ATTEMPT3-RUNBOOK-CORRECTED-2026-12-03.md` | This repository |
 
+## 11. Follow-up review, 2026-12-03 — traded-session evidence searched
+
+A repository-wide search was run for independent NSE confirmation that INFOSYS traded on
+2026-11-26 and 2026-11-27, and for a per-security file that could corroborate the returned
+candle values. **No Dhan request was made.** Full detail:
+`evidence/dhan-w17-e4/traded-session-evidence-status-2026-12-03.json`.
+
+| Found | Does it confirm trading? |
+|---|---|
+| `sources[NSE-DATED-REPORTS-20261126]` — NSE **published** the 26-Nov-2026 post-session block, naming `sec_bhavdata_full_26112026.csv` | **No.** It records file *names*, not INFY values |
+| §2.4 of `IIPS-W06-NSE-1127-CALENDAR-COVERAGE-2026-11-26.md` — the same publication, restated | **No.** Same limit |
+| Dated 26-Nov-2026 circulars and begin-of-day files for 27-Nov-2026 | **No.** Pre-session artefacts; they schedule, they do not trade |
+| Any `sec_bhavdata_full_*`, `MA*`, or `ind_close_all_*` for either date | **None exists in this repository** |
+| Bulk legacy acquisition (`d114`) | **Out of range** — ends 2024-07-07 |
+
+**Conclusion: C11 stays `NOT_MET`.** This is now a *documented* gap rather than an assumed one.
+The publication record is genuine and worth having, but a report block existing is not a
+per-security price, and nothing at all confirms 27-Nov-2026 traded.
+
+**Why the vendor's own candles cannot close it.** `coverageClaim` is
+`ACCESS_PENDING_UNVERIFIED` on the envelope and every candle, and
+`providerResponseTimestamp` is `NOT_DECLARED`. Using Dhan's bytes to certify Dhan's dates is
+circular.
+
+**Retrieval must happen on Windows.** This analysis environment has no outbound egress to
+`nseindia.in` (only GitHub and PyPI resolve), so the two official files cannot be fetched here.
+A read-only script was prepared instead:
+`evidence/dhan-w17-e4/scripts/attempt3/Test-W17E4-Attempt3Evidence.ps1`. It issues no Dhan
+request, writes nothing, and has **not been executed** — it is statically validated only
+(pure ASCII, balanced, UTF-8 hashing, column lookup by header name, symbol+ISIN matching).
+
+**Disposition unchanged:** `OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED`,
+`NOT_VENDOR_QUALIFIED`.
+
+---
+
 The four execution-host artifacts are **not committed** to this repository and never have been; every prior attempt's artifacts live only on the Windows host. This record therefore cites their paths and the one SHA-256 the tooling printed, and marks every other digest as unverified rather than inventing one.
