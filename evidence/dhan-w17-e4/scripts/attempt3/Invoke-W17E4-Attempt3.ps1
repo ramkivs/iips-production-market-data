@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    W-17 E4 attempt-3 — single historical diagnostic request, capture-verified.
+    W-17 E4 attempt-3 -- single historical diagnostic request, capture-verified.
 
 .DESCRIPTION
     Issues AT MOST ONE live Dhan historical request through the local IPD market-data
@@ -14,7 +14,7 @@
       Attempt 3 needs 2026-11-26..2026-11-27, which attempt 2 already successfully used.
       Verified: a dry run of w17-execute.mjs emits
         {"companyId":"EQ_INFY_IN",...,"fromDate":"2026-12-02","toDate":"2026-12-04"}
-      so it cannot target attempt 3 without editing the manifest — which would rewrite
+      so it cannot target attempt 3 without editing the manifest -- which would rewrite
       merged, reviewed evidence. This script therefore reproduces the same contract
       locally rather than mutating the governed package.
 
@@ -64,7 +64,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# ── Frozen diagnostic parameters ────────────────────────────────────────────────────────────
+# -- Frozen diagnostic parameters ------------------------------------------------------------
 # These are NOT parameters. Changing them changes what attempt 3 measures, and the runbook
 # authorises exactly this request. Edit deliberately, never by accident.
 $Target = @{
@@ -90,7 +90,7 @@ function Write-Warn2([string] $Text) { Write-Host "  [WARN]    $Text" -Foregroun
 function Write-Fail([string] $Text) { Write-Host "  [FAIL]    $Text" -ForegroundColor Red }
 function Write-Note([string] $Text) { Write-Host "            $Text" -ForegroundColor DarkGray }
 
-# ── The daemon-bound body, built once so every display and the wire agree ───────────────────
+# -- The daemon-bound body, built once so every display and the wire agree -------------------
 # Property order is significant only for display; the daemon parses JSON.
 $RequestBody = [ordered]@{
     companyId       = $Target.CompanyId
@@ -113,14 +113,14 @@ function Get-Sha256Hex([string] $Text) {
     } finally { $sha.Dispose() }
 }
 
-# ════════════════════════════════════════════════════════════════════════════════════════════
+# ============================================================================================
 Write-Host '=============================================================' -ForegroundColor White
-Write-Host ' W-17 E4 — ATTEMPT 3 HISTORICAL DIAGNOSTIC' -ForegroundColor White
+Write-Host ' W-17 E4 -- ATTEMPT 3 HISTORICAL DIAGNOSTIC' -ForegroundColor White
 Write-Host '=============================================================' -ForegroundColor White
-if ($Execute) { Write-Host ' MODE: LIVE — exactly one request will be issued' -ForegroundColor Red }
-else          { Write-Host ' MODE: DRY RUN — no request, no files written' -ForegroundColor Cyan }
+if ($Execute) { Write-Host ' MODE: LIVE -- exactly one request will be issued' -ForegroundColor Red }
+else          { Write-Host ' MODE: DRY RUN -- no request, no files written' -ForegroundColor Cyan }
 
-# ── 01 preconditions ────────────────────────────────────────────────────────────────────────
+# -- 01 preconditions ------------------------------------------------------------------------
 Write-Head '01-preconditions'
 
 if (-not (Test-Path -LiteralPath $IpdRoot)) { Write-Fail "IPD root not found: $IpdRoot"; exit 2 }
@@ -143,7 +143,7 @@ foreach ($f in $forbidden) {
 }
 Write-Ok 'package path does not collide with attempt 1 or attempt 2'
 
-# Transport bearer — presence only. The value is never read into output.
+# Transport bearer -- presence only. The value is never read into output.
 $token = [string] $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN
 if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Fail "$TokenEnv is not set in THIS PowerShell session."
@@ -151,9 +151,9 @@ if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Note "Set it in the same window that will run this script."
     exit 2
 }
-Write-Ok "$TokenEnv present ($($token.Length) chars) — value never printed"
+Write-Ok "$TokenEnv present ($($token.Length) chars) -- value never printed"
 
-# ── 02 what the daemon will be asked ────────────────────────────────────────────────────────
+# -- 02 what the daemon will be asked --------------------------------------------------------
 Write-Head '02-request'
 Write-Note "endpoint      : POST http://$DaemonHost`:$DaemonPort/v1/historical"
 Write-Note "body          : $RequestBodyJson"
@@ -188,7 +188,7 @@ if ($bodyMismatch.Count -gt 0) {
 }
 Write-Ok 'daemon-bound body matches the authorised attempt-3 body field-for-field'
 
-# ── 03 daemon reachability (read-only, no vendor egress) ────────────────────────────────────
+# -- 03 daemon reachability (read-only, no vendor egress) ------------------------------------
 Write-Head '03-daemon'
 
 $owner = $null
@@ -219,13 +219,13 @@ try {
     exit 2
 }
 
-# ── 04 capture readiness — the point of attempt 3 ──────────────────────────────────────────
+# -- 04 capture readiness -- the point of attempt 3 ------------------------------------------
 Write-Head '04-capture'
 
 if (-not (Test-Path -LiteralPath $CaptureDir)) {
     Write-Warn2 "capture directory does not exist yet: $CaptureDir"
     Write-Note 'The daemon creates it on the first capture. That is only acceptable if the daemon'
-    Write-Note 'really has the variable set — which the preflight script must establish first.'
+    Write-Note 'really has the variable set -- which the preflight script must establish first.'
 } else {
     Write-Ok "capture directory exists: $CaptureDir"
 }
@@ -249,10 +249,10 @@ foreach ($f in $preExisting) {
 Write-Note ''
 Write-Note "This script reads $CaptureEnv from ITS OWN session: $([string]$env:IIPS_DHAN_HTTP_CAPTURE_PATH)"
 Write-Warn2 'That is NOT proof the daemon has it. Run Test-W17E4-DaemonCaptureConfig.ps1 first.'
-Write-Note 'If the daemon lacks it, this request still returns 200 but writes NO capture —'
+Write-Note 'If the daemon lacks it, this request still returns 200 but writes NO capture --'
 Write-Note 'which is exactly how attempt 2 lost its raw exchange.'
 
-# ── 05 marker + one-shot enforcement ───────────────────────────────────────────────────────
+# -- 05 marker + one-shot enforcement -------------------------------------------------------
 Write-Head '05-one-shot'
 
 if (Test-Path -LiteralPath $MarkerPath) {
@@ -261,10 +261,10 @@ if (Test-Path -LiteralPath $MarkerPath) {
     Write-Note 'Refusing to issue a second request. Use a fresh package directory for a new attempt.'
     exit 3
 }
-Write-Ok 'no marker present — this package has not been used'
+Write-Ok 'no marker present -- this package has not been used'
 
 if (-not $Execute) {
-    Write-Head 'DRY RUN — nothing sent, nothing written'
+    Write-Head 'DRY RUN -- nothing sent, nothing written'
     Write-Note 'Re-run with -Execute to issue the single authorised request.'
     exit 0
 }
@@ -276,7 +276,7 @@ if (-not (Test-Path -LiteralPath $ObservationsDir)) { New-Item -ItemType Directo
 $correlationId = [guid]::NewGuid().ToString()
 $stampUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
 $markerLines = @(
-    'W-17 E4 ATTEMPT 3 — LIVE REQUEST ATTEMPTED',
+    'W-17 E4 ATTEMPT 3 -- LIVE REQUEST ATTEMPTED',
     "attemptedAtUtc   : $stampUtc",
     "correlationId    : $correlationId",
     "endpoint         : POST http://$DaemonHost`:$DaemonPort/v1/historical",
@@ -298,7 +298,7 @@ $markerLines = @(
 Write-Ok "marker written: $MarkerPath"
 Write-Ok "correlationId: $correlationId"
 
-# ── 06 the single request ──────────────────────────────────────────────────────────────────
+# -- 06 the single request ------------------------------------------------------------------
 Write-Head '06-request-sent'
 Write-Note 'Issuing exactly one POST. No retry will follow, whatever the result.'
 
@@ -363,7 +363,7 @@ if ($null -ne $transportError) {
     Write-Note "body: $bodyText"
 }
 
-# ── 07 observation record ─────────────────────────────────────────────────────────────────
+# -- 07 observation record -----------------------------------------------------------------
 Write-Head '07-observation'
 
 $parsedBody = $null
@@ -441,7 +441,7 @@ Write-Ok "observation written: $obsPath"
 Write-Ok "observation-latest : $latestPath"
 Write-Ok "classification     : $classification"
 
-# ── 08 capture join (read-only) ───────────────────────────────────────────────────────────
+# -- 08 capture join (read-only) -----------------------------------------------------------
 Write-Head '08-capture-join'
 
 Start-Sleep -Seconds 2   # the daemon writes the capture at the transport seam, synchronously
@@ -467,7 +467,7 @@ foreach ($f in $matching) { Write-Note $f }
 
 if ($matching.Count -eq 0) {
     Write-Warn2 'NO capture matches this correlation id.'
-    Write-Note 'The request may still have succeeded — but the raw wire is now UNVERIFIABLE,'
+    Write-Note 'The request may still have succeeded -- but the raw wire is now UNVERIFIABLE,'
     Write-Note 'exactly as in attempt 2. w17-validate will report VL-RAW-01 BLOCKED.'
     Write-Note 'Do NOT associate any other capture file with this attempt.'
 } else {
@@ -476,13 +476,13 @@ if ($matching.Count -eq 0) {
     Write-Note "Path: $(Join-Path $CaptureDir $first)"
 }
 
-# ── 09 summary ────────────────────────────────────────────────────────────────────────────
+# -- 09 summary ----------------------------------------------------------------------------
 Write-Head '09-summary'
 Write-Note "correlationId : $correlationId"
 Write-Note "httpStatus    : $httpStatus"
 Write-Note "durationMs    : $durationMs"
 Write-Note "observation   : $obsPath"
-Write-Note "capture       : $(if ($matching.Count -gt 0) { $matching[0] } else { 'NONE — raw wire unverified' })"
+Write-Note "capture       : $(if ($matching.Count -gt 0) { $matching[0] } else { 'NONE -- raw wire unverified' })"
 Write-Note "marker        : $MarkerPath"
 Write-Note ''
 Write-Note 'Next (offline, no vendor request):'
