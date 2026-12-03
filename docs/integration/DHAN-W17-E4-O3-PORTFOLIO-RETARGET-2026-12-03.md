@@ -1,7 +1,7 @@
 # W-17 E4 O3 — Portfolio Corporate-Action Re-target: Ranked Shortlist
 
 **Date:** 2026-12-03 (session date 2026-12-01)
-**Revision:** `.3` — supersedes `.2`. Calendar gate CLOSED: snapshot `2026-12-03.7` committed.
+**Revision:** `.4` — supersedes `.3`. Empirical attempt made: **STOPPED BEFORE ANY VENDOR REQUEST**, 0 requests, 0 quota. See §9.
 **Status:** Assessment preparation only. **No Dhan/vendor request was issued. No API quota consumed. No implementation changed. No PR created or merged.**
 
 **Calendar gate: CLOSED.** The 29-row historical NSE backfill for 2025-11-14..2025-12-12 is committed as snapshot **`2026-12-03.7`** (spec `calendars/extensions/2026-12-03.o3-window.nse.json`). The Thyrocare window now validates `complete: true` / `COMPLETE_FOR_REQUESTED_WINDOW` with 21 expected sessions and zero unresolved dates. **Reachability remains `UNMEASURED`** — the calendar makes the request assessable, not reachable.
@@ -336,3 +336,96 @@ The calendar gate is **closed** (snapshot `.7`). The blocking precondition is sa
 **Success criteria for the request** (frozen in advance, per §1.3/§3.2): 21 sessions returned; pre-ex and post-ex bars both present; unadjusted series shows the ~−66% cliff at 2025-11-28; after applying D04 factor ⅓ the transition flattens to normal volatility; and the adjustment-on vs adjustment-off comparison reveals whether Dhan adjusts — establishing whether D04 must apply the factor or must **not** double-apply it.
 
 **This revision did not perform that request.** No vendor contact, no quota consumed, no implementation modified, no PR created or merged.
+
+---
+
+## 9. Empirical attempt — execution outcome (revision `.4`)
+
+**Outcome: NOT EXECUTED. 0 requests issued. 0 quota consumed. INR 0 charged.**
+
+The plan was frozen first, as instructed, then the two hard gates were checked in order. Two independent blockers stopped execution before any vendor contact, and one of them invalidates the planned comparison itself.
+
+### 9.1 Frozen expectations (recorded before any request)
+
+`evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json`
+sha256 `c03acf3c8b6d629713cb1b27e14e923b23f2d7888e2f2f165135be77c62e3221`
+
+Verified against governed evidence, not restated from memory:
+
+| Quantity | Frozen value | Verified how |
+|---|---|---|
+| Expected trading sessions | **21** | counted from calendar `.7` (commit `ad79536`) |
+| Expected bars | **21** | 1 per session at 1D |
+| Unresolved calendar dates | **0** | `assessDailySeries` against `.7` |
+| D04 factor | **0.3333333333333333** | `calculateBonusFactor(2,1)` executed |
+| Factor is exactly 1/3 | **true** | strict equality, not tolerance |
+| Convention | `adjusted = raw × factor` | multiplier, opposite encoding to NSE's divide-by-3 |
+| Portfolio check | 13 → **39** shares | 2:1 bonus is a threefold increase |
+| Window | 2025-11-14 .. 2025-12-12, vendor-exclusive end **2025-12-13** | wire `toDate` = requested `toDate` + 1 day for 1D |
+
+### 9.2 Blocker B1 — the adjustment toggle does not exist (FATAL to the planned comparison)
+
+This was the specific risk the instruction warned about, and it is real.
+
+The exact wire body the adapter would emit for this target, produced by **executing** `buildDhanHistoricalRequestBody` against the built modules:
+
+```json
+{"securityId":"17032","exchangeSegment":"NSE_EQ","instrument":"EQUITY",
+ "interval":"1D","fromDate":"2025-11-14","toDate":"2025-12-13"}
+```
+
+Six fields. **Zero** match `/adjust/i`. Corroborated at four levels:
+- `DhanHistoricalRequest` has no adjustment member (`companyId`, `interval`, `fromDate`, `toDate`, `exchangeSegment`, `isin`);
+- the adapter hardcodes `isAdjusted: false` at lines 159 and 205, with the comment *"Adjustment status is unverified pre-access; declared unadjusted rather than assumed"*;
+- `dhan_api_client.ts` sends only `Content-Type`, `access-token`, `client-id` — no adjustment query parameter or header;
+- the public DhanHQ v2 `HistoricalDataRequest` shape carries no adjustment field either; the platform documents its history as already adjusted rather than exposing a switch.
+
+**Consequence:** two calls with identical bodies cannot produce different data. Running "adjustment-on" and "adjustment-off" would have spent two authorised observations to learn nothing. **The second observation is cancelled.**
+
+### 9.3 Blockers B2 and B3 — environment cannot reach the vendor
+
+| Gate | Measurement | Result |
+|---|---|---|
+| Egress | `curl https://api.dhan.co/v2/charts/historical` | **HTTP 000**, `SSL_ERROR_SYSCALL` — sandbox egress is allowlisted and excludes `api.dhan.co` |
+| Credentials | `DHAN_CLIENT_ID`, `DHAN_ACCESS_TOKEN` | both **unset**; `~/.iips` store absent; repo credential CLI is Windows DPAPI-oriented |
+
+These are independent of B1 and independent of each other. Either one alone would have blocked the call.
+
+### 9.4 Limits and charges — established, and never the blocker
+
+| Item | Value |
+|---|---|
+| Data API rate limit | **5 requests/sec** |
+| Data API daily cap | **100,000 requests/day** |
+| Per-minute / per-hour caps | removed (vendor's May-2025 Data API upgrade) |
+| Historical depth | 5 years |
+| Price | **₹499 + taxes per month**, waived at 25+ trades in 30 days |
+
+Two planned requests against a 100,000/day cap is **0.002%** of the daily allowance. The binding commercial cost is the **monthly subscription**, not the per-call charge. Limits were never the constraint.
+
+### 9.5 Observation accounting
+
+| Class | Status |
+|---|---|
+| adjustment-on read | **NOT ISSUED** (B1, B2, B3) |
+| adjustment-off read | **NOT ISSUED** (B1) |
+| missing | **all 21 bars** — because nothing was requested. This is **absence of execution**, *not* a vendor `MISSING_SESSION` finding, and must not be reported as evidence about Dhan. |
+| duplicate / unexpected / stale / failed | **none** — no call was attempted, so there is no failure status to record |
+| unavailable | dataset **UNAVAILABLE** for the reason *"no execution environment"*, which is categorically different from *"vendor reports unavailable"* |
+
+### 9.6 Disposition
+
+**`NOT_VENDOR_QUALIFIED` — unchanged.** No empirical evidence was collected, so qualification cannot advance. **And per the standing rule, even two successful reads would not have qualified the vendor.** Dhan reachability remains **`UNMEASURED`**; adjustment behaviour remains **`UNMEASURED`**.
+
+A new untested risk was surfaced and recorded: the adapter sends `interval` (which the vendor declares only on its *intraday* endpoint) and omits `expiryCode` (which the vendor declares on its *daily* endpoint). That schema divergence predates this work, remains unverified, and would show up as a `DH-905 Input_Exception` rather than a data-availability finding.
+
+### 9.7 The plan that would actually work, once an environment exists
+
+1. Run from a host with egress to `api.dhan.co` and a live 24-hour token.
+2. Issue **one** historical read, not two — the toggle does not exist. Compare the single series against the frozen expectation shape: a **~−66.6% step at 2025-11-28 means raw**; a **continuous transition means already-adjusted**.
+3. Request an **INFY control** over the same window simultaneously, so a schema rejection can be attributed to the instrument or the boundary instead of guessed.
+4. Treat a `DH-905` as the **wire-schema divergence**, not as unavailability.
+
+The frozen expectations file is deliberately left unmodified so this remains a pre-registered test.
+
+**No implementation was changed. No vendor request was issued. No quota was consumed. No PR was created or merged.**

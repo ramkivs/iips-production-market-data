@@ -1,0 +1,118 @@
+{
+  "record": "W-17 E4 O3 - THYROCARE 2:1 bonus - FROZEN PRE-REQUEST EXPECTATIONS",
+  "frozenAt": "2026-12-03",
+  "frozenBeforeAnyVendorRequest": true,
+  "instruction": "Recorded from the committed assessment rev .3 and governed evidence BEFORE any vendor contact. Not to be altered after seeing returned data.",
+  "target": {
+    "instrument": "THYROCARE",
+    "isin": "INE594H01019",
+    "exchange": "NSE",
+    "exchangeSegment": "NSE_EQ",
+    "dhanSecurityId": "17032",
+    "interval": "1D",
+    "canonicalInterval": "1d",
+    "requestedWindow": {
+      "fromDate": "2025-11-14",
+      "toDate": "2025-12-12",
+      "inclusiveDays": 29
+    },
+    "vendorExclusiveEndDate": "2025-12-13",
+    "noteEndDate": "buildDhanHistoricalRequestBody emits toDate+1day for interval 1D, so the wire toDate is 2025-12-13, exclusive."
+  },
+  "calendarBaseline": {
+    "snapshot": "calendars/ipd-equity-2026.v2026-12-03.7.json",
+    "commit": "ad79536",
+    "sha256": "f8e214e48a39d5ddb366b16bacab3bb0f81ab57e67ea287b19ce846e443abb56",
+    "expectedOpenSessions": 21,
+    "expectedBars": 21,
+    "unresolvedDates": 0,
+    "expectedSessions": [
+      "2025-11-14",
+      "2025-11-17",
+      "2025-11-18",
+      "2025-11-19",
+      "2025-11-20",
+      "2025-11-21",
+      "2025-11-24",
+      "2025-11-25",
+      "2025-11-26",
+      "2025-11-27",
+      "2025-11-28",
+      "2025-12-01",
+      "2025-12-02",
+      "2025-12-03",
+      "2025-12-04",
+      "2025-12-05",
+      "2025-12-08",
+      "2025-12-09",
+      "2025-12-10",
+      "2025-12-11",
+      "2025-12-12"
+    ],
+    "basis": "COMPLETE_FOR_REQUESTED_WINDOW verified against .7 before freezing."
+  },
+  "corporateAction": {
+    "type": "BONUS_EQUITY",
+    "ratio": "2:1",
+    "faceValue": "INR 10 -> INR 10 (unchanged)",
+    "announcementDate": "2025-10-14",
+    "shareholderApproval": "2025-11-16",
+    "recordDate": "2025-11-28",
+    "exDate": "2025-11-28",
+    "cumDate": "2025-11-27",
+    "deemedAllotment": "2025-12-01",
+    "tradingOfBonusFrom": "2025-12-02",
+    "sharesAllotted": 106107794,
+    "paidUpCapital": {
+      "before": "53,05,38,970 (5,30,53,897 shares)",
+      "after": "1,59,16,16,910 (15,91,61,691 shares)"
+    },
+    "portfolioQuantity": {
+      "before": 13,
+      "after": 39,
+      "check": "2:1 bonus is a threefold increase"
+    }
+  },
+  "d04Factor": {
+    "function": "calculateBonusFactor(bonus=2, existing=1)",
+    "value": 0.3333333333333333,
+    "exactEqualityWithOneThird": true,
+    "convention": "adjusted = raw x factor  (MULTIPLIER)",
+    "vendorReciprocalConvention": "NSE publishes divide-by-3; D04 multiplies by 1/3. Identical arithmetic, opposite operation encoding.",
+    "sharesConsistencyCheck": "3 raw shares x 1/3 = 1 share-equivalent"
+  },
+  "expectedObservationShape": {
+    "unadjusted": {
+      "close2025_11_27": "~1475.10",
+      "exDate2025_11_28": "~491.70",
+      "oneSessionReturn": "~ -66.6%",
+      "note": "cliff; divided by 3 at the ex-date"
+    },
+    "adjusted": {
+      "note": "no cliff; transition continuous with prior close",
+      "oneSessionReturn": "small, order of +/-1 to +/-4%"
+    },
+    "discriminant": "the ex-date close differs by a factor of ~3 between a raw and an adjusted series"
+  },
+  "comparisonRules": [
+    "1. Bar count must equal 21. Any other count is MISSING or DUPLICATE, never silently accepted.",
+    "2. Every returned date must be one of the 21 expected sessions. A returned 2025-11-15/16/22/23/29/30 or 2025-12-06/07 is UNEXPECTED (weekend bar).",
+    "3. applyFactor(raw) must reproduce the adjusted series: for each expected date, |raw*factor - adjusted| within tolerance.",
+    "4. The ex-date transition is the discriminant: adjusted series shows no ~-66% step at 2025-11-28; raw series shows one.",
+    "5. isAdjusted MUST NOT be assumed from the provider. It is declared false pre-access and must be re-derived from observed data, not from documentation.",
+    "6. Success of a request establishes REACHABILITY only. It does not establish adjustment correctness and it does NOT qualify the vendor."
+  ],
+  "falsifiers": [
+    "Fewer than 21 bars -> reachability NOT established for the full window.",
+    "Any weekend/non-session bar -> range-handling defect, record as UNEXPECTED.",
+    "No factor-3 relationship between any two retrievable series -> adjustment behaviour remains UNMEASURED.",
+    "A ~-66% step surviving factor application -> factor applied on the wrong side or double-applied."
+  ],
+  "reachabilityPreAssessment": {
+    "verdictBeforeRequest": "REACHABLE",
+    "spanDays": 29,
+    "lookbackFrom": "2021-12-03",
+    "caveat": "REACHABLE is computed from DOCUMENTED policy only. It is NOT a measurement. Reachability stays UNMEASURED until bars are returned."
+  },
+  "dispositionBeforeRequest": "NOT_VENDOR_QUALIFIED"
+}
