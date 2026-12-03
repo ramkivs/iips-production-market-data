@@ -104,14 +104,21 @@ export class AnomalyDetector {
     }
 
     // 9. CORPORATE_ACTION_UNADJUSTED_SPIKE
-    // If price moved >50% overnight without corporate action adjustment flag
+    // If price moved >= 50% overnight without a corporate action adjustment flag.
+    //
+    // The bound is INCLUSIVE because an exact 50% fall IS the most common Indian
+    // corporate action: a 2:1 split or a 1:1 bonus halves the price in one session
+    // (100 -> 50 gives |change| / prev = exactly 0.5). A strict `> 0.5` test therefore
+    // missed precisely the event this check exists to catch, while still catching the
+    // rarer 1:3 bonus. Exact equality is also reachable with clean two-decimal prices,
+    // so this is a real gap and not a floating-point curiosity.
     if (
       context.previousClose &&
       context.currentPrice &&
       !context.isCorporateActionAdjusted
     ) {
       const priceChangePct = Math.abs(context.currentPrice - context.previousClose) / context.previousClose;
-      if (priceChangePct > 0.5) {
+      if (priceChangePct >= 0.5) {
         categories.push('CORPORATE_ACTION_UNADJUSTED_SPIKE');
         details.push(`Price moved ${Math.round(priceChangePct * 100)}% without corporate action flag`);
       }

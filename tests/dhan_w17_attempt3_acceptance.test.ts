@@ -129,6 +129,24 @@ describe('W-17 E4 — acceptance disposition does not overclaim', () => {
     }
     const c9 = acceptance.criterionAssessment.find((c: any) => c.id === 'C9');
     assert.equal(c9.classification, 'EXPECTED_BEHAVIOUR_NOT_A_DEFECT');
+    // 2026-12-03: the original C9 asks a question that has one fixed answer for completed
+    // daily data, so it is superseded rather than left permanently red.
+    assert.equal(c9.status, 'CRITERION_SUPERSEDED');
+    assert.match(c9.supersededBy, /C9-REVISED/);
+    const revised = acceptance.criterionAssessment.find((c: any) => c.id === 'C9-REVISED');
+    assert.ok(revised, 'the replacement criterion must be recorded, not just the retirement');
+    assert.equal(revised.status, 'IMPLEMENTED_AND_TESTED_OFFLINE');
+    assert.match(revised.declaredAssumption, /DECLARED, not measured/);
+  });
+
+  it('C10 is met for the corroborated window and honest about what is not met', () => {
+    const c10 = acceptance.criterionAssessment.find((c: any) => c.id === 'C10');
+    assert.equal(c10.status, 'PARTIALLY_MET');
+    assert.deepEqual(c10.metFor, ['2026-11-26', '2026-11-27']);
+    assert.ok(c10.notMetFor.length > 0);
+    // Adjustment is the material gap for long-term investing and must be named.
+    assert.ok(c10.notMetFor.some((g: string) => /adjustment/i.test(g)));
+    assert.match(c10.result, /COMPLETE_FOR_REQUESTED_WINDOW/);
   });
 
   it('does not claim the attempt-3 artifacts are committed to the repository', () => {

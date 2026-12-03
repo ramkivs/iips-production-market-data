@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION",
-  "revision": "2026-12-03.attempt3-acceptance.3",
+  "revision": "2026-12-03.attempt3-acceptance.4",
   "workItem": "W-17",
   "gate": "E4",
   "recordedOn": "2026-12-03",
@@ -121,13 +121,17 @@
     {
       "id": "C9",
       "criterion": "dailyFreshness is a successful freshness qualification",
-      "status": "NOT_MET_BY_DESIGN",
+      "status": "CRITERION_SUPERSEDED",
       "evidence": "Both records quality UNAVAILABLE, suppressExecution true, nominalThresholdSeconds 86400, completedTradingDays 4 and 3 giving ageSeconds 345600 and 259200, i.e. exactly 4x and 3x the nominal threshold, both above the 2x suppression bound.",
       "classification": "EXPECTED_BEHAVIOUR_NOT_A_DEFECT",
       "mechanism": "src/quality/freshness_evaluator.ts:136 sets D02 ageSeconds = completedTradingDays * 86400; :144-146 returns UNAVAILABLE and suppressExecution true when ageSeconds > 2 * threshold. The evaluator is arithmetic once the calendar resolves; UNAVAILABLE here means 'this historical candle is more than two completed trading days old', which is a tautology for any historical window.",
       "operationalConsequence": "None for the historical path. dhan_historical_adapter.ts:189-193 attaches dailyFreshness as an advisory projection only; nothing on the historical path converts suppression into a call failure. The envelope is ok:true. Reading suppressExecution:true as 'the retrieval was suppressed' would be wrong.",
       "doesNotEstablish": "That freshness evaluation is working correctly for the live quote path — the D01 clock-skew defect remains a separate finding.",
-      "remainingEvidenceRequired": "Nothing further is required to EXPLAIN C9, and nothing can 'close' it as a freshness qualification: for a historical window the verdict is arithmetic by construction (age = completedTradingDays * 86400 > 2 * 86400 whenever the dates are past). To turn C9 into an affirmative result the question has to change: it would require a LIVE D01 quote-path observation in an open session where calendarMode is SESSION_CALENDAR_CONFIGURED, the calendar resolves the observation date, and the verdict is GOOD. That is the D01 clock-skew remediation's acceptance case, not a historical-wire case, and it needs a new authorised live request."
+      "remainingEvidenceRequired": "Nothing further is required to EXPLAIN C9, and nothing can 'close' it as a freshness qualification: for a historical window the verdict is arithmetic by construction (age = completedTradingDays * 86400 > 2 * 86400 whenever the dates are past). To turn C9 into an affirmative result the question has to change: it would require a LIVE D01 quote-path observation in an open session where calendarMode is SESSION_CALENDAR_CONFIGURED, the calendar resolves the observation date, and the verdict is GOOD. That is the D01 clock-skew remediation's acceptance case, not a historical-wire case, and it needs a new authorised live request.",
+      "supersededOn": "2026-12-03",
+      "supersededBy": "C9-REVISED (daily bar publication and presence, measured from session close)",
+      "whySuperseded": "The original criterion asks whether dailyFreshness reports a successful freshness qualification. For completed daily data that question has a fixed answer: age = completedTradingDays * 86400 always exceeds 2 x 86400 for any past date, so UNAVAILABLE is arithmetic, not a measurement. A criterion that cannot vary cannot be met, and cannot distinguish a perfect vendor from one that has silently dropped yesterday's bar.",
+      "whyItMattersThatItCannotFail": "Because UNAVAILABLE is returned identically whether every session is present or every session is missing, it has no diagnostic power. The replacement separates 'the bar was not due yet' from 'the bar is overdue' and reports the difference explicitly."
     },
     {
       "id": "C10",
@@ -135,7 +139,21 @@
       "status": "PARTIALLY_MET",
       "evidence": "coverageClaim ACCESS_PENDING_UNVERIFIED on both the envelope and every candle, i.e. the daemon explicitly does NOT assert coverage. provenance.timestamps.evidence: marketTimestamp DECLARED, retrievalTimestamp DECLARED, providerResponseTimestamp NOT_DECLARED, cacheTimestamp NOT_AVAILABLE. revision.state BASELINE with contentDigest sha256:cb8eb6dc... and priorContentDigest null. servedFromCache false.",
       "blockingGap": "providerResponseTimestamp NOT_DECLARED — Dhan's own response time is not available, so the offset between vendor availability and daemon retrieval cannot be measured from this evidence.",
-      "remainingEvidenceRequired": "(a) providerResponseTimestamp is NOT_DECLARED in every Dhan response observed so far, so the offset between vendor availability and daemon retrieval cannot be measured. Closing this needs a response shape that carries a vendor-side timestamp, which no observation has yet produced; it is not closable by repeating the same request. (b) coverageClaim remains ACCESS_PENDING_UNVERIFIED by design; it is not a defect but it means the daemon never asserts coverage. The exchange-side confirmation now exists for both dates, which supplies the missing external half for this window only. (c) revision.state is BASELINE with no priorContentDigest, so vendor historical-retention and revision behaviour is untested; that needs a second observation of the same window at a later time to observe whether the vendor restates values. (d) isAdjusted is reported false but not validated against a corporate action; testing it needs an ex-date window."
+      "remainingEvidenceRequired": "(a) providerResponseTimestamp is NOT_DECLARED in every Dhan response observed so far, so the offset between vendor availability and daemon retrieval cannot be measured. Closing this needs a response shape that carries a vendor-side timestamp, which no observation has yet produced; it is not closable by repeating the same request. (b) coverageClaim remains ACCESS_PENDING_UNVERIFIED by design; it is not a defect but it means the daemon never asserts coverage. The exchange-side confirmation now exists for both dates, which supplies the missing external half for this window only. (c) revision.state is BASELINE with no priorContentDigest, so vendor historical-retention and revision behaviour is untested; that needs a second observation of the same window at a later time to observe whether the vendor restates values. (d) isAdjusted is reported false but not validated against a corporate action; testing it needs an ex-date window.",
+      "metFor": [
+        "2026-11-26",
+        "2026-11-27"
+      ],
+      "notMetFor": [
+        "adjustment basis",
+        "repeat-read revision",
+        "intervals beyond 1D",
+        "windows beyond 2 sessions"
+      ],
+      "improvedOn": "2026-12-03",
+      "newMechanism": "src/quality/daily_bar_freshness.ts assessDailySeries — reconciles requested dates vs returned bars vs expected calendar sessions; reports missing, duplicate, unexpected and unresolved separately. Emitted by the adapter as dailyCompleteness for 1D + calendar.",
+      "result": "COMPLETE_FOR_REQUESTED_WINDOW over 2026-11-26..2026-11-27: 2 expected sessions, 2 returned, zero missing, zero duplicate, zero unexpected, zero unresolved, calendar 2026-12-03.6.",
+      "stillNotMetReason": "(a) Adjustment basis is DECLARED unadjusted, never determined: the Dhan payload carries no adjustment flag and nothing binds D04 factors to D02. For a corporate-action-heavy instrument like INFY this alone disqualifies multi-year return analysis. (b) revision.state is BASELINE with no priorContentDigest, so restatement behaviour is untested. (c) Only 2 consecutive sessions have ever been observed. (d) Intervals beyond 1D unobserved."
     },
     {
       "id": "C11",
@@ -177,6 +195,15 @@
         "Vendor revision/retention behaviour is untested (revision.state BASELINE with no priorContentDigest).",
         "isAdjusted is reported false but never validated against a corporate action."
       ]
+    },
+    {
+      "id": "C9-REVISED",
+      "criterion": "Every expected daily session returns exactly one bar; the latest completed session is identified from the calendar and is either present or inside the declared publication tolerance; no bar is OVERDUE_ABSENT; the verdict states its own derivation and never claims a vendor publication instant",
+      "status": "IMPLEMENTED_AND_TESTED_OFFLINE",
+      "implementedIn": "src/quality/daily_bar_freshness.ts (assessDailyBarPublication, verifyLatestCompletedSession)",
+      "observedOnRealPayload": "Attempt 3 payload: both bars PUBLISHED with positive secondsSinceSessionClose; latest completed session derived as 2026-12-02 (calendar), not held by the 26/27-Nov request, LATEST_BAR_OVERDUE. That is the honest answer and is exactly what the old projection could not express.",
+      "declaredAssumption": "Publication tolerance is 6 h from the exchange session close (DEFAULT_DAILY_PUBLICATION_TOLERANCE_SECONDS). It is DECLARED, not measured: no observation has yet timed Dhan's EOD publication. Every verdict carries derivation EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE and vendorPublicationInstantDeclared: false.",
+      "stillNeedsLiveEvidence": "A same-day observation after the session close, to replace the 6 h assumption with a measured publication delay. Purpose and request shape in the C9/C10 findings doc, observation O2."
     }
   ],
   "vlRaw01": {
