@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION",
-  "revision": "2026-12-03.attempt3-acceptance.4",
+  "revision": "2026-12-03.attempt3-acceptance.5",
   "workItem": "W-17",
   "gate": "E4",
   "recordedOn": "2026-12-03",
@@ -153,7 +153,21 @@
       "improvedOn": "2026-12-03",
       "newMechanism": "src/quality/daily_bar_freshness.ts assessDailySeries — reconciles requested dates vs returned bars vs expected calendar sessions; reports missing, duplicate, unexpected and unresolved separately. Emitted by the adapter as dailyCompleteness for 1D + calendar.",
       "result": "COMPLETE_FOR_REQUESTED_WINDOW over 2026-11-26..2026-11-27: 2 expected sessions, 2 returned, zero missing, zero duplicate, zero unexpected, zero unresolved, calendar 2026-12-03.6.",
-      "stillNotMetReason": "(a) Adjustment basis is DECLARED unadjusted, never determined: the Dhan payload carries no adjustment flag and nothing binds D04 factors to D02. For a corporate-action-heavy instrument like INFY this alone disqualifies multi-year return analysis. (b) revision.state is BASELINE with no priorContentDigest, so restatement behaviour is untested. (c) Only 2 consecutive sessions have ever been observed. (d) Intervals beyond 1D unobserved."
+      "stillNotMetReason": "(a) Adjustment basis is DECLARED unadjusted, never determined: the Dhan payload carries no adjustment flag and nothing binds D04 factors to D02. For a corporate-action-heavy instrument like INFY this alone disqualifies multi-year return analysis. (b) revision.state is BASELINE with no priorContentDigest, so restatement behaviour is untested. (c) Only 2 consecutive sessions have ever been observed. (d) Intervals beyond 1D unobserved.",
+      "o3Attempt": {
+        "observation": "O3 - Infosys 1:1 bonus, ex-date 2018-09-04",
+        "eventEstablishment": "ESTABLISHED - 7 independent sources agree on ex-date and 1:1 ratio; one record-date disagreement documented and immaterial to the assessment",
+        "governedRecord": "evidence/dhan-w17-e4/corporate-actions/infy-bonus-2018-09-04.json",
+        "adjustmentVerdict": "NOT DETERMINED - no observation possible",
+        "blockingReason": "Dhan documents 5-year retention for its Data APIs. The event is 3012 days old, 1186 days beyond the 2021-12-03 cutoff. No INFY corporate action exists inside the reachable window, so this cannot be established for INFY by waiting.",
+        "correctedAssumption": "The first draft also claimed IPD's DHAN_MAX_HISTORICAL_WINDOW_DAYS=1825 blocked the window. WRONG: that constant bounds the SPAN of one request (the O3 window spans 8 days), not the AGE of the data. There is no age check in IPD. Unit test pins both facts.",
+        "mechanismDelivered": "assessCorporateActionAdjustment + assessReturnConsistency + assessObservationReachability in src/quality/corporate_action_adjustment.ts, 22 tests against the real 2018 prices.",
+        "defectFound": "D04 stores a MULTIPLIER (0.5 for a 1:1 bonus); NSE publishes its RECIPROCAL (2) and divides. The first implementation mixed the conventions and inverted both the adjusted/unadjusted discriminator and the return arithmetic. Caught by tests before any budget was spent.",
+        "quantifiedConsequence": "For an unadjusted series across this event the naive return is -48.60% against a correct +2.79%, a 51.39 percentage-point error.",
+        "calendarLimitation": "The governed calendar covers only 2026-01-15..2026-12-25, so a 2018 window would be NOT_ASSESSABLE_CALENDAR_COVERAGE and no historical calendar exists in the repository. Recorded as a pre-existing limitation.",
+        "statusChange": "NONE - C10 remains PARTIALLY_MET. O3 established the event and removed a false assumption but produced no adjustment observation.",
+        "quotaConsumed": 0
+      }
     },
     {
       "id": "C11",
