@@ -212,6 +212,55 @@ A read-only script was prepared instead:
 request, writes nothing, and has **not been executed** — it is statically validated only
 (pure ASCII, balanced, UTF-8 hashing, column lookup by header name, symbol+ISIN matching).
 
+### 11.1 Two verifier defects found on Windows, and corrected
+
+The read-only verifier exposed two of my own assumptions. Both are now fixed; neither touched the
+original observation, raw capture or validation JSON.
+
+**D-1 — searched for a string the wire never contains.** The cross-check looked for the literal
+`2026-11-25T18:30:00.000Z` inside the captured body. Dhan sends **Unix epoch seconds**, observed
+as `1795631400` and `1795717800`. The literal can never match, so a valid capture would have been
+reported as missing. Corrected to convert epoch → instant and compare instants, with the numeric
+search anchored so `1795631400` cannot match inside a longer number.
+
+Verified: `1795631400 → 2026-11-25T18:30:00.000Z` and `1795717800 → 2026-11-26T18:30:00.000Z`,
+exactly 86400 s apart, both equal to the accepted observation.
+
+**D-2 — required an ISIN column the file does not have.** Both official files downloaded (HTTP
+200) but carry no ISIN. Corrected to resolve columns **by name** from the file's own header and
+require only `SYMBOL, SERIES, DATE1, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, CLOSE_PRICE,
+TTL_TRD_QNTY`. Row selection is `SYMBOL=INFY`, `SERIES=EQ`, and `DATE1` must equal the candle's
+IST trading date.
+
+**Identity is now an explicit chain, not an assumption.** Neither the bhavcopy nor the Dhan scrip
+master carries an ISIN, so an ISIN match is impossible from those files:
+
+| Link | Artefact | Result |
+|---|---|---|
+| a | NSE bhavcopy row | `SYMBOL=INFY`, `SERIES=EQ`, date verified |
+| b | `evidence/dhan-p7/source/api-scrip-master.csv` | NSE + `EQ` + `INFY` → **exactly one** row, `SEM_SMST_SECURITY_ID=1594` |
+| c | `target-identity.json` | isin `INE009A01021`, dhanSecurityId `1594`, series `EQ` |
+
+**The dual-listing hazard is real:** the same ISIN `INE009A01021` also exists on BSE as security
+id `500209` (series A). An ISIN-only match would be ambiguous even if a column existed.
+
+The bhavcopy does **not** supply an ISIN, and the record no longer implies it does.
+
+**Comparison rules, stated so the result is not a judgement call:** prices equal when
+`|nse − dhan| ≤ 0.005` (half a tick), parsed as invariant doubles; volume equal only on exact
+normalised integers. Differences are reported with exact values and deltas, never reconciled.
+
+**Unresolved semantics:** a missing row, an ambiguous row, an access failure or a schema
+mismatch all report **UNRESOLVED** for that date. None of them is ever recorded as evidence that
+no trading occurred.
+
+**Preserved:** the independent request-body and response-body SHA-256 recomputation is unchanged
+and still reported as two separate results. It passed on Windows and was not part of either
+defect.
+
+**C11 still `NOT_MET`** — the corrected verifier has not yet been re-run, so no official
+per-security row has been captured into the record. The HTTP 200s confirm retrieval, not trading.
+
 **Disposition unchanged:** `OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED`,
 `NOT_VENDOR_QUALIFIED`.
 

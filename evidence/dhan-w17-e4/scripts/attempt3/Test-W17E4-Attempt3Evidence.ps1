@@ -63,8 +63,10 @@ $SymbolExpected    = 'INFY'
 # Candles as returned by the daemon on 2026-12-03 (from the attempt-3 console output).
 # IST trading date is the candleStart instant +05:30, so 25-Nov 18:30Z is 26-Nov IST.
 $ReturnedCandles = @(
-    @{ IstDate = '2026-11-26'; Open = 1151.0; High = 1185.0; Low = 1148.3; Close = 1183.0;  Volume = 16676971 },
-    @{ IstDate = '2026-11-27'; Open = 1179.0; High = 1179.0; Low = 1151.3; Close = 1151.3; Volume = 10015114 }
+    @{ IstDate = '2026-11-26'; CandleStartUtc = '2026-11-25T18:30:00.000Z'; ExpectedEpoch = 1795631400
+       Open = 1151.0; High = 1185.0; Low = 1148.3; Close = 1183.0;  Volume = 16676971 },
+    @{ IstDate = '2026-11-27'; CandleStartUtc = '2026-11-26T18:30:00.000Z'; ExpectedEpoch = 1795717800
+       Open = 1179.0; High = 1179.0; Low = 1151.3; Close = 1151.3; Volume = 10015114 }
 )
 
 # -- helpers ----------------------------------------------------------------------------------
@@ -211,17 +213,49 @@ if ($null -ne $cap) {
         Write-Note "  body (first 300)   : $($resBody.Substring(0, [Math]::Min(300, $resBody.Length)))"
     }
 
-    # Cross-check the captured response against the accepted observation. If these disagree,
-    # the raw evidence and the normalized record describe different exchanges.
+    # Cross-check the captured response against the accepted observation.
+    #
+    # DEFECT CORRECTED 2026-12-03: an earlier version searched the raw JSON for the ISO string
+    # "2026-11-25T18:30:00.000Z". That was WRONG. Dhan's wire format carries Unix epoch SECONDS
+    # (e.g. 1795631400), not ISO-8601. The string never appears, so a perfectly valid capture
+    # would have been reported as missing. Epochs are now converted to instants and compared.
     Write-Note ''
-    Write-Note 'CROSS-CHECK: does the captured vendor body contain the accepted candles?'
-    foreach ($c in $ReturnedCandles) {
-        # The ISO instant for IST midnight is 18:30Z on the previous UTC date.
-        $prev = ([datetime]::ParseExact($c.IstDate, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)).AddDays(-1).ToString('yyyy-MM-dd')
-        $needle = "$($prev)T18:30:00.000Z"
-        if ([string]::IsNullOrEmpty($resBody)) { break }
-        if ($resBody.Contains($needle)) { Write-Ok "candle start $needle present in captured vendor body" }
-        else { Write-Warn2 "candle start $needle NOT found verbatim in captured body"; $failures.Add("candle $($c.IstDate) absent from capture") | Out-Null }
+    Write-Note 'CROSS-CHECK: does the captured vendor body carry the accepted candle instants?'
+    Write-Note 'Dhan sends epoch seconds; the observation stores ISO-8601 UTC. Compare instants.'
+    if ([string]::IsNullOrEmpty($resBody)) {
+        Write-Warn2 'no response body captured; cross-check cannot run'
+    } else {
+        foreach ($c in $ReturnedCandles) {
+            $expectedIso = $c.CandleStartUtc
+            $expectedEpoch = [long] ([datetimeoffset]::Parse($expectedIso, [System.Globalization.CultureInfo]::InvariantCulture,
+                [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal).ToUnixTimeSeconds())
+
+            # Search for the epoch as a JSON number. Anchored on a non-digit either side so that
+            # 1795631400 cannot match inside 17956314000 or 11795631400.
+            $pattern = '(?<![0-9])' + $expectedEpoch + '(?![0-9])'
+            $found = [regex]::IsMatch($resBody, $pattern)
+
+            Write-Note ''
+            Write-Note "  IST date        : $($c.IstDate)"
+            Write-Note "  accepted start  : $expectedIso"
+            Write-Note "  expected epoch  : $expectedEpoch"
+            if ($found) {
+                # Round-trip the epoch back to an instant and compare it to the accepted value,
+                # so the assertion is on the INSTANT and not on the digit string.
+                $roundTrip = [datetimeoffset]::FromUnixTimeSeconds($expectedEpoch).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [System.Globalization.CultureInfo]::InvariantCulture)
+                if ($roundTrip -eq $expectedIso) {
+                    Write-Ok "epoch $expectedEpoch present and normalises to $roundTrip (matches observation)"
+                } else {
+                    Write-Fail "epoch $expectedEpoch normalises to $roundTrip, observation says $expectedIso"
+                    $failures.Add("epoch/instant disagreement for $($c.IstDate)") | Out-Null
+                }
+            } else {
+                Write-Warn2 "epoch $expectedEpoch NOT found in captured vendor body"
+                Write-Note '  Either the capture covers a different window, or Dhan used a different'
+                Write-Note '  time base for this response. Report it; do not silently pass.'
+                $failures.Add("candle $($c.IstDate) absent from capture (epoch $expectedEpoch)") | Out-Null
+            }
+        }
     }
 }
 
@@ -263,16 +297,46 @@ if (-not (Test-Path -LiteralPath $calPath)) {
 Write-Head 'B-NSE-post-session-confirmation'
 if ($NoNse) {
     Write-Note '-NoNse supplied: network steps skipped.'
-    Write-Note 'The two dates remain UNCONFIRMED as traded sessions until this runs.'
+    Write-Note 'Both dates remain UNRESOLVED as traded sessions until this runs.'
 } else {
     Write-Note 'Retrieving the official NSE full security-wise bhavcopy for each date.'
     Write-Note 'Pattern grounded in this repository: docs/integration/'
     Write-Note '  IPD-D3-MARKET-CLOSED-FRESHNESS-DECISION-BLOCKER-2026-11-19.md:147'
-    Write-Note 'NOTE: that same document records this endpoint once returning HTTP 500 to'
-    Write-Note 'automated fetch. A 500/403 is an ACCESS failure, not evidence of no trading.'
+    Write-Note 'An HTTP failure is an ACCESS failure, never evidence that nothing traded.'
     Write-Note ''
 
-    # browser-like headers: NSE rejects bare scripted requests
+    # DEFECT CORRECTED 2026-12-03: the actual downloaded NSE bhavcopy has NO ISIN column.
+    # An earlier version required one and would have failed on a perfectly valid file.
+    # Columns are now resolved BY NAME from the file's own header, never by position.
+    #
+    # Observed schema (relevant subset, confirm against the live header each run):
+    #   SYMBOL, SERIES, DATE1, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, CLOSE_PRICE, TTL_TRD_QNTY
+    #
+    # The bhavcopy therefore does NOT supply an ISIN, and this script must never claim it does.
+    # Identity is established by a separate cross-check, see 'B2-identity' below.
+    $RequiredColumns = @('SYMBOL', 'SERIES', 'DATE1', 'OPEN_PRICE', 'HIGH_PRICE', 'LOW_PRICE', 'CLOSE_PRICE', 'TTL_TRD_QNTY')
+
+    # Numeric comparison rules, stated explicitly so the result is not a matter of judgement.
+    #   Price fields  : equal when |nse - dhan| <= 0.005 (half of the 0.01 tick; both sides
+    #                   carry 2 decimals and are parsed as invariant doubles, never strings).
+    #   Quantity      : equal when the integer values are identical after trimming and removing
+    #                   any decimal suffix (".0"), because exchange and vendor differ on that
+    #                   cosmetic detail. No tolerance: a different quantity is a different
+    #                   quantity.
+    $PriceTolerance = 0.005
+
+    function ConvertTo-InvariantDouble {
+        param([string] $Text)
+        return [double]::Parse($Text.Trim(), [System.Globalization.NumberStyles]::Float,
+            [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    function ConvertTo-NormalisedQuantity {
+        param([string] $Text)
+        $t = $Text.Trim()
+        if ($t -match '^([0-9]+)\.0+$') { return $Matches[1] }
+        return $t
+    }
+
     $nseHeaders = @{
         'User-Agent'      = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
         'Accept'          = 'text/csv,application/json,text/plain,*/*'
@@ -280,102 +344,303 @@ if ($NoNse) {
         'Referer'         = 'https://www.nseindia.com/all-reports'
     }
 
-    $today = (Get-Date).ToString('yyyy-MM-dd')
-    $results = New-Object System.Collections.ArrayList
+    $evidence = New-Object System.Collections.ArrayList
 
     foreach ($c in $ReturnedCandles) {
         $dmy = ([datetime]::ParseExact($c.IstDate, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)).ToString('ddMMyyyy')
         $url = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_$dmy.csv"
         Write-Note ''
-        Write-Note "--- $($c.IstDate)  ($url)"
+        Write-Note "--- $($c.IstDate)  IST  ($url)"
+
+        $rec = [ordered]@{
+            istDate           = $c.IstDate
+            sourceUrl         = $url
+            retrievedAtUtc    = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+            httpStatus        = $null
+            fileSha256        = $null
+            fileBytes         = $null
+            headerColumns     = @()
+            matchedRow        = $null
+            nseValues         = $null
+            dhanValues        = $null
+            comparisons       = @()
+            outcome           = 'UNRESOLVED'
+            detail            = ''
+        }
+
         $csv = $null
         try {
             $r = Invoke-WebRequest -Uri $url -Headers $nseHeaders -UseBasicParsing -TimeoutSec 45 -ErrorAction Stop
             $csv = [string] $r.Content
-            Write-Ok "HTTP $([int]$r.StatusCode), $($csv.Length) chars received"
+            $rec.httpStatus = [int] $r.StatusCode
+            $bytes = [System.Text.Encoding]::UTF8.GetBytes($csv)
+            $rec.fileBytes = $bytes.Length
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try { $rec.fileSha256 = ([System.BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').ToLowerInvariant() }
+            finally { $sha.Dispose() }
+            Write-Ok "HTTP $($rec.httpStatus), $($rec.fileBytes) bytes, sha256 $($rec.fileSha256)"
         } catch {
             $code = $null
             try { $code = [int] $_.Exception.Response.StatusCode } catch { $code = $null }
-            Write-Fail "retrieval failed: $($_.Exception.Message)"
-            Write-Note 'This is an ACCESS failure. It establishes NOTHING about whether the security traded.'
-            $results.Add([pscustomobject]@{ IstDate = $c.IstDate; Outcome = 'ACCESS_FAILED'; Detail = "$code $($_.Exception.Message)" }) | Out-Null
+            $rec.outcome = 'ACCESS_FAILED'
+            $rec.detail = "HTTP $code : $($_.Exception.Message)"
+            Write-Fail "retrieval failed: $($rec.detail)"
+            Write-Note 'ACCESS failure. Establishes NOTHING about whether the security traded.'
+            $evidence.Add($rec) | Out-Null
+            continue
         }
 
-        if ($null -ne $csv) {
-            # Full bhavcopy is comma separated with padded column names. Locate columns by
-            # name rather than fixed index so a column-order change cannot silently misread.
-            $lines = $csv -split "`r?`n"
-            $header = $lines[0]
-            $cols = @($header -split ',' | ForEach-Object { $_.Trim() })
-            $idx = @{}
-            for ($i = 0; $i -lt $cols.Count; $i++) { $idx[$cols[$i]] = $i }
+        $lines = $csv -split "`r?`n"
+        if ($lines.Count -lt 2) {
+            $rec.outcome = 'EMPTY_FILE'
+            $rec.detail = 'file had no data rows'
+            Write-Fail 'file contained no data rows'
+            $evidence.Add($rec) | Out-Null
+            continue
+        }
 
-            $needed = @('SYMBOL', 'SERIES', 'DATE1', 'OPEN_PRICE', 'HIGH_PRICE', 'LOW_PRICE', 'CLOSE_PRICE', 'TTL_TRD_QNTY', 'ISIN')
-            $missing = @($needed | Where-Object { -not $idx.ContainsKey($_) })
-            if ($missing.Count -gt 0) {
-                Write-Fail "unexpected column set; missing: $($missing -join ', ')"
-                Write-Note "  header seen: $header"
-                Write-Note '  Do NOT guess column positions. Report this and stop.'
-                $results.Add([pscustomobject]@{ IstDate = $c.IstDate; Outcome = 'COLUMN_MISMATCH'; Detail = ($missing -join ',') }) | Out-Null
-            } else {
-                $hit = $null
-                for ($j = 1; $j -lt $lines.Count; $j++) {
-                    $line = $lines[$j]
-                    if ([string]::IsNullOrWhiteSpace($line)) { continue }
-                    $f = $line -split ','
-                    # Require BOTH symbol and ISIN to agree. Either alone could collide.
-                    if ($f[$idx['SYMBOL']].Trim() -eq $SymbolExpected -and $f[$idx['ISIN']].Trim() -eq $Isin) { $hit = $f; break }
-                }
-                if ($null -eq $hit) {
-                    Write-Warn2 "$SymbolExpected / $Isin NOT FOUND in the file for $($c.IstDate)"
-                    Write-Note 'Either the security did not trade, or the file is partial. Distinguish before concluding.'
-                    $results.Add([pscustomobject]@{ IstDate = $c.IstDate; Outcome = 'SECURITY_ABSENT'; Detail = '' }) | Out-Null
+        # Header names may be padded with spaces; normalise but keep the original for evidence.
+        $rawCols = @($lines[0] -split ',')
+        $cols = @($rawCols | ForEach-Object { $_.Trim() })
+        $rec.headerColumns = $cols
+        Write-Note "  header columns  : $($cols -join ', ')"
+
+        $idx = @{}
+        for ($i = 0; $i -lt $cols.Count; $i++) { $idx[$cols[$i]] = $i }
+
+        $missing = @($RequiredColumns | Where-Object { -not $idx.ContainsKey($_) })
+        if ($missing.Count -gt 0) {
+            $rec.outcome = 'SCHEMA_MISMATCH'
+            $rec.detail = "missing required column(s): $($missing -join ', ')"
+            Write-Fail $rec.detail
+            Write-Note '  Do NOT fall back to positional indexing. Report and treat as unresolved.'
+            $evidence.Add($rec) | Out-Null
+            continue
+        }
+        Write-Ok 'all required columns present (resolved by NAME, not position)'
+
+        if ($idx.ContainsKey('ISIN')) {
+            Write-Warn2 'this file DOES carry an ISIN column; identity can be cross-checked in-file'
+        } else {
+            Write-Note '  note: this file carries NO ISIN column, as expected. Identity for this'
+            Write-Note '        comparison is established separately in B2-identity.'
+        }
+
+        # -- select the candidate INFY equity row ------------------------------------------
+        # Selection is on SYMBOL, SERIES and the trade date in DATE1. The date is checked
+        # because a stale or mis-served file is the failure mode that would silently pair the
+        # wrong day's prices with this candle.
+        $candidates = New-Object System.Collections.ArrayList
+        for ($j = 1; $j -lt $lines.Count; $j++) {
+            $line = $lines[$j]
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $f = $line -split ','
+            if ($f.Count -le $idx['DATE1']) { continue }
+            if ($f[$idx['SYMBOL']].Trim() -ne 'INFY') { continue }
+            if ($f[$idx['SERIES']].Trim() -ne 'EQ') { continue }
+            $candidates.Add($f) | Out-Null
+        }
+
+        if ($candidates.Count -eq 0) {
+            $rec.outcome = 'ROW_ABSENT'
+            $rec.detail = 'no row with SYMBOL=INFY and SERIES=EQ'
+            Write-Warn2 $rec.detail
+            Write-Note 'UNRESOLVED for this date. This is NOT evidence that no trading occurred.'
+            $evidence.Add($rec) | Out-Null
+            continue
+        }
+        if ($candidates.Count -gt 1) {
+            $rec.outcome = 'AMBIGUOUS'
+            $rec.detail = "$($candidates.Count) INFY/EQ rows; refusing to choose"
+            Write-Warn2 $rec.detail
+            $evidence.Add($rec) | Out-Null
+            continue
+        }
+
+        $hit = $candidates[0]
+        $rec.matchedRow = ($hit -join ',')
+        $dateSeen = $hit[$idx['DATE1']].Trim()
+        Write-Note "  matched row     : $($rec.matchedRow)"
+        Write-Note "  row DATE1       : $dateSeen   (expected trade date for $($c.IstDate))"
+
+        # DATE1 is DD-Mon-YYYY in this file family. Normalise and require it to equal the IST
+        # trading date of this candle. A mismatch means the file does not describe this day.
+        $parsedDate = $null
+        foreach ($fmt in @('dd-MMM-yyyy', 'dd-MM-yyyy', 'yyyy-MM-dd')) {
+            try {
+                $parsedDate = [datetime]::ParseExact($dateSeen, $fmt, [System.Globalization.CultureInfo]::InvariantCulture)
+                break
+            } catch { }
+        }
+        if ($null -eq $parsedDate) {
+            $rec.outcome = 'DATE_UNPARSEABLE'
+            $rec.detail = "could not parse DATE1 '$dateSeen'"
+            Write-Fail $rec.detail
+            $evidence.Add($rec) | Out-Null
+            continue
+        }
+        if ($parsedDate.ToString('yyyy-MM-dd') -ne $c.IstDate) {
+            $rec.outcome = 'DATE_MISMATCH'
+            $rec.detail = "row DATE1 is $($parsedDate.ToString('yyyy-MM-dd')), candle date is $($c.IstDate)"
+            Write-Fail $rec.detail
+            Write-Note 'The file does not describe this trading day. Unresolved.'
+            $evidence.Add($rec) | Out-Null
+            continue
+        }
+        Write-Ok "row DATE1 agrees with the candle IST date ($($c.IstDate))"
+
+        # -- compare the five fields -------------------------------------------------------
+        $nseO  = ConvertTo-InvariantDouble $hit[$idx['OPEN_PRICE']]
+        $nseH  = ConvertTo-InvariantDouble $hit[$idx['HIGH_PRICE']]
+        $nseL  = ConvertTo-InvariantDouble $hit[$idx['LOW_PRICE']]
+        $nseC  = ConvertTo-InvariantDouble $hit[$idx['CLOSE_PRICE']]
+        $nseV  = ConvertTo-NormalisedQuantity $hit[$idx['TTL_TRD_QNTY']]
+
+        $rec.nseValues = [ordered]@{ open = $nseO; high = $nseH; low = $nseL; close = $nseC; volume = $nseV }
+        $rec.dhanValues = [ordered]@{ open = $c.Open; high = $c.High; low = $c.Low; close = $c.Close; volume = [string]$c.Volume }
+
+        Write-Note ''
+        Write-Note ('  {0,-9} {1,>14} {2,>14} {3,>10}  {4}' -f 'field', 'NSE', 'DHAN', 'delta', 'result')
+        $fields = @(
+            @{ Name = 'open';  Nse = $nseO; Dhan = $c.Open },
+            @{ Name = 'high';  Nse = $nseH; Dhan = $c.High },
+            @{ Name = 'low';   Nse = $nseL; Dhan = $c.Low },
+            @{ Name = 'close'; Nse = $nseC; Dhan = $c.Close }
+        )
+        $allMatch = $true
+        foreach ($fl in $fields) {
+            $delta = $fl.Nse - $fl.Dhan
+            $match = [Math]::Abs($delta) -le $PriceTolerance
+            if (-not $match) { $allMatch = $false }
+            $rec.comparisons += [ordered]@{
+                field = $fl.Name; nse = $fl.Nse; dhan = $fl.Dhan
+                delta = [Math]::Round($delta, 6); tolerance = $PriceTolerance; match = $match
+            }
+            $mark = if ($match) { 'MATCH' } else { 'DIFFERS' }
+            Write-Note ('  {0,-9} {1,14} {2,14} {3,10}  {4}' -f $fl.Name, $fl.Nse, $fl.Dhan, ([Math]::Round($delta, 4)), $mark)
+        }
+
+        $volMatch = ($nseV -eq [string]$c.Volume)
+        if (-not $volMatch) { $allMatch = $false }
+        $rec.comparisons += [ordered]@{
+            field = 'volume'; nse = $nseV; dhan = [string]$c.Volume
+            delta = $null; tolerance = 'exact'; match = $volMatch
+        }
+        Write-Note ('  {0,-9} {1,14} {2,14} {3,>10}  {4}' -f 'volume', $nseV, ([string]$c.Volume), '', $(if ($volMatch) { 'MATCH' } else { 'DIFFERS' }))
+
+        if ($allMatch) {
+            $rec.outcome = 'MATCH'
+            Write-Ok 'all five fields agree within the stated rules'
+        } else {
+            $rec.outcome = 'MISMATCH'
+            Write-Warn2 'at least one field differs; report the exact values, do not reconcile them'
+        }
+        $evidence.Add($rec) | Out-Null
+    }
+
+    # -- B2 identity cross-check ------------------------------------------------------------
+    Write-Head 'B2-identity'
+    Write-Note 'The NSE bhavcopy row is selected on SYMBOL=INFY, SERIES=EQ. It carries no ISIN,'
+    Write-Note 'so symbol/series alone cannot prove this is ISIN INE009A01021 on Dhan id 1594.'
+    Write-Note 'The chain is therefore established from repository artefacts, link by link:'
+    Write-Note ''
+    Write-Note '  (a) NSE bhavcopy row      : SYMBOL=INFY, SERIES=EQ  [observed this run]'
+    Write-Note '      -> NSE cash-equity symbol INFY in series EQ'
+    Write-Note '  (b) Dhan scrip master     : NSE + SEM_SERIES=EQ + SEM_TRADING_SYMBOL=INFY'
+    Write-Note '      -> SEM_SMST_SECURITY_ID'
+    Write-Note '  (c) target-identity.json  : isin INE009A01021 + dhanSecurityId + series EQ'
+    Write-Note '      -> the identity the attempt-3 request was scoped to'
+    Write-Note ''
+    $scripPath = Join-Path $Repo 'evidence\dhan-p7\source\api-scrip-master.csv'
+    $idPath = Join-Path $Repo 'evidence\dhan-w17-e4\target-identity.json'
+    $chainOk = $false
+    if (-not (Test-Path -LiteralPath $scripPath)) {
+        Write-Warn2 "scrip master not found: $scripPath"
+    } elseif (-not (Test-Path -LiteralPath $idPath)) {
+        Write-Warn2 "target identity not found: $idPath"
+    } else {
+        $ident = Get-Content -LiteralPath $idPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $tgt = Get-OptionalProperty $ident 'target'
+        $wantIsin = [string] (Get-OptionalProperty $tgt 'isin')
+        $wantId   = [string] (Get-OptionalProperty $tgt 'dhanSecurityId')
+        $wantSeg  = [string] (Get-OptionalProperty $tgt 'exchangeSegment')
+        $wantSer  = [string] (Get-OptionalProperty $tgt 'series')
+        Write-Note "(c) target-identity: isin=$wantIsin dhanSecurityId=$wantId segment=$wantSeg series=$wantSer"
+
+        $scrip = Get-Content -LiteralPath $scripPath -Encoding UTF8
+        $hdr = $scrip[0] -split ','
+        $si = @{}
+        for ($i = 0; $i -lt $hdr.Count; $i++) { $si[$hdr[$i].Trim()] = $i }
+        $needCols = @('SEM_EXM_EXCH_ID', 'SEM_SERIES', 'SEM_TRADING_SYMBOL', 'SEM_SMST_SECURITY_ID', 'SEM_EXCH_INSTRUMENT_TYPE')
+        $missCols = @($needCols | Where-Object { -not $si.ContainsKey($_) })
+        if ($missCols.Count -gt 0) {
+            Write-Warn2 "scrip master missing column(s): $($missCols -join ', ')"
+        } else {
+            $hits = New-Object System.Collections.ArrayList
+            for ($j = 1; $j -lt $scrip.Count; $j++) {
+                $f = $scrip[$j] -split ','
+                if ($f.Count -le $si['SEM_SMST_SECURITY_ID']) { continue }
+                if ($f[$si['SEM_EXM_EXCH_ID']].Trim() -ne 'NSE') { continue }
+                if ($f[$si['SEM_SERIES']].Trim() -ne $wantSer) { continue }
+                if ($f[$si['SEM_TRADING_SYMBOL']].Trim() -ne 'INFY') { continue }
+                $hits.Add($f) | Out-Null
+            }
+            if ($hits.Count -eq 1) {
+                $h = $hits[0]
+                $gotId = $h[$si['SEM_SMST_SECURITY_ID']].Trim()
+                Write-Note "(b) scrip master   : NSE/$($wantSer)/INFY -> SEM_SMST_SECURITY_ID=$gotId"
+                if ($gotId -eq $wantId) {
+                    Write-Ok "IDENTITY CHAIN ESTABLISHED: NSE bhavcopy INFY/EQ -> Dhan securityId $gotId -> isin $wantIsin"
+                    Write-Note '  Limit: the bhavcopy itself supplies no ISIN. This chain rests on the Dhan'
+                    Write-Note '  scrip master mapping (b) plus the declared target identity (c). It does'
+                    Write-Note '  not prove NSE and Dhan agree internally; it proves they were reconciled'
+                    Write-Note '  to the same NSE symbol, series and security id.'
+                    $chainOk = $true
                 } else {
-                    $o = [double]::Parse($hit[$idx['OPEN_PRICE']].Trim(), [System.Globalization.CultureInfo]::InvariantCulture)
-                    $h = [double]::Parse($hit[$idx['HIGH_PRICE']].Trim(), [System.Globalization.CultureInfo]::InvariantCulture)
-                    $l = [double]::Parse($hit[$idx['LOW_PRICE']].Trim(), [System.Globalization.CultureInfo]::InvariantCulture)
-                    $cl = [double]::Parse($hit[$idx['CLOSE_PRICE']].Trim(), [System.Globalization.CultureInfo]::InvariantCulture)
-                    $v = $hit[$idx['TTL_TRD_QNTY']].Trim()
-
-                    Write-Ok "NSE reports $SymbolExpected traded on $($c.IstDate)"
-                    Write-Note "  series=$($hit[$idx['SERIES']].Trim())  DATE1=$($hit[$idx['DATE1']].Trim())"
-                    Write-Note "  OPEN=$o  HIGH=$h  LOW=$l  CLOSE=$cl  VOLUME=$v"
-                    Write-Note "  daemon returned: OPEN=$($c.Open) HIGH=$($c.High) LOW=$($c.Low) CLOSE=$($c.Close) VOLUME=$($c.Volume)"
-
-                    $closeMatch = [Math]::Abs($cl - $c.Close) -lt 0.005
-                    $openMatch  = [Math]::Abs($o - $c.Open) -lt 0.005
-                    $highMatch  = [Math]::Abs($h - $c.High) -lt 0.005
-                    $lowMatch   = [Math]::Abs($l - $c.Low) -lt 0.005
-                    $volMatch   = ($v -eq [string]$c.Volume)
-
-                    if ($closeMatch) { Write-Ok 'CLOSE matches the daemon candle' } else { Write-Warn2 "CLOSE differs: NSE $cl vs daemon $($c.Close)" }
-                    if ($openMatch)  { Write-Ok 'OPEN matches the daemon candle' }  else { Write-Warn2 "OPEN differs: NSE $o vs daemon $($c.Open)" }
-                    if ($highMatch)  { Write-Ok 'HIGH matches the daemon candle' }  else { Write-Warn2 "HIGH differs: NSE $h vs daemon $($c.High)" }
-                    if ($lowMatch)   { Write-Ok 'LOW matches the daemon candle' }   else { Write-Warn2 "LOW differs: NSE $l vs daemon $($c.Low)" }
-                    if ($volMatch)   { Write-Ok 'VOLUME matches the daemon candle' } else { Write-Warn2 "VOLUME differs: NSE $v vs daemon $($c.Volume)" }
-
-                    $outcome = if ($closeMatch -and $openMatch -and $highMatch -and $lowMatch -and $volMatch) { 'MATCH' } else { 'MISMATCH' }
-                    $results.Add([pscustomobject]@{ IstDate = $c.IstDate; Outcome = $outcome; Detail = "O=$o H=$h L=$l C=$cl V=$v" }) | Out-Null
+                    Write-Fail "security id mismatch: scrip master says $gotId, target identity says $wantId"
                 }
+            } elseif ($hits.Count -eq 0) {
+                Write-Warn2 'no NSE/EQ/INFY row in the scrip master; identity chain broken'
+            } else {
+                Write-Warn2 "$($hits.Count) NSE/EQ/INFY rows in the scrip master; ambiguous, refusing to choose"
             }
         }
     }
 
+    # -- summary ---------------------------------------------------------------------------
     Write-Note ''
-    Write-Note 'SUMMARY (copy this into the acceptance record)'
-    foreach ($r in $results) { Write-Note ("  {0}  {1,-16} {2}" -f $r.IstDate, $r.Outcome, $r.Detail) }
-
-    $confirmed = @($results | Where-Object { $_.Outcome -eq 'MATCH' -or $_.Outcome -eq 'MISMATCH' })
+    Write-Head 'B3-summary'
+    foreach ($r in $evidence) {
+        Write-Note ("  {0}  {1,-15} {2}" -f $r['istDate'], $r['outcome'], $r['detail'])
+        if ($r['outcome'] -eq 'MATCH' -or $r['outcome'] -eq 'MISMATCH') {
+            foreach ($cmp in $r['comparisons']) {
+                Write-Note ("      {0,-7} nse={1,-14} dhan={2,-14} {3}" -f $cmp['field'], $cmp['nse'], $cmp['dhan'], $(if ($cmp['match']) { 'MATCH' } else { 'DIFFERS' }))
+            }
+        }
+    }
     Write-Note ''
-    if ($confirmed.Count -eq 2) {
-        Write-Ok 'BOTH dates independently confirmed as traded sessions by an official NSE file.'
-        Write-Note 'C11 can now be MET for both dates -- subject to the O/H/L/C/V comparison above.'
-        Write-Note 'Re-grade through the governed calendar process; do not edit the snapshot here.'
-    } elseif ($confirmed.Count -eq 1) {
-        Write-Warn2 'ONE date confirmed. The other is still open. Do not generalise.'
+    $confirmed = @($evidence | Where-Object { $_['outcome'] -eq 'MATCH' -or $_['outcome'] -eq 'MISMATCH' })
+    $matched = @($evidence | Where-Object { $_['outcome'] -eq 'MATCH' })
+    Write-Note 'EVIDENCE CAPTURED THIS RUN (copy into the record):'
+    foreach ($r in $evidence) {
+        Write-Note "  $($r['istDate'])  url=$($r['sourceUrl'])"
+        Write-Note "      retrievedAtUtc=$($r['retrievedAtUtc'])  httpStatus=$($r['httpStatus'])"
+        Write-Note "      fileSha256=$($r['fileSha256'])  fileBytes=$($r['fileBytes'])"
+        Write-Note "      columns=$($r['headerColumns'] -join '|')"
+        Write-Note "      matchedRow=$($r['matchedRow'])"
+    }
+    Write-Note ''
+    if ($confirmed.Count -eq 2 -and $matched.Count -eq 2 -and $chainOk) {
+        Write-Ok 'BOTH dates confirmed: official NSE row found, date agrees, all five fields match, identity chain intact.'
+        Write-Note 'C11 becomes MET for both dates. Re-grade through the governed calendar process;'
+        Write-Note 'do not edit the calendar snapshot from this script.'
+    } elseif ($confirmed.Count -ge 1) {
+        Write-Warn2 "$($confirmed.Count) of 2 dates resolved. Do not generalise to the other."
+        if (-not $chainOk) { Write-Warn2 'identity chain NOT established: even a MATCH is identity-unresolved.' }
     } else {
-        Write-Warn2 'NEITHER date confirmed from an official file in this run.'
+        Write-Warn2 'NEITHER date resolved from an official file in this run.'
         Write-Note 'C11 remains NOT_MET. Qualification stays withheld.'
+        Write-Note 'An absent row or an access failure is UNRESOLVED, never evidence of no trading.'
     }
 }
 
