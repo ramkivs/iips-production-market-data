@@ -364,6 +364,88 @@ function checkInfosysIdentity(manifest) {
       canonical ? securityId : `unexpected securityId form: ${String(securityId)}`
     )
   );
+
+  // ── PF-ID-06..08: every target the EXECUTION script can send ─────────────────
+  // The gates above cover only the legacy single `target` block, which is Infosys. The
+  // execution script is parameterised, so an identity it can send never reached a gate
+  // here. The 2026-12-04 O3 run is the proof: THYROCARE passed every structural gate and
+  // was still rejected at send time. Validate the union of declared targets, and require
+  // the script's own frozen table to agree with the governed registry for each of them.
+  // Schema as committed: o3ThyrocareTarget.{target,control}. Read both spellings so the
+  // gate does not silently pass just because the record was reorganised.
+  const o3 = manifest.o3ThyrocareTarget ?? {};
+  const declaredTargets =
+    o3.targets && Object.keys(o3.targets).length > 0
+      ? o3.targets
+      : { THYROCARE: o3.target, INFY_CONTROL: o3.control };
+  const targetEntries = Object.entries(declaredTargets).filter(([, v]) => v && typeof v === 'object');
+  checks.push(
+    makeCheck(
+      'PF-ID-06',
+      'Every O3 execution target is declared in the manifest',
+      targetEntries.length === 2 ? STATUS.PASS : STATUS.FAIL,
+      targetEntries.length === 0
+        ? 'manifest.o3ThyrocareTarget declares no targets; the parameterised script has no declared identities to validate'
+        : `declared ${targetEntries.length}: ${targetEntries.map(([k, v]) => `${k}=${v.companyId ?? '?'}/${v.isin ?? '?'}`).join(', ')}`
+    )
+  );
+
+  const targetFindings = [];
+  let targetsResolve = targetEntries.length === 2;
+  for (const [label, entry] of targetEntries) {
+    // Resolve against the SAME governed P7 records the gates above read, so the union of
+    // declared targets is checked by one consistent authority.
+    const registered = records.filter(
+      (r) => r.companyId === entry.companyId && (r.mapping?.exchangeSegment ?? '') === entry.exchangeSegment && r.isin === entry.isin
+    );
+    const ok = registered.length === 1;
+    const registryId = ok ? String(registered[0].dhanSecurityId) : null;
+    const declaredId = entry.dhanSecurityId !== undefined ? String(entry.dhanSecurityId) : null;
+    const agrees = ok && registryId === declaredId;
+    if (!agrees) targetsResolve = false;
+    targetFindings.push({
+      label,
+      companyId: entry.companyId ?? null,
+      exchangeSegment: entry.exchangeSegment ?? null,
+      isin: entry.isin ?? null,
+      declaredDhanSecurityId: declaredId,
+      resolvedDhanSecurityId: registryId,
+      resolutionStatus: registered.length === 0 ? 'UNRESOLVED' : registered.length > 1 ? 'AMBIGUOUS' : 'RESOLVED',
+      agrees,
+    });
+  }
+  evidence.targets = targetFindings;
+  checks.push(
+    makeCheck(
+      'PF-ID-07',
+      'Every O3 execution target resolves to the same vendor id the record declares',
+      targetsResolve ? STATUS.PASS : STATUS.FAIL,
+      targetFindings
+        .map((t) => `${t.label}: ${t.companyId}/${t.isin}→${t.resolvedDhanSecurityId ?? '(unresolved)'}${t.agrees ? '' : ' MISMATCH'}`)
+        .join(' | ') || 'no targets declared'
+    )
+  );
+
+  // The pairing itself, independently of the registry: one company id may never be
+  // recorded against another company's ISIN. This is the defect class that would let a
+  // stale or copy-pasted identity sail through a "body matches the table" guard.
+  const isinOwners = new Map();
+  for (const t of targetFindings) {
+    if (!t.companyId || !t.isin) continue;
+    if (!isinOwners.has(t.isin)) isinOwners.set(t.isin, []);
+    isinOwners.get(t.isin).push(t.companyId);
+  }
+  const collisions = [...isinOwners.entries()].filter(([, owners]) => new Set(owners).size > 1);
+  checks.push(
+    makeCheck(
+      'PF-ID-08',
+      'No ISIN is claimed by more than one company identity',
+      collisions.length === 0 ? STATUS.PASS : STATUS.FAIL,
+      collisions.length === 0
+        ? `${isinOwners.size} distinct ISIN(s) across ${targetFindings.length} target(s)`
+        : collisions.map(([isin, owners]) => `${isin} claimed by ${owners.join(',')}`).join(' | ')
+    )
+  );
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

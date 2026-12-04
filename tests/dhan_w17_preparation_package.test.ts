@@ -861,6 +861,12 @@ describe('W-17 E4 — offline revalidation preserves the evidence it reads', () 
       generatedAtUtc: '2026-12-02T13:49:46.374Z', vendorStatus: 'NOT_VENDOR_QUALIFIED',
       invocation: { route: 'POST /v1/historical', interval: '1D', requestsIssued: 1, retried: false },
       request: {
+        // VL-WIRE-02 asserts that the identity RECORDED on the observation is the identity
+        // SENT on the body. It no longer asserts a hardcoded company (that gate failed the
+        // correctly-identified O3 THYROCARE request on 2026-12-04), but it does require the
+        // record to carry the identity at all — so observations produced from now on must
+        // include request.identity, which Invoke-W17E4-Thyrocare.ps1 now writes.
+        identity: { companyId: 'EQ_INFY_IN', exchangeSegment: 'NSE_EQ', isin: 'INE009A01021' },
         daemonBoundBody: JSON.stringify({
           companyId: 'EQ_INFY_IN', exchangeSegment: 'NSE_EQ', isin: 'INE009A01021',
           interval: '1D', fromDate: '2026-11-26', toDate: '2026-11-27',

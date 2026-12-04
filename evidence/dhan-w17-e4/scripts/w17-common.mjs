@@ -357,3 +357,44 @@ export function printChecks(title, checks) {
   console.log(`  → ${s.verdict} (pass=${s.pass} fail=${s.fail} blocked=${s.blocked})`);
   return s;
 }
+
+/**
+ * Internal-consistency check for the identity a request actually carried.
+ *
+ * Extracted so it can be regression-tested with negative cases. It deliberately does NOT
+ * know which instrument an execution is authorised to use: that is the preflight's job
+ * (PF-ID-*), at send time. What it enforces is that the identity recorded in an
+ * observation is the identity that was sent — a validator that instead compares against a
+ * hardcoded company would fail every correctly-identified non-Infosys request, which is
+ * exactly what happened on 2026-12-04 for O3 THYROCARE.
+ *
+ * @returns {{consistent: boolean, reason: string|null, detail: string}}
+ */
+export function evaluateSentIdentity(recordedIdentity, sentBody) {
+  const fields = ['companyId', 'exchangeSegment', 'isin'];
+  const detail =
+    `companyId=${sentBody?.companyId ?? '(none)'} ` +
+    `exchangeSegment=${sentBody?.exchangeSegment ?? '(none)'} ` +
+    `isin=${sentBody?.isin ?? '(none)'}`;
+  if (!sentBody || typeof sentBody !== 'object') {
+    return { consistent: false, reason: 'NO_SENT_BODY', detail };
+  }
+  if (!recordedIdentity || typeof recordedIdentity !== 'object') {
+    return {
+      consistent: false,
+      reason: 'NO_RECORDED_IDENTITY',
+      detail: `${detail} — observation records no request.identity, so consistency cannot be established`,
+    };
+  }
+  const mismatch = fields.filter(
+    (f) => (recordedIdentity[f] ?? null) !== (sentBody[f] ?? null)
+  );
+  if (mismatch.length > 0) {
+    return {
+      consistent: false,
+      reason: 'IDENTITY_MISMATCH',
+      detail: `${detail}; recorded ${fields.map((f) => `${f}=${recordedIdentity[f] ?? '(none)'}`).join(' ')}`,
+    };
+  }
+  return { consistent: true, reason: null, detail };
+}

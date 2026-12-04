@@ -42,6 +42,7 @@ import {
   STATUS,
   correlateRawExchanges,
   ensureDir,
+  evaluateSentIdentity,
   makeCheck,
   parseArgs,
   printChecks,
@@ -320,12 +321,23 @@ function validateObservation(obsPath, opts = {}) {
   );
 
   if (sentBody) {
+    // VL-WIRE-02 previously compared the sent identity against a hardcoded `EQ_INFY_IN`
+    // literal. That encoded ONE execution's instrument as if it were the platform
+    // contract, so any correctly-identified non-Infosys request failed — and failed with a
+    // message claiming it "matched the governed Infosys NSE_EQ listing", the exact opposite
+    // of what had happened (O3 THYROCARE/INE594H01019/17032, 2026-12-04).
+    //
+    // The invariant is internal consistency: the identity recorded on the observation's
+    // request must be the identity recorded on the body that was sent. Whether that
+    // identity is the AUTHORISED one is the preflight's job (PF-ID-*), at send time.
+    // A record/body divergence is still a fail — this is not a relaxation.
+    const sentIdentity = evaluateSentIdentity(obs.request?.identity ?? null, sentBody);
     checks.push(
       makeCheck(
         'VL-WIRE-02',
-        'Requested identity matches the governed Infosys NSE_EQ listing',
-        sentBody.companyId === 'EQ_INFY_IN' && sentBody.exchangeSegment === 'NSE_EQ' ? STATUS.PASS : STATUS.FAIL,
-        `companyId=${sentBody.companyId} exchangeSegment=${sentBody.exchangeSegment} isin=${sentBody.isin}`
+        'Sent identity equals the identity recorded in the observation',
+        sentIdentity.consistent ? STATUS.PASS : STATUS.FAIL,
+        sentIdentity.detail
       )
     );
     checks.push(

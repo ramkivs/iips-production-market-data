@@ -175,13 +175,36 @@ if ($bodyMismatch.Count -gt 0) {
     exit 2
 }
 Write-Ok 'daemon-bound body matches the authorised body field-for-field'
+
+# The body guard above proves the body equals the frozen table. It cannot notice that the
+# frozen table itself pairs one company's id with another company's ISIN, because both
+# sides would agree. Check the pairing against the governed registry, so a copy/paste
+# identity error fails HERE rather than being discovered after a consumed request.
+$IsinOwner = @{
+    'EQ_THYROCARE_IN' = 'INE594H01019'
+    'EQ_INFY_IN'      = 'INE009A01021'
+}
+$expectedIsin = $IsinOwner[$T.CompanyId]
+if ($null -eq $expectedIsin -or $IsinOwner.ContainsKey($T.CompanyId) -eq $false) {
+    Write-Fail "companyId '$($T.CompanyId)' has no governed ISIN pairing on record"
+    exit 2
+}
+if ($T.Isin -ne $expectedIsin) {
+    Write-Fail "identity pairing is inconsistent: $($T.CompanyId) is recorded with ISIN $expectedIsin, but table carries $($T.Isin)"
+    exit 2
+}
+Write-Ok "identity pairing consistent: $($T.CompanyId) <-> $($T.Isin)
 Write-Note 'NOTE: this is the DAEMON payload. The VENDOR body gains expiryCode and loses interval'
 Write-Note '      after the 11012c2 correction -- verify that in the raw capture, not here.'
 
 # -- 03 daemon reachability (read-only, no vendor egress) -------------------------------------
 Write-Head '03-daemon'
 
-$token = [string] $env:$TokenEnv
+# Authoritative env resolution. `$env:$TokenEnv` is NOT valid PowerShell: the $env: drive
+# does not accept a variable for its name, so the expression yields $null and the script
+# reports "transport token missing" on a host where the credential IS present. Read the
+# named variable through the provider instead.
+$token = [string] ([Environment]::GetEnvironmentVariable($TokenEnv, 'Process'))
 if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Fail "$TokenEnv is not set in this session"
     Write-Note 'Set it in the SAME window before running this script.'
@@ -216,7 +239,7 @@ try {
 # -- 04 capture configuration (read-only) -----------------------------------------------------
 Write-Head '04-capture'
 
-$captureEnv = [string] $env:$CaptureEnv
+$captureEnv = [string] ([Environment]::GetEnvironmentVariable($CaptureEnv, 'Process'))
 if ([string]::IsNullOrWhiteSpace($captureEnv)) {
     Write-Warn2 "$CaptureEnv is unset in this shell -- the request will succeed but the raw wire"
     Write-Note 'will be UNVERIFIABLE (VL-RAW-01 BLOCKED). Set it in the session that started the'
@@ -271,7 +294,7 @@ $markerLines = @(
     "vendorExclusive  : $($T.VendorExclToDate)",
     "captureDir       : $CaptureDir",
     "packageDir       : $PackageDir",
-    "captureEnvInShell: $([string]$env:IIPS_DHAN_HTTP_CAPTURE_PATH)",
+    "captureEnvInShell: $([string]([Environment]::GetEnvironmentVariable($CaptureEnv, 'Process')))",
     "issuedBy         : Invoke-W17E4-Thyrocare.ps1",
     '',
     'This marker is written BEFORE the request. Its presence forbids a second run against',
@@ -286,32 +309,60 @@ Write-Ok "correlationId: $correlationId"
 Write-Head '06-request-sent'
 
 $uri = "http://$DaemonHost`:$DaemonPort/v1/historical"
+# W-24 trace contract. BOTH headers are mandatory: supplying only the action id is not
+# "untraced", it is a PRESENT-but-incomplete trace, which the daemon rejects at the
+# boundary with HTTP 400 CONTRACT_MISMATCH -- before the request reaches the service, the
+# adapter, or the vendor. That is what consumed the 2026-12-04 O3 requests (50 ms / 6 ms,
+# empty body). The action id is adopted by the daemon as the capture correlation id, so
+# omitting the version header also makes the raw capture unjoinable.
 $headers = @{
-    Authorization      = "Bearer $token"
-    'Content-Type'     = 'application/json'
-    'X-IIPS-Action-Id' = $correlationId
+    Authorization        = "Bearer $token"
+    'Content-Type'       = 'application/json'
+    'X-IIPS-Trace-Version' = '1'
+    'X-IIPS-Action-Id'     = $correlationId
 }
 
 $httpStatus = $null
 $bodyText = $null
 $durationMs = $null
 $transportError = $null
+$bodyCaptureMethod = $null
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 try {
     $resp = Invoke-WebRequest -Uri $uri -Method Post -Body $RequestBodyJson -Headers $headers `
-        -ContentType 'application/json' -UseBasicParsing -TimeoutSec ([int]($TimeoutMs / 1000)) -ErrorAction Stop
+        -ContentType 'application/json' -UseBasicParsing -TimeoutSec ([int]([Math]::Ceiling($TimeoutMs / 1000))) -ErrorAction Stop
     $durationMs = $sw.ElapsedMilliseconds
     $httpStatus = [int] $resp.StatusCode
-    $bodyText = $resp.Content
+    $bodyText = [string] $resp.Content
+    $bodyCaptureMethod = 'SUCCESS_RESPONSE_CONTENT'
 } catch {
     $durationMs = $sw.ElapsedMilliseconds
     $transportError = $_.Exception.Message
-    if ($null -ne $_.Exception.Response) {
+    $resp = $null
+    try { $resp = $_.Exception.Response } catch { $resp = $null }
+    if ($null -ne $resp) {
+        # Windows PowerShell 5.1 hands back HttpWebResponse (GetResponseStream); PowerShell 7
+        # hands back HttpResponseMessage (Content.ReadAsStringAsync). The previous version
+        # only implemented the first, and silently swallowed the failure, so a daemon 400
+        # carrying {"error":{"code":"CONTRACT_MISMATCH",...}} was recorded as bodyBytes: 0
+        # with no failure code -- the diagnostic was lost at exactly the moment it mattered.
+        try { $httpStatus = [int] $resp.StatusCode } catch { $httpStatus = $null }
         try {
-            $httpStatus = [int] $_.Exception.Response.StatusCode
-            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-            $bodyText = $reader.ReadToEnd()
-        } catch { }
+            if ($null -ne $resp.PSObject.Methods['GetResponseStream']) {
+                $stream = $resp.GetResponseStream()
+                if ($null -ne $stream) {
+                    $reader = New-Object System.IO.StreamReader($stream)
+                    $bodyText = $reader.ReadToEnd()
+                    $reader.Dispose()
+                    $bodyCaptureMethod = 'ERROR_STREAM'
+                }
+            } elseif ($null -ne $resp.Content -and $null -ne $resp.Content.PSObject.Methods['ReadAsStringAsync']) {
+                $bodyText = [string] $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                $bodyCaptureMethod = 'ERROR_CONTENT'
+            }
+        } catch { $bodyCaptureMethod = 'ERROR_BODY_UNREADABLE' }
+    } else {
+        $bodyCaptureMethod = 'NO_RESPONSE_OBJECT'
     }
 } finally { $sw.Stop() }
 
@@ -357,14 +408,52 @@ if ($null -ne $httpStatus -and $httpStatus -ge 200 -and $httpStatus -lt 300) {
     $classification = 'MALFORMED'
 }
 
+# -- 06b failure classification ---------------------------------------------------------------
+# The daemon always returns {"error":{"code","message"}} on a non-2xx. Keep the code, the
+# message and (when present) the vendor status, and state plainly whether the failure
+# happened inside the daemon or was a vendor response -- the O3 record could not tell
+# these apart, so the 400 was reported with no cause at all.
+$script:daemonFailureCode = $null
+$script:daemonFailureMessage = $null
+$script:daemonVendorStatus = $null
+$script:daemonFailureOrigin = $null
+if ($null -ne $parsedBody -and $parsedBody.PSObject.Properties.Name -contains 'error') {
+    $err = $parsedBody.error
+    if ($null -ne $err) {
+        if ($err.PSObject.Properties.Name -contains 'code') { $script:daemonFailureCode = [string] $err.code }
+        if ($err.PSObject.Properties.Name -contains 'message') { $script:daemonFailureMessage = [string] $err.message }
+        if ($err.PSObject.Properties.Name -contains 'vendorHttpStatus') { $script:daemonVendorStatus = $err.vendorHttpStatus }
+    }
+}
+if ($null -ne $script:daemonFailureCode) {
+    # A vendor status present on the envelope means the failure is downstream of egress.
+    # Its absence means the daemon itself refused the request. This is the distinction the
+    # O3 evidence lacked, and it is what separates "identity rejected" from "vendor said no".
+    if ($null -ne $script:daemonVendorStatus) { $script:daemonFailureOrigin = 'VENDOR_RESPONSE' }
+    else { $script:daemonFailureOrigin = 'DAEMON_PRE_EGRESS' }
+    Write-Fail "daemon refused: $($script:daemonFailureCode) ($($script:daemonFailureOrigin))"
+    Write-Note $script:daemonFailureMessage
+}
+
 # -- 07 observation record --------------------------------------------------------------------
+
+# The HEAD actually in force when the request went out. A literal 'UNRECORDED' made the
+# record unable to prove which code produced it -- the O3 execution had to rely on the
+# preflight log for this, which is not the same artifact.
+$repoHead = 'UNRECORDED'
+try {
+    $headOut = & git -C $IpdRoot rev-parse HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($headOut)) {
+        $repoHead = ([string]$headOut).Trim()
+    }
+} catch { $repoHead = 'UNRECORDED' }
 $observation = [ordered]@{
     schemaVersion  = 1
     recordId       = 'DHAN-W17-E4-OBSERVATION'
     observationId  = "W17-E4O3-$($stampUtc -replace '[:.]', '')"
     correlationId  = $correlationId
     generatedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-    repositoryHead = 'UNRECORDED'
+    repositoryHead = $repoHead
     vendorStatus   = 'NOT_VENDOR_QUALIFIED'
     target         = [ordered]@{
         label            = $Target
@@ -384,6 +473,12 @@ $observation = [ordered]@{
         retried           = $false
     }
     request        = [ordered]@{
+        identity              = [ordered]@{
+            companyId       = $T.CompanyId
+            exchangeSegment = $T.ExchangeSegment
+            isin            = $T.Isin
+            dhanSecurityId  = $T.SecurityId
+        }
         daemonBoundBody       = $RequestBodyJson
         daemonBoundBodySha256 = (Get-Sha256Hex $RequestBodyJson)
         callerFromDate        = $T.CallerFromDate
@@ -398,15 +493,18 @@ $observation = [ordered]@{
         receivedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
         body          = $parsedBody
         bodyBytes     = if ($null -ne $bodyText) { [System.Text.Encoding]::UTF8.GetByteCount($bodyText) } else { 0 }
-        bodySha256    = if ($null -ne $bodyText) { Get-Sha256Hex $bodyText } else { $null }
+        bodySha256    = if ($null -ne $bodyText -and $bodyText.Length -gt 0) { Get-Sha256Hex $bodyText } else { $null }
+        bodyCaptureMethod = $bodyCaptureMethod
+        transportError = $transportError
         returnedCandleCount = $returnedCount
     }
     outcome        = [ordered]@{
         classification   = $classification
         ok               = ($classification -eq 'SUCCESS')
-        failureCode      = if ($null -ne $parsedBody -and $parsedBody.PSObject.Properties.Name -contains 'error') { $parsedBody.error.code } else { $null }
-        failureMessage   = if ($null -ne $parsedBody -and $parsedBody.PSObject.Properties.Name -contains 'error') { $parsedBody.error.message } else { $null }
-        vendorHttpStatus = $null
+        failureCode      = $script:daemonFailureCode
+        failureMessage   = $script:daemonFailureMessage
+        vendorHttpStatus = $script:daemonVendorStatus
+        failureOrigin    = $script:daemonFailureOrigin
     }
     rawVendorCapture = [ordered]@{
         available      = $false

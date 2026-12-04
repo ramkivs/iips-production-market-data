@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-REQUEST-MANIFEST",
-  "revision": "2026-12-03.o3-thyrocare.3",
+  "revision": "2026-12-04.o3-thyrocare.execution.1",
   "workItem": "W-17",
   "gate": "E4",
   "title": "W-17 historical wire qualification \u2014 candidate request window (planning record)",
@@ -373,7 +373,7 @@
   },
   "sources": [],
   "o3ThyrocareTarget": {
-    "recordStatus": "PLANNING_ONLY_NOT_EXECUTED",
+    "recordStatus": "EXECUTED_FAILED_PRE_EGRESS",
     "addedOn": "2026-12-03",
     "why": "The committed O3 assessment selected Thyrocare Technologies as the portfolio-relevant corporate-action test (2:1 bonus, ex-date 2025-11-28). This records the intended execution target and its window so the execution leg never invents one. It is NOT an authorization and does not consume the request budget.",
     "target": {
@@ -417,6 +417,58 @@
       "liveRequestPerformed": false,
       "credentialReadPerformed": false,
       "quotaConsumed": 0
+    },
+    "executionRecord": {
+      "executedOn": "2026-12-04",
+      "attemptedOnHost": "Windows production host",
+      "repositoryHead": "a14b0bcc31b004179028edc885fb1ad4a8ff230b",
+      "requestsAuthorised": 2,
+      "requestsConsumed": 2,
+      "historicalRequestsSucceeded": 0,
+      "outcome": "BOTH_ATTEMPTED_BOTH_FAILED_PRE_EGRESS",
+      "packagesConsumed": [
+        "THYROCARE",
+        "INFY_CONTROL"
+      ],
+      "whyNoRetry": "Both packages carry LIVE_REQUEST_ATTEMPTED.txt. The authorisation was for exactly two historical requests; both were issued. No retry is authorised.",
+      "observedFailures": [
+        {
+          "target": "THYROCARE",
+          "correlationId": "21702b84-daa0-412d-b74d-3fe441ad9695",
+          "httpStatus": 400,
+          "durationMs": 50,
+          "bodyBytes": 0,
+          "matchingCorrelationCaptures": 0
+        },
+        {
+          "target": "INFY_CONTROL",
+          "correlationId": "279239aa-f52b-4e9b-ba81-0ccb4c83ca25",
+          "httpStatus": 400,
+          "durationMs": 6,
+          "bodyBytes": 0,
+          "matchingCorrelationCaptures": 0
+        }
+      ],
+      "rootCause": {
+        "id": "O3-RC-1",
+        "summary": "Invoke-W17E4-Thyrocare.ps1 sent X-IIPS-Action-Id without X-IIPS-Trace-Version, which the daemon treats as a PRESENT-but-incomplete trace and rejects with HTTP 400 CONTRACT_MISMATCH before the service, adapter or vendor is reached.",
+        "where": "src/providers/dhan/dhan_market_data_http.ts:664-668 (extractTraceContext -> sendError 400), dhan_trace.ts:91-93 (MISSING_HEADERS)",
+        "reproduced": "tests/w17_e4_o3_execution_defects.test.ts: daemon returns 400 CONTRACT_MISMATCH with a service invocation count of 0 for the exact header set the script sent, and a non-400 once the version header is added.",
+        "notCausedBy": "instrument identity, calendar snapshot, credential resolution, vendor availability, or the corrected expiryCode/interval body. None of them were ever reached."
+      },
+      "consequences": {
+        "evidenceProduced": [],
+        "evidenceProducedWhy": "A request rejected at the loopback boundary produces no vendor exchange, so no raw capture exists and no candle evidence exists. The quote probe in section 5 of the execution report is unaffected and remains valid for the quote path only.",
+        "adjustmentBehaviour": "UNMEASURED",
+        "reachability": "UNMEASURED",
+        "vendorStatus": "NOT_VENDOR_QUALIFIED"
+      },
+      "nextAttemptRequires": {
+        "freshPackageRoot": true,
+        "reason": "One-shot markers are per package directory and both are consumed.",
+        "newAuthorization": true,
+        "codeRequirement": "A HEAD containing the O3-RC-1..6 fixes; the script must send both trace headers."
+      }
     }
   }
 }
