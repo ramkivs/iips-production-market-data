@@ -413,6 +413,22 @@ $observation = [ordered]@{
         retried          = $false
     }
     request        = [ordered]@{
+        # The identity asserted on the wire, recorded so VL-WIRE-02 can compare the record
+        # against the body that was actually sent. Every value comes from $Target, the same
+        # hashtable that built $RequestBody above -- nothing is reconstructed or inferred.
+        #
+        # This is not optional decoration. VL-WIRE-02 fails closed when request.identity is
+        # absent (w17-common.mjs evaluateSentIdentity -> NO_RECORDED_IDENTITY), which is how
+        # the 2026-12-04 attempt-3 run (correlation d14aff45-114d-4855-a972-66febb25b7a2)
+        # ended 22 pass / 1 fail: a correctly-sent INFY request whose identity was never
+        # written down. The THYROCARE writer has always recorded this block; this writer
+        # did not, and the asymmetry is what the regression test pins.
+        identity              = [ordered]@{
+            companyId       = $Target.CompanyId
+            exchangeSegment = $Target.ExchangeSegment
+            isin            = $Target.Isin
+            dhanSecurityId  = $Target.SecurityId
+        }
         daemonBoundBody       = $RequestBodyJson
         daemonBoundBodySha256 = (Get-Sha256Hex $RequestBodyJson)
         callerFromDate        = $Target.CallerFromDate

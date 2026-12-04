@@ -42,6 +42,17 @@
       "type": "object",
       "required": ["daemonBoundBody", "daemonBoundBodySha256", "callerFromDate", "callerToDate", "vendorExclusiveToDate"],
       "properties": {
+        "identity": {
+          "type": "object",
+          "description": "The identity asserted on the outbound request, recorded so VL-WIRE-02 can compare the record against the daemon-bound body actually sent. Declared but NOT required: observations written before this block was recorded remain valid, and their absence is a fail-closed VL-WIRE-02 finding rather than a schema violation.",
+          "required": ["companyId", "exchangeSegment", "isin", "dhanSecurityId"],
+          "properties": {
+            "companyId": { "type": "string", "minLength": 1 },
+            "exchangeSegment": { "type": "string", "minLength": 1 },
+            "isin": { "type": "string", "pattern": "^[A-Z]{2}[0-9A-Z]{9}[0-9]$" },
+            "dhanSecurityId": { "type": "string", "minLength": 1 }
+          }
+        },
         "daemonBoundBody": { "type": "string", "minLength": 2 },
         "daemonBoundBodySha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "callerFromDate": { "type": "string", "format": "date" },
