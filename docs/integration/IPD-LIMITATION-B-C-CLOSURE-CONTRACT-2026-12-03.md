@@ -115,6 +115,8 @@ Scope: `dist/src/**/*.js` (the compiled IPC server output the running Gate-3 pro
 
 ## 6. Acceptance criteria
 
+> **Amendment 2026-12-04 (§12):** a deployment-scoped Principal risk-acceptance closure pathway now exists alongside these technical criteria. The criteria below remain the **technical** closure requirements and are **mandatory in full** for any multi-user, shared-host, or production deployment. Acceptance-closure under §12 never alters these criteria, the collectors, or the recorded technical results.
+
 ### 6.1 Limitation B — closed only when
 - `peer-authenticity-evidence.json` exists with all four checks `PASS`, `operatorAttested: true`, `cryptographicAttestation: false`, bound to the capture id;
 - a reviewer has read the sanitized record (not the exact capture);
@@ -179,6 +181,8 @@ Sanitized host records are published under `G:\IIPS-Evidence\limitation-b-c\<cap
 
 ## 10. Non-closure statement and outstanding decisions
 
+> **Update 2026-12-04 (§12):** the B and C owner dispositions listed below were exercised by explicit Principal directive on 2026-12-04; both limitations are closed by deployment-scoped risk acceptance (§12, and the Principal acceptance record). Host execution occurred operator-side (captures `fad04d28-59e6-4997-9cfc-da24790c04f6` and `42166240-1fbc-4719-beed-4e170ac6a8a6`); reviewer sight and the publication tier are addressed in §12.5. **W11 execution remains not authorized; IRR #690 W10 sufficiency remains IRR-owned and unchanged.** The statement below is preserved as the historical authoring position.
+
 **Neither B nor C is closed by this record or its PR.** Outstanding:
 - Owner disposition accepting operator peer evidence (B).
 - Owner disposition accepting interim artifact binding (C) **or** authorizing the full on-wire tier.
@@ -197,3 +201,49 @@ Operator-reported findings for capture `fad04d28-59e6-4997-9cfc-da24790c04f6` (c
 Three operator-verified collector corrections were formalized and pinned by `tests/limitation_bc_collector_corrections.test.ts`: (1) B uses the one-parameter `PipesAclExtensions.GetAccessControl(PipeStream)` API; (2) C handles CIM `CreationDate` as `[DateTime]` and compares UTC timestamps (`startTimeTicks` now UTC-normalized, `startTimeUtc` added); (3) C derives the checkout root from the entrypoint argument, not the quoted Node executable prefix. The DACL allow-list is unchanged and explicitly guarded against whitelisting Everyone/Anonymous Logon.
 
 The restrictive-DACL architectural change required to close B, and its contract/authority prerequisites, are assessed in [`IPD-LIMITATION-B-DACL-ARCHITECTURE-AND-COLLECTOR-CORRECTIONS-PLAN-2026-12-04.md`](IPD-LIMITATION-B-DACL-ARCHITECTURE-AND-COLLECTOR-CORRECTIONS-PLAN-2026-12-04.md). It is **not implemented** pending a recorded Program Authority decision. **B and C remain not closed; no W11 execution is authorized.**
+
+> **Superseded for the declared deployment only (2026-12-04):** the Program Authority decision referenced above was recorded by the Principal on 2026-12-04 as a **risk acceptance**, not as an authorization to implement the DACL change. See §12. The restrictive-DACL engineering remains unimplemented and remains mandatory for any expanded deployment. The historical statement above is preserved.
+
+## 12. Amendment (2026-12-04) — Principal risk-acceptance closure pathway (deployment-scoped) and recorded dispositions
+
+**Authority for this amendment:** explicit Principal directive of 2026-12-04 (sole Principal / Product Owner / Program Authority / Administrator, @ramkivs), exercising the authority to accept residual risk and assurance limitations and to make the minimum necessary governance/contract amendment so the generic contract does not refuse or indefinitely defer the Principal's recorded decisions.
+
+**Primary record:** [`IPD-LIMITATION-B-C-PRINCIPAL-RISK-ACCEPTANCE-AND-CLOSURE-2026-12-04.md`](IPD-LIMITATION-B-C-PRINCIPAL-RISK-ACCEPTANCE-AND-CLOSURE-2026-12-04.md) (the Principal's verbatim decisions, evidence, residual-risk scope, and traceability).
+
+### 12.1 Declared deployment model
+
+This pathway applies only to the Principal's declared deployment: single-user personal application; local, non-production; hosted exclusively on the Principal's current Windows laptop; no shared-host or multi-user deployment; no production deployment; no external authority or additional approval required for the Principal's risk-acceptance decisions.
+
+### 12.2 The acceptance-closure pathway (distinct from technical closure)
+
+A limitation may be closed by **explicit, documented, deployment-scoped Principal risk acceptance** at the assurance level actually evidenced, when:
+
+1. the actual technical check results are preserved **unaltered** (a FAIL or an interim boundary is never relabelled as a technical PASS);
+2. collector source, acceptance criteria, allow-lists, and guards are **unchanged** (no weakening; Everyone `S-1-1-0` and ANONYMOUS LOGON `S-1-5-7` are never whitelisted);
+3. the residual risk and the precise scope of acceptance are recorded;
+4. the evidence is identified by capture ID and SHA-256 (operator-reported where Arena cannot access the host), with complete traceability between evidence, decision, contract, and issue closure;
+5. the Principal's disposition is recorded in a governance artifact and the tracking issue is updated/closed with references.
+
+**Status vocabulary.** `TECHNICAL CLOSED` (all §6 technical criteria met) and `ACCEPTED AND CLOSED` (this pathway) are distinct. An `ACCEPTED AND CLOSED` limitation retains its actual technical result on the record permanently.
+
+### 12.3 Recorded dispositions — capture `42166240-1fbc-4719-beed-4e170ac6a8a6`
+
+- **Limitation B:** technical result **NOT_CLOSED** preserved (`daclRestrictsOtherPrincipals` FAIL — two allow ACEs for other non-admin principals; three other checks PASS). Evidence SHA-256 (operator-reported): `65D517865847A1DFDCAB22211674F832BBC92373343E52F69E6D168036F85A1E`. Principal accepts the residual local IPC exposure for the declared deployment. Disposition: **`B ACCEPTED AND CLOSED — LOCAL SINGLE-USER NON-PRODUCTION SCOPE`**.
+- **Limitation C:** technical result **PASS — INTERIM** preserved (`artifactDigestMatch` PASS, `noPostStartModification` PASS, 221 files, `bindsRunningProcess: false`, operator-attested, not cryptographic, not `ipdBuildOnWire`). Evidence SHA-256 (operator-reported): `A9EE19D767AAF353553EBF234C6F4DDF8DE58C82AC218D30E808BB9794244573`. `buildIdentityCommit 204bca5c0513034507e35a3d1fafef22362f8502` vs `observedCommit 3a8fb107da5753ec8f5e933372a593ef28290554`; the Principal accepts the alignment limitation because PR #259 changed zero `src/` files and the compiled IPC output is byte-identical (GitHub compare `204bca5...3a8fb10` → 5 files, `src_files: []`). No rebuild required. Disposition: **`C ACCEPTED AND CLOSED — INTERIM ARTIFACT PROVENANCE — LOCAL SINGLE-USER NON-PRODUCTION SCOPE`**.
+
+### 12.4 Scope guard; requirements retained for expanded deployments
+
+Both acceptances are **void** outside the declared deployment model (§12.1). Any multi-user, shared-host, or production deployment, or any other host, re-opens §6 in full: B then requires an application-enforced restrictive DACL for every pipe instance (architecture plan Option B or equivalent) with the endpoint contract revision and coordinated pinning-test update under recorded PA authority; C then requires full running-process binding (§6.3) if stronger assurance is needed. Neither acceptance is silently expanded. Restrictive-DACL enforcement is retained as a requirement for any such future deployment.
+
+### 12.5 Reviewer sight and publication tier (sole-authority deployment)
+
+In this deployment the Principal is both reviewer and owner; the Principal's directive (quoting the sanitized check results and evidence hashes) constitutes reviewer sight of the sanitized findings and the owner disposition. No separate external reviewer is required. The authoritative evidence tier is the operator-held host evidence under `G:\IIPS-Evidence\limitation-b-c\<capture-id>\` (§6.2 already permits "host evidence file" publication), identified by capture ID and SHA-256; the sanitized findings are transcribed into the Principal acceptance record and the issue closure record. The exact owner-bound capture (`LOCAL-ONLY-DO-NOT-PUBLISH`) is never published. Host check results and hashes are operator-reported; Arena does not access the host and does not fabricate host verification.
+
+### 12.6 Narrow supersession
+
+For the declared deployment only, this amendment supersedes: architecture plan §4 "Option D … excluded by constraint" (the exclusion conflated risk acceptance with weakening check (d); acceptance with the technical FAIL preserved is authorized, weakening remains prohibited everywhere); architecture plan §5 gating decision (resolved by Principal risk acceptance, recorded in plan §10); and the §10 outstanding B/C owner-disposition items. The no-weakening constraint, OC-6 / L-IPC-1 C6, and owner-binding-on-wire (limitation 1) are unchanged.
+
+### 12.7 Non-effects
+
+This amendment makes no endpoint, collector, pinning-test, or `package.json` change; performs no rebuild, service restart, migration, or re-import; **does not authorize W11 execution** (W11 runbook prerequisites and IRR #690 W10 sufficiency remain unchanged and IRR-owned); and adds no wire field or read operation. The B collector exit-code/reporting anomaly (reported exit 0 vs collector exit 3 on NOT_CLOSED) is preserved as an open host-record reconciliation item, not resolved here.
+

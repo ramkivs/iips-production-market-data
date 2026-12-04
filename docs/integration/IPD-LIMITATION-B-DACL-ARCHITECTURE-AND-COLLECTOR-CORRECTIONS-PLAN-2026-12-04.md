@@ -139,3 +139,36 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Collect-IipsBuildProve
 ## 9. Non-closure statement
 
 **Neither B nor C is closed by this record or its PR.** B is NOT_CLOSED (permissive default DACL; the restrictive-DACL architectural change is assessed but not implemented, pending authority). C is an operator-reported interim artifact-provenance PASS, not full running-process binding, and still awaits reviewer sight and an owner disposition. No Windows execution, verification, or publication confirmation is fabricated. No W11 execution is authorized.
+
+> **Superseded for the declared deployment only (2026-12-04):** the Principal recorded the §5 authority decision as a risk acceptance and closed B and C by deployment-scoped acceptance (§10). The historical non-closure statement above is preserved.
+
+## 10. Addendum (2026-12-04) — Principal decision recorded; §5 authority gate resolved by risk acceptance
+
+The Principal (sole Principal / Product Owner / Program Authority / Administrator) issued an explicit directive on 2026-12-04 accepting the residual risks and closing both limitations for the declared deployment (single-user, local, non-production, exclusively the Principal's current Windows laptop). **Primary record:** [`IPD-LIMITATION-B-C-PRINCIPAL-RISK-ACCEPTANCE-AND-CLOSURE-2026-12-04.md`](IPD-LIMITATION-B-C-PRINCIPAL-RISK-ACCEPTANCE-AND-CLOSURE-2026-12-04.md); **contract amendment:** companion contract §12.
+
+### 10.1 New operator-reported capture (preserved unaltered)
+
+Capture `42166240-1fbc-4719-beed-4e170ac6a8a6` (operator-held at `G:\IIPS-Evidence\limitation-b-c\42166240-1fbc-4719-beed-4e170ac6a8a6`; not independently verified in this session):
+
+- **B: NOT_CLOSED.** `singleServerInstance`, `owningProcessIsIpd`, `sameInteractiveUser` PASS; **`daclRestrictsOtherPrincipals` FAIL** — two allow ACEs for other non-admin principals. Evidence SHA-256 (operator-reported): `65D517865847A1DFDCAB22211674F832BBC92373343E52F69E6D168036F85A1E`. The collector correctly failed check (d); criteria and allow-list unchanged.
+- **C: PASS — INTERIM.** `artifactDigestMatch` PASS, `noPostStartModification` PASS, 221 files, `bindsRunningProcess: false`, operator-attested, not cryptographic. Evidence SHA-256 (operator-reported): `A9EE19D767AAF353553EBF234C6F4DDF8DE58C82AC218D30E808BB9794244573`. `buildIdentityCommit 204bca5c0513034507e35a3d1fafef22362f8502` vs `observedCommit 3a8fb107da5753ec8f5e933372a593ef28290554`; PR #259 changed zero `src/` files (GitHub compare `204bca5...3a8fb10` → 5 files, `src_files: []`), so the compiled IPC output is byte-identical and the alignment limitation is accepted. No rebuild required.
+- Preserved observation: the operator reported B exit 0, but the merged collector exits 3 on NOT_CLOSED; host-record reconciliation remains open and does not affect the preserved results.
+
+### 10.2 Resolution of the §5 authority gate (narrow supersession)
+
+The §5 gating decision ("choose the DACL approach … only then may the implementation proceed") is **resolved by Principal risk acceptance, not by authorizing the DACL implementation**. For the declared deployment the Principal explicitly determined that native Windows pipe creation, explicit restrictive `SECURITY_ATTRIBUTES`, production-grade restrictive-DACL engineering, endpoint contract redesign solely for the generic DACL requirement, and corresponding pinning-test changes solely for that purpose are **not** prerequisites for closure.
+
+Accordingly, §4 "Option D — excluded by constraint" is superseded **for the declared deployment only**: that exclusion conflated accepting residual risk with weakening check (d). The Principal's pathway accepts the residual risk **while preserving the technical FAIL** and **without** weakening the criteria, the allow-list, or the DO-NOT-WEAKEN guard. The no-weakening constraint (never whitelist Everyone `S-1-1-0` / ANONYMOUS LOGON `S-1-5-7`) remains in force everywhere.
+
+**Option B remains the required path for any expanded deployment.** For any future multi-user, shared-host, or production deployment, §5's contract/authority prerequisites (endpoint contract revision under recorded PA acceptance, coordinated `tests/g3_no_network_listener.test.ts` update within that revision, native-toolchain/supply-chain acceptance) and §6's evidence-before-closure rule apply in full, and B closes only on a host run with all four checks PASS. This acceptance does not carry over.
+
+### 10.3 Recorded dispositions (exact)
+
+- **`B ACCEPTED AND CLOSED — LOCAL SINGLE-USER NON-PRODUCTION SCOPE`**
+- **`C ACCEPTED AND CLOSED — INTERIM ARTIFACT PROVENANCE — LOCAL SINGLE-USER NON-PRODUCTION SCOPE`**
+
+C's assurance boundary is preserved exactly: operator-attested artifact provenance; not cryptographic attestation; not full running-process binding; `bindsRunningProcess: false`; not `ipdBuildOnWire`. The gated full tier (§6 of this plan; contract §6.3) remains proposed and gated, not implemented, and is not a prerequisite for this closure.
+
+### 10.4 Non-effects
+
+No endpoint, collector, pinning-test, or `package.json` change; no rebuild, service restart, migration, or re-import; **no W11 execution authorized** (W11 prerequisites and IRR #690 W10 sufficiency unchanged, IRR-owned); OC-6 / C6 and owner-binding-on-wire (limitation 1) unchanged. Issue #254 is closed with the acceptance record; the closure comment carries the merge commit and PR reference.
