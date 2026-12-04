@@ -90,13 +90,29 @@ try {
     $processCount = $procs.Count
     if ($processCount -eq 1) {
         $runPid = [int] $procs[0].ProcessId
-        $startTimeTicks = ([System.Management.ManagementDateTimeConverter]::ToDateTime($procs[0].CreationDate)).Ticks
+        # Operator-verified correction (2026-12-04, capture fad04d28): Get-CimInstance
+        # returns CreationDate already as a [DateTime]; only a legacy DMTF string needs
+        # ManagementDateTimeConverter. Normalize the process start to UTC so the
+        # comparison against file LastWriteTimeUtc is timezone-consistent (the previous
+        # local-time comparison could mis-order across DST/timezone boundaries).
+        $creation = $procs[0].CreationDate
+        if ($creation -is [datetime]) { $startDate = $creation }
+        else { $startDate = [System.Management.ManagementDateTimeConverter]::ToDateTime([string] $creation) }
+        $startTimeTicks = $startDate.ToUniversalTime().Ticks
+        # Operator-verified correction (2026-12-04): derive the checkout root from the
+        # entrypoint.js ARGUMENT path, not the raw command-line prefix (which also
+        # contains the quoted Node executable path). Match a drive/UNC path that ends
+        # in the marker, anchored after a quote or whitespace and not crossing a quote,
+        # then strip the '\dist\src\ipc\entrypoint.js' suffix to obtain the root.
         $cmd = $procs[0].CommandLine
-        $idx = $cmd.IndexOf($IpdProcessMarker, [System.StringComparison]::OrdinalIgnoreCase)
-        if ($idx -ge 0) {
-            # root is the command-line prefix before '\dist\src\ipc\entrypoint.js'
-            $prefix = $cmd.Substring(0, $idx).TrimEnd('"', ' ', '\')
-            $runRoot = $prefix
+        $escapedMarker = [regex]::Escape($IpdProcessMarker)
+        $m = [regex]::Match($cmd, '(?<=["\s])(?:[A-Za-z]:\\|\\\\)[^"]*?' + $escapedMarker, 'IgnoreCase')
+        if ($m.Success) {
+            $entryPath = $m.Value
+            $suffix = '\' + $IpdProcessMarker
+            if ($entryPath.EndsWith($suffix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $runRoot = $entryPath.Substring(0, $entryPath.Length - $suffix.Length).TrimEnd('\')
+            }
         }
     }
 } catch {
@@ -124,7 +140,8 @@ try {
             $rel = $rel -replace '\\', '/'
             $hash = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             $lines += ('{0}:{1}' -f $rel, $hash)
-            if ($f.LastWriteTime.Ticks -gt $latestWriteTicks) { $latestWriteTicks = $f.LastWriteTime.Ticks }
+            # UTC file write time, compared against the UTC-normalized process start.
+            if ($f.LastWriteTimeUtc.Ticks -gt $latestWriteTicks) { $latestWriteTicks = $f.LastWriteTimeUtc.Ticks }
         }
         $sorted = Get-OrdinalSort $lines
         $manifest = [string]::Join("`n", $sorted)
@@ -176,6 +193,7 @@ $record = [ordered]@{
     runningProcess         = [ordered]@{
         pid            = $runPid
         startTimeTicks = $startTimeTicks
+        startTimeUtc   = $(if ($null -ne $startTimeTicks) { ([datetime]::new([long] $startTimeTicks, [System.DateTimeKind]::Utc)).ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } else { $null })
         observedCommit = $observedCommit
     }
     buildIdentityCommit    = $buildIdentityCommit

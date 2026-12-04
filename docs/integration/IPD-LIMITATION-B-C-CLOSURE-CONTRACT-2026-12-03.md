@@ -87,7 +87,8 @@ Each `result` is `PASS` / `FAIL` / `UNDETERMINED`. `detail` carries non-identify
 | `captureId` | string | Capture this evidence accompanies |
 | `observedAt` | string | Observation UTC timestamp |
 | `runningProcess.pid` | number \| null | Running IPD process id |
-| `runningProcess.startTimeTicks` | number \| null | Process start time (.NET ticks) |
+| `runningProcess.startTimeTicks` | number \| null | Process start time, **UTC-normalized** .NET ticks (2026-12-04 correction) |
+| `runningProcess.startTimeUtc` | string \| null | Process start as a UTC ISO-8601 string (review aid; 2026-12-04 correction) |
 | `runningProcess.observedCommit` | string \| null | Running checkout Git HEAD (comparison only) |
 | `buildIdentityCommit` | string \| null | `sourceCommit` from the published artifact |
 | `buildIdentityDigest` | string \| null | `emittedFilesDigest` from the published artifact |
@@ -185,3 +186,14 @@ Sanitized host records are published under `G:\IIPS-Evidence\limitation-b-c\<cap
 - Windows host execution of both collectors; real publication of sanitized records.
 - Reviewer sight of the sanitized records.
 - IRR #690 62-input W10 authorisation/qualification (IRR-owned).
+
+## 11. Addendum (2026-12-04) — operator-reported host findings and collector corrections
+
+Operator-reported findings for capture `fad04d28-59e6-4997-9cfc-da24790c04f6` (collected and verified locally by the operator; **not** independently verified in this session):
+
+- **Limitation B: NOT_CLOSED.** `singleServerInstance`, `owningProcessIsIpd`, `sameInteractiveUser` PASS; **`daclRestrictsOtherPrincipals` FAIL**. The effective pipe DACL grants Everyone and ANONYMOUS LOGON Allow Read/Synchronize (plus SYSTEM, Administrators, current user). The collector correctly failed check (d); the criteria were not weakened.
+- **Limitation C (interim): PASS.** `artifactDigestMatch` and `noPostStartModification` PASS; `bindsRunningProcess: false`, `operatorAttested: true`, `cryptographicAttestation: false`. PID 21388, commit `b0052e7ce1f1b484c637822eb660f06bd6e963d1`, 221 emitted files, matching digests. This is the interim artifact-provenance PASS, **not** full running-process binding.
+
+Three operator-verified collector corrections were formalized and pinned by `tests/limitation_bc_collector_corrections.test.ts`: (1) B uses the one-parameter `PipesAclExtensions.GetAccessControl(PipeStream)` API; (2) C handles CIM `CreationDate` as `[DateTime]` and compares UTC timestamps (`startTimeTicks` now UTC-normalized, `startTimeUtc` added); (3) C derives the checkout root from the entrypoint argument, not the quoted Node executable prefix. The DACL allow-list is unchanged and explicitly guarded against whitelisting Everyone/Anonymous Logon.
+
+The restrictive-DACL architectural change required to close B, and its contract/authority prerequisites, are assessed in [`IPD-LIMITATION-B-DACL-ARCHITECTURE-AND-COLLECTOR-CORRECTIONS-PLAN-2026-12-04.md`](IPD-LIMITATION-B-DACL-ARCHITECTURE-AND-COLLECTOR-CORRECTIONS-PLAN-2026-12-04.md). It is **not implemented** pending a recorded Program Authority decision. **B and C remain not closed; no W11 execution is authorized.**
