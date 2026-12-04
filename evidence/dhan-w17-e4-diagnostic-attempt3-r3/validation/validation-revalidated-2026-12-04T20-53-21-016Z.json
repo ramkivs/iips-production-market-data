@@ -1,0 +1,391 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-VALIDATION",
+  "generatedAtUtc": "2026-12-04T20:53:21.016Z",
+  "observationPath": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4-diagnostic-attempt3-r3\\observations\\observation-1D-2026-12-04T20-52-45-547Z.json",
+  "observationId": "W17-E4A3-2026-12-04T205245547Z",
+  "repositoryHead": "UNRECORDED",
+  "interval": "1D",
+  "classification": "SUCCESS",
+  "semanticStatus": "PASS",
+  "semanticFailures": [],
+  "overallStatus": "PASS",
+  "consistentWithClassification": true,
+  "wireValidation": {
+    "verdict": "PASS",
+    "pass": 23,
+    "fail": 0,
+    "blocked": 0
+  },
+  "correlationId": "9c561e7f-f8c9-4c67-b5ce-e31e49670efb",
+  "rawVendorEvidence": {
+    "available": true,
+    "captureRoot": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\raw-exchanges",
+    "correlationId": "9c561e7f-f8c9-4c67-b5ce-e31e49670efb",
+    "exchangeCount": 1,
+    "exchanges": [
+      {
+        "file": "raw-exchange-9c561e7f-f8c9-4c67-b5ce-e31e49670efb-e2.json",
+        "fileSha256": "65d68fbe2e05f6ffe9c464751f3cd8d579976d555a3d11503706466d9c8b8cce",
+        "exchangeSequence": 2,
+        "capturedAtUtc": "2026-12-04T20:52:45.651Z",
+        "outcome": "RESPONSE_RECEIVED",
+        "httpStatus": 200,
+        "requestBody": "{\"securityId\":\"1594\",\"exchangeSegment\":\"NSE_EQ\",\"instrument\":\"EQUITY\",\"expiryCode\":0,\"fromDate\":\"2026-11-26\",\"toDate\":\"2026-11-28\"}",
+        "requestBodySha256": "adc949d7333e26e1f168b15a64b23f2c2a3d40e3505306482fe355153958a8a3",
+        "responseBodySha256": "0dab3b53dcbedabed34719cf777b4018cc1faa1137a04b9525694a37c699cea3",
+        "responseBodyBytes": 166,
+        "parseableJson": true,
+        "redactedHeaderNames": [
+          "access-token",
+          "client-id"
+        ],
+        "digestVerification": {
+          "requestBodyMatches": true,
+          "responseBodyMatches": true,
+          "detail": "request verified, response verified"
+        },
+        "parseError": null
+      }
+    ],
+    "note": "captured bodies re-hash to their recorded digests"
+  },
+  "calendarAttribution": {
+    "status": "ATTRIBUTED",
+    "calendarPath": "H:\\IIPS\\iips-production-market-data\\calendars\\ipd-equity-2026.v2026-12-03.7.json",
+    "calendarVersion": "2026-12-03.7",
+    "coverage": {
+      "exchange": "NSE",
+      "segment": "NSE_EQ",
+      "startDate": "2026-11-01",
+      "endDate": "2026-12-04"
+    },
+    "dates": [
+      {
+        "date": "2026-11-26",
+        "attribution": "ATTRIBUTED_OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "DATED_REPORT_ARTIFACT",
+        "confirmsScheduledSession": true,
+        "confirmsTradedSession": true,
+        "reason": "explicit OPEN row for NSE on 2026-11-26"
+      },
+      {
+        "date": "2026-11-27",
+        "attribution": "ATTRIBUTED_OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "DATED_REPORT_ARTIFACT",
+        "confirmsScheduledSession": true,
+        "confirmsTradedSession": true,
+        "reason": "explicit OPEN row for NSE on 2026-11-27"
+      }
+    ],
+    "confirmsScheduledSessions": true,
+    "confirmsTradedSessions": true,
+    "claimsTradingSessionCompleteness": false
+  },
+  "qualification": {
+    "vendorStatus": "NOT_VENDOR_QUALIFIED",
+    "note": "Wire validation and calendar attribution are independent axes. A wire-level PASS does not qualify W-17 on its own, and attributable dates do not convert a failed or unobserved wire path into a qualified one. Qualification requires both an observed, contract-conforming response AND dates attributable to explicit calendar rows that are confirmed as traded sessions."
+  },
+  "summary": {
+    "total": 25,
+    "pass": 23,
+    "fail": 0,
+    "blocked": 0,
+    "info": 2,
+    "verdict": "PASS"
+  },
+  "checks": [
+    {
+      "id": "VL-OUT-01",
+      "title": "Observation executed against the daemon",
+      "status": "PASS",
+      "detail": "requestsIssued=1"
+    },
+    {
+      "id": "VL-OUT-02",
+      "title": "Daemon HTTP status recorded",
+      "status": "PASS",
+      "detail": "httpStatus=200 durationMs=128"
+    },
+    {
+      "id": "VL-OUT-03",
+      "title": "Response body retained with a digest and byte length",
+      "status": "PASS",
+      "detail": "bytes=3224 bodySha256=42715167affcb4ef… recomputedCanonicalSha256=42715167affcb4ef…"
+    },
+    {
+      "id": "VL-WIRE-01",
+      "title": "Outbound daemon-bound body captured and parseable",
+      "status": "PASS",
+      "detail": "{\"companyId\":\"EQ_INFY_IN\",\"exchangeSegment\":\"NSE_EQ\",\"isin\":\"INE009A01021\",\"interval\":\"1D\",\"fromDate\":\"2026-11-26\",\"toDate\":\"2026-11-27\"}"
+    },
+    {
+      "id": "VL-WIRE-02",
+      "title": "Sent identity equals the identity recorded in the observation",
+      "status": "PASS",
+      "detail": "companyId=EQ_INFY_IN exchangeSegment=NSE_EQ isin=INE009A01021"
+    },
+    {
+      "id": "VL-WIRE-03",
+      "title": "Daemon-bound window matches the observation request",
+      "status": "PASS",
+      "detail": "daemon-bound fromDate=2026-11-26 toDate=2026-11-27 (caller-inclusive); recorded request 2026-11-26..2026-11-27; vendor-exclusive=2026-11-28"
+    },
+    {
+      "id": "VL-WIRE-04",
+      "title": "Requested interval is the authorized interval",
+      "status": "PASS",
+      "detail": "interval=1D"
+    },
+    {
+      "id": "VL-STR-00",
+      "title": "Result envelope is structurally a valid D02 result",
+      "status": "PASS",
+      "detail": "result.candles is an array, returnedCandleCount is an integer, coverageClaim is a string"
+    },
+    {
+      "id": "VL-STR-01",
+      "title": "Result envelope carries the D02 contract",
+      "status": "PASS",
+      "detail": "returnedCandleCount=2 coverageClaim=ACCESS_PENDING_UNVERIFIED"
+    },
+    {
+      "id": "VL-STR-02",
+      "title": "Returned date range stays inside the requested range",
+      "status": "PASS",
+      "detail": "2 candle(s) in Asia/Kolkata: 2026-11-26 … 2026-11-27 (requested 2026-11-26..2026-11-27)"
+    },
+    {
+      "id": "VL-STR-03",
+      "title": "Every candle carries the requested interval",
+      "status": "PASS",
+      "detail": "expected canonical '1d'"
+    },
+    {
+      "id": "VL-STR-04",
+      "title": "Candles are strictly increasing with no duplicate start",
+      "status": "PASS",
+      "detail": "2 start instant(s) checked"
+    },
+    {
+      "id": "VL-STR-05",
+      "title": "OHLCV fields present, finite and internally consistent",
+      "status": "PASS",
+      "detail": "high >= max(open,close), low <= min(open,close), high >= low, volume >= 0"
+    },
+    {
+      "id": "VL-STR-06",
+      "title": "Non-negative prices",
+      "status": "PASS",
+      "detail": "open/high/low/close all >= 0"
+    },
+    {
+      "id": "VL-STR-07",
+      "title": "Provenance content digest is recomputable from the retained candles",
+      "status": "PASS",
+      "detail": "sha256:cb8eb6dcadba77ad22c29c4884e64adc4f47cdc666544cb3ca29d368785b3b29"
+    },
+    {
+      "id": "VL-STR-08",
+      "title": "Completeness stated as returned count, not session coverage",
+      "status": "INFO",
+      "detail": "2 candle(s) returned for a 3-calendar-date request. This is a response size, NOT evidence that every trading session in the range was delivered."
+    },
+    {
+      "id": "VL-RAW-01",
+      "title": "Raw vendor exchange recoverable and digest-verified",
+      "status": "PASS",
+      "detail": "1 exchange(s) joined by 9c561e7f-f8c9-4c67-b5ce-e31e49670efb; e2=HTTP 200; digests match"
+    },
+    {
+      "id": "VL-RAW-02",
+      "title": "Captured vendor status agrees with the daemon-reported vendor status",
+      "status": "PASS",
+      "detail": "capture says HTTP 200; the daemon reported no vendor status (a local verdict or a daemon-level failure)"
+    },
+    {
+      "id": "VL-RAW-03",
+      "title": "Captured exchange carries no credential values",
+      "status": "PASS",
+      "detail": "credential headers present but redacted: access-token, client-id"
+    },
+    {
+      "id": "VL-CAL-01",
+      "title": "Every requested date attributed from explicit calendar rows",
+      "status": "PASS",
+      "detail": "all 2 requested date(s) attributed to explicit NSE rows (2026-11-26..2026-11-27; coverage to 2026-12-04)"
+    },
+    {
+      "id": "VL-CAL-03",
+      "title": "Attribution window is the complete inclusive caller range",
+      "status": "PASS",
+      "detail": "2 date(s) enumerated from 2026-11-26..2026-11-27 inclusive: 2026-11-26, 2026-11-27"
+    },
+    {
+      "id": "VL-CAL-04",
+      "title": "Requested, returned and attributable dates are reported separately",
+      "status": "INFO",
+      "detail": "requested 2 (2026-11-26, 2026-11-27); returned 2 (2026-11-26, 2026-11-27); returned within window 2; requested but not returned: none"
+    },
+    {
+      "id": "VL-CAL-02",
+      "title": "Calendar attribution is reported separately from vendor wire validity",
+      "status": "PASS",
+      "detail": "A wire pass does not make a date attributable, and an attributable date does not make the vendor response valid. Neither establishes trading-session completeness of the returned series."
+    },
+    {
+      "id": "VL-CAL-05",
+      "title": "Forward-session dates flagged as not yet re-confirmed",
+      "status": "PASS",
+      "detail": "no requested date relies on a forward-session grade"
+    },
+    {
+      "id": "VL-SEM-01",
+      "title": "Wire classification is not presented as a data-quality verdict",
+      "status": "PASS",
+      "detail": "classification=SUCCESS (what the wire did) / semanticStatus=PASS (whether the returned values survived validation)"
+    }
+  ],
+  "revalidationProvenance": {
+    "tool": "w17-revalidate.mjs",
+    "mode": "OFFLINE_REVALIDATION",
+    "vendorRequestIssued": false,
+    "observationPath": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4-diagnostic-attempt3-r3\\observations\\observation-1D-2026-12-04T20-52-45-547Z.json",
+    "observationFile": "observation-1D-2026-12-04T20-52-45-547Z.json",
+    "observationSha256": "e97c4c32cdb78ea5a577120d9c28810e5dd6949e2acdb1b2f6a18772ea3bb96e",
+    "rawCaptureDir": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\raw-exchanges",
+    "rawCaptureCount": 125,
+    "rawCaptureFiles": [
+      "raw-exchange-9c561e7f-f8c9-4c67-b5ce-e31e49670efb-e2.json",
+      "raw-exchange-local-f735092d-2710-45a3-858e-b7d7f79cd0dc-e97.json",
+      "raw-exchange-local-74788dd2-1df4-4c7f-8314-478cffa00a83-e96.json",
+      "raw-exchange-local-f29bdc18-835f-47c4-9cde-05fc7780461d-e95.json",
+      "raw-exchange-local-743e339f-8732-4e24-a256-51a5fd62fd3a-e94.json",
+      "raw-exchange-local-8c22e107-68f6-4935-b07d-72c547b2752c-e93.json",
+      "raw-exchange-local-2d184a57-e6b9-403e-b8e3-e590bb3d8d1a-e92.json",
+      "raw-exchange-local-6b33f408-7a75-4261-ba6a-3ae44063a686-e91.json",
+      "raw-exchange-local-bd1841a6-f936-4f46-bae4-e5b86370dd16-e90.json",
+      "raw-exchange-local-297dc843-93ee-42d8-8573-58825ce173f7-e89.json",
+      "raw-exchange-local-990f0d7a-c611-447e-8da8-4b3e4809f846-e88.json",
+      "raw-exchange-local-a0e48088-382a-4679-90d6-2241cbbae068-e87.json",
+      "raw-exchange-local-46cd524f-ce82-454a-bb31-bdae1d0718a9-e86.json",
+      "raw-exchange-local-8ebc1a6b-712f-4880-ac98-d4bd865b8149-e85.json",
+      "raw-exchange-local-eb639ab3-8760-496f-81cf-d9062018ad0f-e84.json",
+      "raw-exchange-local-20619a48-5eb6-405b-b3b6-6b6633d2d98f-e83.json",
+      "raw-exchange-local-1984d9cb-8d87-4278-9b08-891e50dbb1ec-e82.json",
+      "raw-exchange-local-3ee362c8-79a4-4a75-a8dd-75b7ce0268e8-e81.json",
+      "raw-exchange-local-c04279a4-0962-4c02-85c9-31b73e63d1f2-e80.json",
+      "raw-exchange-local-0164118d-ca6f-443b-9cf0-e0d848476184-e79.json",
+      "raw-exchange-local-cd6c2621-8e12-4af6-a27c-b2a020568276-e78.json",
+      "raw-exchange-local-8abec248-24c0-460b-a9eb-4be0fb1cc2fb-e77.json",
+      "raw-exchange-local-edd2db2c-a12c-4b06-8801-3060ad7c42b0-e76.json",
+      "raw-exchange-local-4e82b9d4-79aa-4f1f-9cc8-4d1a32d55494-e75.json",
+      "raw-exchange-local-74a8d08a-c442-4415-9d01-6010b33d5c22-e74.json",
+      "raw-exchange-local-09f54286-1945-4d86-8f48-9ca7b7eb28bb-e73.json",
+      "raw-exchange-local-44ddda85-6a98-4729-aea3-415868129f77-e72.json",
+      "raw-exchange-local-12951888-fdfa-4ee0-935d-3f0011050871-e71.json",
+      "raw-exchange-local-44f76cea-d9e0-4958-b9db-1135689a45ca-e70.json",
+      "raw-exchange-local-f7fdc6f3-9111-4d83-8a79-3f434a16f8d3-e69.json",
+      "raw-exchange-local-40720caf-ce92-462b-a3fb-76ef23d54d81-e68.json",
+      "raw-exchange-local-21536e4d-8d80-4970-a56b-4dbfeab20beb-e67.json",
+      "raw-exchange-local-ea0c8ef2-fb30-44c3-898f-b1f0b68aaf89-e66.json",
+      "raw-exchange-local-b603f08e-7474-43d4-9b18-79119a79d11b-e65.json",
+      "raw-exchange-local-85408003-a75d-4a18-a50c-ee13d4da948f-e64.json",
+      "raw-exchange-local-61e03084-c13a-46cb-8f39-3aaa955411d8-e63.json",
+      "raw-exchange-local-fe95d464-86de-4250-878a-6d28eb0b548d-e62.json",
+      "raw-exchange-local-ad304810-48ab-4492-ab5b-66b855a7e280-e61.json",
+      "raw-exchange-local-d7837fc1-d535-42de-83ac-020530bd8473-e60.json",
+      "raw-exchange-local-87679a57-844a-4aaf-a0ef-763f129a61a1-e59.json",
+      "raw-exchange-local-1deb597d-6d7f-4452-baf9-fdcb7b9a75b4-e58.json",
+      "raw-exchange-local-973f0061-a201-44ec-a48f-182db38ce75c-e57.json",
+      "raw-exchange-local-a6ca9602-c4aa-47e8-a805-21ea8c42c7b0-e56.json",
+      "raw-exchange-local-22349c8d-a5e3-4a6c-958e-4b898d76f1f1-e55.json",
+      "raw-exchange-local-0f862550-6229-42e4-a151-b814e9531163-e54.json",
+      "raw-exchange-local-de256a84-2f0c-4a5b-8470-99f779b9562c-e53.json",
+      "raw-exchange-local-b2409bd0-21f3-40fc-997d-edbf142013d1-e52.json",
+      "raw-exchange-local-8f63de83-5eca-4510-914a-aa7737b18929-e51.json",
+      "raw-exchange-local-a5002798-52de-4196-bceb-b4f21e232de5-e50.json",
+      "raw-exchange-local-9dc87fd2-e6c5-4faa-ad1c-181df2c198f2-e49.json",
+      "raw-exchange-local-f7d8d59b-0ccd-4a49-88fa-1200e5f9f59b-e48.json",
+      "raw-exchange-local-8cd357fb-2575-4b3a-b982-f04c7e056822-e47.json",
+      "raw-exchange-local-0867714a-a959-484b-a2b6-f3e248cca6e8-e46.json",
+      "raw-exchange-local-c3dc1e46-c6a1-43b0-a8ef-1f52ac115163-e45.json",
+      "raw-exchange-local-ad02d49b-1c57-40fd-8e2a-a0dab2bbb288-e44.json",
+      "raw-exchange-local-02e3ff3b-c771-420d-821e-d71ca630563e-e43.json",
+      "raw-exchange-local-91229081-9fa0-431c-8b38-e858fa3aa274-e42.json",
+      "raw-exchange-local-c199a78b-7d50-4e62-ae1c-cb5aee6342f2-e41.json",
+      "raw-exchange-local-befa270d-b2df-4d71-a858-d285a7062de7-e40.json",
+      "raw-exchange-local-548c4dc4-9413-48b7-9cb1-144f0516b8fc-e39.json",
+      "raw-exchange-local-3db59b91-ce1e-4b90-9eae-f161a8f7b5d4-e38.json",
+      "raw-exchange-local-4a1db570-5f2c-4a30-a02b-10217147efc7-e37.json",
+      "raw-exchange-local-f7ce625c-f7a8-4c4c-be35-e8e1b8e841a7-e36.json",
+      "raw-exchange-local-9918aaa0-ddae-4f35-b672-425131797a6f-e35.json",
+      "raw-exchange-local-aa296aba-b4e3-46a2-afce-631c902df8c6-e34.json",
+      "raw-exchange-local-7a8abdcb-c784-4212-9550-0b4210f8938c-e33.json",
+      "raw-exchange-local-13083dfa-fb36-4df3-9a90-2f804bccf771-e32.json",
+      "raw-exchange-local-958404b2-26e1-4d48-8dc8-7360a2a955a7-e31.json",
+      "raw-exchange-local-885408d3-3e33-4345-99f6-7a3937f83972-e30.json",
+      "raw-exchange-local-632e9edc-ad02-4b60-9f43-d713edabce54-e29.json",
+      "raw-exchange-local-0908e7b8-e0aa-4c33-b7c6-2add20e5b4ea-e28.json",
+      "raw-exchange-local-37eb0e4d-411e-4ece-b556-ada460c36831-e27.json",
+      "raw-exchange-local-8c895856-a1a6-49b8-94c0-7460a640b97b-e26.json",
+      "raw-exchange-local-0b6de205-ff1c-413d-b32c-e4b0ffdf1eae-e25.json",
+      "raw-exchange-local-054fe805-bc8f-4238-a591-5e55934caf41-e24.json",
+      "raw-exchange-local-a33dd0b7-24e2-48dc-9082-eef4672f1de1-e23.json",
+      "raw-exchange-local-352ee3c7-a93e-49df-8298-1cfb2568b382-e22.json",
+      "raw-exchange-local-ddfe5b7d-aa96-4cdf-b607-2c8f9ff99b02-e21.json",
+      "raw-exchange-local-8bf7626c-df91-4158-951d-6083bb55cc01-e20.json",
+      "raw-exchange-local-a5113689-b433-4fb4-914d-8c29aaac92d2-e19.json",
+      "raw-exchange-local-71ff5d23-8b59-4f1c-b75e-6839b1236bf5-e18.json",
+      "raw-exchange-local-9ee53d7a-c34b-4406-8d41-07f8e4823857-e17.json",
+      "raw-exchange-local-a9a9ffbf-1a7f-4494-974f-495d44677ab6-e16.json",
+      "raw-exchange-local-13dad444-e541-4cb7-bb9e-7693f75887d6-e15.json",
+      "raw-exchange-local-af740e1e-99b6-4254-b71b-e7131e221807-e14.json",
+      "raw-exchange-local-b67f7f80-bd13-4a58-8e97-4dcf6b73171e-e13.json",
+      "raw-exchange-local-bd31c79f-3386-4c6b-b984-eb91dd372636-e12.json",
+      "raw-exchange-local-dec88297-4bb9-4ddf-8f1d-9a2ba6473684-e11.json",
+      "raw-exchange-local-ca577952-3979-45bc-a180-c08a6725bf90-e10.json",
+      "raw-exchange-local-6cbd8500-5e49-49a5-abaf-3dc81524b49c-e9.json",
+      "raw-exchange-local-b3ac0ff6-dfdd-43d9-8fc4-63fd0083415b-e8.json",
+      "raw-exchange-local-fb8f1d68-9abc-4824-9191-449abcc1ae88-e7.json",
+      "raw-exchange-local-9545829c-2737-4b61-b2c6-27fd52bc52bf-e6.json",
+      "raw-exchange-local-ce64e155-b902-4c01-9a3c-a72486712ae8-e5.json",
+      "raw-exchange-local-e9381017-a42c-420d-8621-2fe9cb83cb06-e4.json",
+      "raw-exchange-local-c4183a30-ca1f-47b0-9ddb-6eda514351d1-e3.json",
+      "raw-exchange-local-48b33661-6906-457a-b8be-1d358727b9d6-e2.json",
+      "raw-exchange-d14aff45-114d-4855-a972-66febb25b7a2-e1.json",
+      "raw-exchange-3cd2dce0-825e-4ae9-9ae5-0f88c11fe262-e2.json",
+      "raw-exchange-b67db0df-b6aa-4dd9-b973-65d2253876b4-e1.json",
+      "raw-exchange-bfb4b69c-098d-4da5-9878-525a01a4edc8-e2.json",
+      "raw-exchange-local-c56d3857-fa3f-4e14-9ea6-29489de11415-e1.json",
+      "raw-exchange-47763905-49f1-4da8-bda9-9e7e92c45422-e1.json",
+      "raw-exchange-local-bdffff23-0c2f-462a-8246-3e74cc76ec06-e2.json",
+      "raw-exchange-local-b3f4542d-f8e1-4193-a249-ed59539a10be-e1.json",
+      "raw-exchange-local-96995e67-662e-4760-b3ff-d5fd15458196-e2.json",
+      "raw-exchange-f17b47a2-8c92-41be-a112-7308ffcbc84d-e1.json",
+      "raw-exchange-d5547e84-5470-4960-8fbc-11ab3a6262d3-e1.json",
+      "raw-exchange-caed2c92-5405-4bca-b535-abb72dc32d0d-e1.json",
+      "raw-exchange-ca3241c8-a95b-4a04-aa05-6d5af3d01450-e1.json",
+      "raw-exchange-b8399f7b-56f2-4830-9b73-19136c54211e-e1.json",
+      "raw-exchange-a2afc86e-c1f1-4d4c-a4f1-2dbc8da97861-e2.json",
+      "raw-exchange-937e4b1e-d262-488b-a018-c9e72e647497-e1.json",
+      "raw-exchange-8d01616f-46a5-4d57-a520-69c2adb2f75b-e1.json",
+      "raw-exchange-7d0de2d7-bd47-452c-a8d1-7c041f34272e-e2.json",
+      "raw-exchange-70ca31d1-ff46-4f22-923b-30db6c4f2e3c-e1.json",
+      "raw-exchange-67cc2318-2133-4474-adb1-07a6ef129eca-e1.json",
+      "raw-exchange-675375ab-8200-4d89-82f5-f8551986d85a-e1.json",
+      "raw-exchange-667c9549-28da-42cc-8e07-6870a68cbd9c-e1.json",
+      "raw-exchange-5e0eb061-a439-497c-a9d3-188cf99e385d-e1.json",
+      "raw-exchange-5126d78f-ae46-40e6-a64e-70c8c612b975-e1.json",
+      "raw-exchange-3acc8362-3e6c-4a5e-97ec-fa416ca1eab8-e1.json",
+      "raw-exchange-396e7f1d-c186-45c0-bf21-d74ce99bbb0f-e1.json",
+      "raw-exchange-0eb5c118-c380-4992-965d-9aa48da8fcff-e1.json",
+      "raw-exchange-042dba69-8794-4f7a-bdcf-5d7b978e81e8-e1.json"
+    ],
+    "correlationId": "9c561e7f-f8c9-4c67-b5ce-e31e49670efb",
+    "matchedRawExchanges": 1,
+    "note": "Re-read of an existing observation. The observation was not modified: its digest is recorded above and no write target of this run is the observation itself."
+  }
+}

@@ -1,0 +1,58 @@
+{
+    "schemaVersion":  1,
+    "recordId":  "DHAN-W17-E4-OBSERVATION",
+    "observationId":  "W17-E4A3-2026-12-04T205245547Z",
+    "correlationId":  "9c561e7f-f8c9-4c67-b5ce-e31e49670efb",
+    "generatedAtUtc":  "2026-12-04T20:52:45.751Z",
+    "repositoryHead":  "UNRECORDED",
+    "vendorStatus":  "NOT_VENDOR_QUALIFIED",
+    "invocation":  {
+                       "route":  "POST /v1/historical",
+                       "daemonBaseUrl":  "http://127.0.0.1:8791",
+                       "interval":  "1D",
+                       "authorizationFlag":  "-Execute",
+                       "requestsIssued":  1,
+                       "retried":  false
+                   },
+    "request":  {
+                    "identity":  {
+                                     "companyId":  "EQ_INFY_IN",
+                                     "exchangeSegment":  "NSE_EQ",
+                                     "isin":  "INE009A01021",
+                                     "dhanSecurityId":  "1594"
+                                 },
+                    "daemonBoundBody":  "{\"companyId\":\"EQ_INFY_IN\",\"exchangeSegment\":\"NSE_EQ\",\"isin\":\"INE009A01021\",\"interval\":\"1D\",\"fromDate\":\"2026-11-26\",\"toDate\":\"2026-11-27\"}",
+                    "daemonBoundBodySha256":  "0b279dfe31222203849c00cea105f10f56f815099650c1fed95cea6cb0f4893b",
+                    "callerFromDate":  "2026-11-26",
+                    "callerToDate":  "2026-11-27",
+                    "vendorExclusiveToDate":  "2026-11-28",
+                    "boundaryNote":  "Caller-inclusive window; the daemon applies the documented exclusive daily conversion."
+                },
+    "response":  {
+                     "httpStatus":  200,
+                     "contentType":  "application/json",
+                     "durationMs":  128,
+                     "receivedAtUtc":  "2026-12-04T20:52:45.785Z",
+                     "bodyRepresentation":  "DAEMON_RESPONSE_TEXT_VERBATIM",
+                     "bodyBytes":  3224,
+                     "bodySha256":  "42715167affcb4ef44fa9d76d19d4c2d2fff2c2624b71b329ffb5530bfcaa96c",
+                     "body":  {"ok":true,"result":{"candles":[{"companyId":"EQ_INFY_IN","symbol":"INFOSYS LIMITED","interval":"1d","candleStart":"2026-11-25T18:30:00.000Z","candleEnd":"2026-11-26T18:30:00.000Z","open":1151,"high":1185,"low":1148.3,"close":1183,"volume":16676971,"isAdjusted":false},{"companyId":"EQ_INFY_IN","symbol":"INFOSYS LIMITED","interval":"1d","candleStart":"2026-11-26T18:30:00.000Z","candleEnd":"2026-11-27T18:30:00.000Z","open":1179,"high":1179,"low":1151.3,"close":1151.3,"volume":10015114,"isAdjusted":false}],"requestedFromDate":"2026-11-26","requestedToDate":"2026-11-27","returnedCandleCount":2,"coverageClaim":"ACCESS_PENDING_UNVERIFIED","provenance":{"domain":"D02_OHLCV","observationScope":{"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"1d"},"retrievalTimestamp":"2026-12-04T20:52:45.652Z","providerResponseTimestamp":null,"timestamps":{"marketTimestamp":"2026-11-26T18:30:00.000Z","marketTimestampDerivation":"SOURCE_DECLARED_CANDLE_PERIOD_START","providerResponseTimestamp":null,"retrievalTimestamp":"2026-12-04T20:52:45.652Z","cacheTimestamp":null,"evidence":{"marketTimestamp":"DECLARED","providerResponseTimestamp":"NOT_DECLARED","retrievalTimestamp":"DECLARED","cacheTimestamp":"NOT_AVAILABLE"}},"revision":{"state":"BASELINE","contentDigest":"sha256:cb8eb6dcadba77ad22c29c4884e64adc4f47cdc666544cb3ca29d368785b3b29","priorContentDigest":null},"servedFromCache":false,"isAdjusted":false,"coverageClaim":"ACCESS_PENDING_UNVERIFIED"},"dailyFreshness":[{"ageSeconds":null,"quality":"UNAVAILABLE","nominalThresholdSeconds":86400,"staleConcessionActive":false,"suppressExecution":true,"basis":"COMPLETED_TRADING_DAYS","calendarIssue":"MISSING_COVERAGE","calendarVersion":"2026-12-03.7"},{"ageSeconds":null,"quality":"UNAVAILABLE","nominalThresholdSeconds":86400,"staleConcessionActive":false,"suppressExecution":true,"basis":"COMPLETED_TRADING_DAYS","calendarIssue":"MISSING_COVERAGE","calendarVersion":"2026-12-03.7"}],"dailyCompleteness":{"requestedFromDate":"2026-11-26","requestedToDate":"2026-11-27","calendarVersion":"2026-12-03.7","exchange":"NSE","calendarCoversWindow":true,"expectedSessionCount":2,"returnedCandleCount":2,"missingDates":[],"duplicateDates":[],"unexpectedDates":[],"unresolvedDates":[],"malformedTimestamps":[],"complete":true,"findings":[{"date":"2026-11-26","presence":"PRESENT","calendarCovered":true,"calendarStatus":"OPEN"},{"date":"2026-11-27","presence":"PRESENT","calendarCovered":true,"calendarStatus":"OPEN"}],"basis":"COMPLETE_FOR_REQUESTED_WINDOW"},"latestCompletedSession":{"asOfDate":"2026-12-05","latestCompletedSessionDate":"2026-12-04","barPresent":false,"outcome":"LATEST_BAR_OVERDUE","calendarVersion":"2026-12-03.7"},"dailyPublication":[{"date":"2026-11-26","publicationToleranceSeconds":21600,"derivation":"EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE","vendorPublicationInstantDeclared":false,"state":"PUBLISHED","secondsSinceSessionClose":728565.652},{"date":"2026-11-27","publicationToleranceSeconds":21600,"derivation":"EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE","vendorPublicationInstantDeclared":false,"state":"PUBLISHED","secondsSinceSessionClose":642165.652}],"correlationId":"9c561e7f-f8c9-4c67-b5ce-e31e49670efb"}}
+                 },
+    "outcome":  {
+                    "classification":  "SUCCESS",
+                    "ok":  true,
+                    "failureCode":  null,
+                    "failureMessage":  null,
+                    "vendorHttpStatus":  null
+                },
+    "rawVendorCapture":  {
+                             "available":  false,
+                             "captureRoot":  "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\raw-exchanges",
+                             "correlationId":  null,
+                             "exchangeCount":  0,
+                             "exchanges":  [
+
+                                           ],
+                             "reason":  "resolved after the exchange by step 08; not asserted here"
+                         }
+}

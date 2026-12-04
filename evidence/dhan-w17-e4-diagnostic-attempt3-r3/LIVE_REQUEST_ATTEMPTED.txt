@@ -1,0 +1,16 @@
+W-17 E4 ATTEMPT 3 -- LIVE REQUEST ATTEMPTED
+attemptedAtUtc   : 2026-12-04T20:52:45.547Z
+correlationId    : 9c561e7f-f8c9-4c67-b5ce-e31e49670efb
+endpoint         : POST http://127.0.0.1:8791/v1/historical
+daemonBoundBody  : {"companyId":"EQ_INFY_IN","exchangeSegment":"NSE_EQ","isin":"INE009A01021","interval":"1D","fromDate":"2026-11-26","toDate":"2026-11-27"}
+callerFromDate   : 2026-11-26
+callerToDate     : 2026-11-27
+vendorExclusive  : 2026-11-28
+captureDir       : H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4\observations\raw-exchanges
+packageDir       : H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4-diagnostic-attempt3-r3
+captureEnvInShell: H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4\observations\raw-exchanges
+issuedBy         : Invoke-W17E4-Attempt3.ps1
+
+This marker is written BEFORE the request. Its presence forbids a second run against
+this package. It does not by itself prove a request reached the vendor.
+
