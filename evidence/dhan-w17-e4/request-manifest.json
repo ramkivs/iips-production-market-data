@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "recordId": "DHAN-W17-E4-REQUEST-MANIFEST",
-  "revision": "2026-12-01.calendar-attribution-resolution.2",
+  "revision": "2026-12-04.o3-thyrocare.execution.1",
   "workItem": "W-17",
   "gate": "E4",
-  "title": "W-17 historical wire qualification — candidate request window (planning record)",
+  "title": "W-17 historical wire qualification \u2014 candidate request window (planning record)",
   "repository": "ramkivs/iips-production-market-data",
   "recordStatus": "PLANNING_ONLY_NOT_EXECUTED",
   "vendorStatus": "NOT_VENDOR_QUALIFIED",
@@ -63,9 +63,9 @@
     "wireSpanDays": 3
   },
   "calendarAssessment": {
-    "calendarPath": "calendars/ipd-equity-2026.v2026-12-01.5.json",
+    "calendarPath": "calendars/ipd-equity-2026.v2026-12-03.7.json",
     "calendarId": "IPD-EQUITY-2026-BOUNDED",
-    "calendarVersion": "2026-12-01.5",
+    "calendarVersion": "2026-12-03.7",
     "calendarAsOf": "2026-12-04",
     "coverageEndsOn": "2026-12-04",
     "coverageByExchange": [
@@ -165,7 +165,16 @@
       "resolution": "Superseded by the NSE coverage extension in calendars/ipd-equity-2026.v2026-12-01.5.json, which adds explicit rows for 2026-12-02..2026-12-04. The prior UNKNOWN classification is preserved here so the record shows what changed and why, rather than silently rewriting history."
     },
     "calendarAttributionStatus": "ATTRIBUTABLE",
-    "forwardSessionCaveat": "2026-12-02, 2026-12-03 and 2026-12-04 had not occurred when this snapshot was authored on 2026-12-01. They are graded forward sessions. Post-session re-confirmation against dated NSE reports is required before any of them is treated as a confirmed traded session, and a re-confirmation may require a further snapshot revision."
+    "forwardSessionCaveat": "2026-12-02, 2026-12-03 and 2026-12-04 had not occurred when this snapshot was authored on 2026-12-01. They are graded forward sessions. Post-session re-confirmation against dated NSE reports is required before any of them is treated as a confirmed traded session, and a re-confirmation may require a further snapshot revision.",
+    "calendarRepoint": {
+      "kind": "CALENDAR_POINTER_REPOINT",
+      "repointedOn": "2026-12-03",
+      "fromVersion": "2026-12-01.5",
+      "toVersion": "2026-12-03.7",
+      "why": "The preflight gate PF-CAL-02 resolves the newest snapshot in calendars/ and compares it to this record. Leaving the pointer at .5 made PF-CAL-02 FAIL by construction on the merged baseline. .7 is the current head and is the snapshot that carries both the 2026 window and the 2025-11-14..2025-12-12 Thyrocare window.",
+      "differsFromDotSixPrecedent": "The earlier .6 re-grade deliberately left this pointer at .5 so the Attempt-3 observation's provenance stayed accurate. That reasoning does not apply here: this pointer describes the NEXT execution, which has not happened, so there is no observation provenance to preserve.",
+      "noPlanningValueAltered": "candidateWindow, requestAuthorization and recordStatus are unchanged. This repoint touches the calendar pointer only."
+    }
   },
   "intervals": [
     {
@@ -340,7 +349,7 @@
     "authoritativeAssessment": {
       "record": "evidence/dhan-w17-e4/attempt3-acceptance-2026-12-03.json",
       "narrative": "docs/integration/DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md",
-      "disposition": "OBSERVED — WIRE VERIFIED — PARTIALLY QUALIFIED",
+      "disposition": "OBSERVED \u2014 WIRE VERIFIED \u2014 PARTIALLY QUALIFIED",
       "supersedesDispositionOf": "docs/integration/DHAN-W17-E4-EVIDENCE-RECORD-AND-CONSOLIDATED-STATUS-2026-12-02.md",
       "doesNotSupersedeHistory": true
     },
@@ -360,6 +369,119 @@
       "evidenceRecord": "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
       "whyThisManifestStillCitesDotFive": "calendarAssessment.calendarPath stays at v2026-12-01.5 on purpose. Attempt 3 was executed against that snapshot, its dailyFreshness records report calendarVersion 2026-12-01.5, and rewriting the pointer would misdescribe the observation's provenance. .5 remains the accurate record of what was loaded at execution time. .6 is the current grading authority and differs from .5 in exactly two evidenceGrade and two source fields.",
       "noPlanningValueAltered": true
+    }
+  },
+  "sources": [],
+  "o3ThyrocareTarget": {
+    "recordStatus": "EXECUTED_FAILED_PRE_EGRESS",
+    "addedOn": "2026-12-03",
+    "why": "The committed O3 assessment selected Thyrocare Technologies as the portfolio-relevant corporate-action test (2:1 bonus, ex-date 2025-11-28). This records the intended execution target and its window so the execution leg never invents one. It is NOT an authorization and does not consume the request budget.",
+    "target": {
+      "companyId": "EQ_THYROCARE_IN",
+      "exchangeSegment": "NSE_EQ",
+      "isin": "INE594H01019",
+      "dhanSecurityId": "17032",
+      "instrument": "EQUITY",
+      "series": "EQ",
+      "symbol": "THYROCARE TECH LTD",
+      "identitySource": "evidence/dhan-p7/qualification-manifest.json (disposition QUALIFIED) cross-checked against evidence/dhan-p7/source/api-scrip-master-detailed.csv"
+    },
+    "control": {
+      "companyId": "EQ_INFY_IN",
+      "exchangeSegment": "NSE_EQ",
+      "isin": "INE009A01021",
+      "dhanSecurityId": "1594",
+      "instrument": "EQUITY",
+      "series": "EQ",
+      "why": "Same window, same interval, a non-corporate-action instrument. It separates \"the vendor serves 2025 history\" from \"the vendor serves this corporate-action window\", so a failure can be attributed instead of guessed."
+    },
+    "window": {
+      "callerFromDate": "2025-11-14",
+      "callerToDate": "2025-12-12",
+      "callerBoundarySemantics": "INCLUSIVE",
+      "callerDateCount": 29,
+      "expectedOpenSessions": 21,
+      "expectedBars": 21,
+      "vendorExclusiveToDate": "2025-12-13",
+      "vendorBoundarySemantics": "EXCLUSIVE",
+      "vendorBoundaryDerivation": "callerToDate + 1 calendar day, by UTC calendar arithmetic",
+      "calendarBasis": "calendars/ipd-equity-2026.v2026-12-03.7.json; COMPLETE_FOR_REQUESTED_WINDOW with 21 expected sessions and 0 unresolved dates"
+    },
+    "requestCount": {
+      "historicalRequests": 2,
+      "thyrocare": 1,
+      "infyControl": 1,
+      "note": "Exactly two historical requests. No retry on any outcome."
+    },
+    "noVendorActivityByThisRecord": {
+      "liveRequestPerformed": false,
+      "credentialReadPerformed": false,
+      "quotaConsumed": 0
+    },
+    "executionRecord": {
+      "executedOn": "2026-12-04",
+      "attemptedOnHost": "Windows production host",
+      "repositoryHead": "a14b0bcc31b004179028edc885fb1ad4a8ff230b",
+      "requestsAuthorised": 2,
+      "requestsConsumed": 2,
+      "historicalRequestsSucceeded": 0,
+      "outcome": "BOTH_ATTEMPTED_BOTH_FAILED_PRE_EGRESS",
+      "packagesConsumed": [
+        "THYROCARE",
+        "INFY_CONTROL"
+      ],
+      "whyNoRetry": "Both packages carry LIVE_REQUEST_ATTEMPTED.txt. The authorisation was for exactly two historical requests; both were issued. No retry is authorised.",
+      "observedFailures": [
+        {
+          "target": "THYROCARE",
+          "correlationId": "21702b84-daa0-412d-b74d-3fe441ad9695",
+          "httpStatus": 400,
+          "durationMs": 50,
+          "bodyBytes": 0,
+          "matchingCorrelationCaptures": 0
+        },
+        {
+          "target": "INFY_CONTROL",
+          "correlationId": "279239aa-f52b-4e9b-ba81-0ccb4c83ca25",
+          "httpStatus": 400,
+          "durationMs": 6,
+          "bodyBytes": 0,
+          "matchingCorrelationCaptures": 0
+        }
+      ],
+      "rootCause": {
+        "id": "O3-RC-1",
+        "summary": "Invoke-W17E4-Thyrocare.ps1 sent X-IIPS-Action-Id without X-IIPS-Trace-Version, which the daemon treats as a PRESENT-but-incomplete trace and rejects with HTTP 400 CONTRACT_MISMATCH before the service, adapter or vendor is reached.",
+        "where": "src/providers/dhan/dhan_market_data_http.ts:664-668 (extractTraceContext -> sendError 400), dhan_trace.ts:91-93 (MISSING_HEADERS)",
+        "reproduced": "tests/w17_e4_o3_execution_defects.test.ts: daemon returns 400 CONTRACT_MISMATCH with a service invocation count of 0 for the exact header set the script sent, and a non-400 once the version header is added.",
+        "notCausedBy": "instrument identity, calendar snapshot, credential resolution, vendor availability, or the corrected expiryCode/interval body. None of them were ever reached.",
+        "consequences": {
+          "evidenceProduced": [],
+          "evidenceProducedWhy": "A request rejected at the loopback boundary produces no vendor exchange, so no raw capture exists and no candle evidence exists. The quote probe in section 5 of the execution report is unaffected and remains valid for the quote path only.",
+          "adjustmentBehaviour": "UNMEASURED",
+          "reachability": "UNMEASURED",
+          "vendorStatus": "NOT_VENDOR_QUALIFIED"
+        }
+      },
+      "consequences": {
+        "evidenceProduced": [],
+        "evidenceProducedWhy": "A request rejected at the loopback boundary produces no vendor exchange, so no raw capture exists and no candle evidence exists. The quote probe in section 5 of the execution report is unaffected and remains valid for the quote path only.",
+        "adjustmentBehaviour": "UNMEASURED",
+        "reachability": "UNMEASURED",
+        "vendorStatus": "NOT_VENDOR_QUALIFIED"
+      },
+      "nextAttemptRequires": {
+        "freshPackageRoot": true,
+        "reason": "One-shot markers are per package directory and both are consumed.",
+        "newAuthorization": true,
+        "codeRequirement": "A HEAD containing the O3-RC-1..6 fixes; the script must send both trace headers."
+      },
+      "correctiveFollowUp": {
+        "commit": "c372806",
+        "then": "pf-trace-and-capture-gate follow-up",
+        "defects": "RC-1 trace headers; RC-2 error-body loss; RC-3 hardcoded validator identity; RC-4 invalid $env: references; RC-5 ungated target union; RC-6 unrecorded HEAD/identity; RC-7 candle claim not contingent on the capture join",
+        "guards": "PF-ID-06/07/08, PF-TRACE-01/02/03, exit code 5 on an uncaptured success"
+      }
     }
   }
 }

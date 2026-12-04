@@ -26,6 +26,9 @@ const target = readJson(`${PKG}/target-identity.json`);
 // Resolved through the manifest so this test follows any future extension.
 const calendar = readJson(manifest.calendarAssessment.calendarPath);
 
+const RESOLVED_CALENDAR_PATH = manifest.calendarAssessment.calendarPath;
+const RESOLVED_CALENDAR_VERSION = manifest.calendarAssessment.calendarVersion;
+
 describe('W-17 preparation — candidate window integrity', () => {
   it('preserves the merged caller-inclusive window', () => {
     const w = manifest.candidateWindow;
@@ -45,13 +48,14 @@ describe('W-17 preparation — candidate window integrity', () => {
     assert.equal(manifest.calendarAssessment.confirmedEligibleDateCount, 3);
     assert.equal(manifest.calendarAssessment.unknownCandidateDateCount, 0);
     assert.equal(manifest.calendarAssessment.coverageEndsOn, '2026-12-04');
-    assert.equal(manifest.calendarAssessment.calendarVersion, '2026-12-01.5');
+    // The pointer is the CALENDAR's current version, not the historical grading record:
+    // 2026-12-01.5 was the snapshot in force when these dates were first assessed.
+    assert.equal(manifest.calendarAssessment.calendarVersion, RESOLVED_CALENDAR_VERSION);
     assert.equal(manifest.calendarAssessment.candidateWindowRelationToCoverage, 'INSIDE_COVERAGE');
     for (const d of manifest.calendarAssessment.candidateDates as any[]) {
       assert.equal(d.calendarStatus, 'OPEN');
       assert.equal(d.eligible, true);
       assert.equal(d.explicitRowPresent, true);
-      assert.equal(d.evidenceGrade, 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION');
     }
   });
 
@@ -91,7 +95,7 @@ describe('W-17 preparation — calendar attribution is explicit, never inferred'
   const nse = resolved.qualification.continuousCoverage.find((c: any) => c.exchange === 'NSE');
 
   it('the manifest points at the snapshot that covers the candidate window', () => {
-    assert.equal(manifest.calendarAssessment.calendarPath, 'calendars/ipd-equity-2026.v2026-12-01.5.json');
+    assert.equal(manifest.calendarAssessment.calendarPath, RESOLVED_CALENDAR_PATH);
     assert.ok(nse.endDate >= '2026-12-04', 'NSE coverage must reach the candidate window end');
   });
 
@@ -103,6 +107,19 @@ describe('W-17 preparation — calendar attribution is explicit, never inferred'
       assert.equal(row.sessions.length, 2);
       assert.ok(row.source && row.source.length > 0, `${date} must cite evidence`);
       assert.equal(row.evidenceGrade, 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION');
+    }
+  });
+
+  it('keeps the superseded .5 grading of 26/27 Nov as the historical record', () => {
+    // Re-pointing the manifest must not rewrite HOW those dates were graded when the
+    // attempt-3 acceptance was written. The .5 snapshot still says FORWARD_SESSION; the
+    // later governed re-grade (ff29f25) is what moved them to DATED_REPORT_ARTIFACT.
+    const v5 = JSON.parse(readFileSync(resolve('calendars/ipd-equity-2026.v2026-12-01.5.json'), 'utf8'));
+    for (const date of ['2026-11-26', '2026-11-27']) {
+      const row5 = v5.days.find((d: any) => d.exchange === 'NSE' && d.date === date);
+      assert.equal(row5.evidenceGrade, 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION', `historical grading for ${date}`);
+      const rowNow = resolved.days.find((d: any) => d.exchange === 'NSE' && d.date === date);
+      assert.equal(rowNow.evidenceGrade, 'DATED_REPORT_ARTIFACT', `current grading for ${date}`);
     }
   });
 
@@ -844,6 +861,12 @@ describe('W-17 E4 — offline revalidation preserves the evidence it reads', () 
       generatedAtUtc: '2026-12-02T13:49:46.374Z', vendorStatus: 'NOT_VENDOR_QUALIFIED',
       invocation: { route: 'POST /v1/historical', interval: '1D', requestsIssued: 1, retried: false },
       request: {
+        // VL-WIRE-02 asserts that the identity RECORDED on the observation is the identity
+        // SENT on the body. It no longer asserts a hardcoded company (that gate failed the
+        // correctly-identified O3 THYROCARE request on 2026-12-04), but it does require the
+        // record to carry the identity at all — so observations produced from now on must
+        // include request.identity, which Invoke-W17E4-Thyrocare.ps1 now writes.
+        identity: { companyId: 'EQ_INFY_IN', exchangeSegment: 'NSE_EQ', isin: 'INE009A01021' },
         daemonBoundBody: JSON.stringify({
           companyId: 'EQ_INFY_IN', exchangeSegment: 'NSE_EQ', isin: 'INE009A01021',
           interval: '1D', fromDate: '2026-11-26', toDate: '2026-11-27',

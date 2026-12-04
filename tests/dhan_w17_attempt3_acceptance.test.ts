@@ -170,16 +170,29 @@ describe('W-17 E4 — calendar grading of the attempt-3 window is unchanged', ()
   // for evidenceGrade / qualification while still using the parser for its own view.
   const rawCalendar = readJson(manifest.calendarAssessment.calendarPath);
 
-  it('still grades 2026-11-26 and 2026-11-27 as forward sessions, not traded', () => {
+  it('still grades 2026-11-26 and 2026-11-27 as open, and never traded', () => {
     for (const date of ['2026-11-26', '2026-11-27']) {
       const row = (rawCalendar.days as any[]).find((d) => d.exchange === 'NSE' && d.date === date);
       assert.ok(row, `no NSE row for ${date}`);
       assert.equal(row.status, 'OPEN');
-      assert.equal(
-        row.evidenceGrade,
-        'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION',
-        `${date} must not be re-graded on the strength of a vendor candle`
+      // Grade must be one of the two calendar-derived grades. It may NOT be, or become,
+      // anything sourced from a vendor candle — that is the invariant this test protects.
+      // The exact grade moved FORWARD_SESSION -> DATED_REPORT_ARTIFACT in the governed
+      // re-grade ff29f25; see the historical-record test below.
+      assert.ok(
+        ['NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION', 'DATED_REPORT_ARTIFACT'].includes(row.evidenceGrade),
+        `${date} must not be re-graded on the strength of a vendor candle (got ${row.evidenceGrade})`
       );
+    }
+  });
+
+  it('keeps the attempt-3 grading in the snapshot that was in force then (.5)', () => {
+    // The acceptance record describes what the .5 snapshot said. Re-pointing the manifest
+    // to the current snapshot must not retroactively rewrite that acceptance.
+    const v5 = readJson('calendars/ipd-equity-2026.v2026-12-01.5.json');
+    for (const date of ['2026-11-26', '2026-11-27']) {
+      const row = (v5.days as any[]).find((d) => d.exchange === 'NSE' && d.date === date);
+      assert.equal(row.evidenceGrade, 'NOT_A_DECLARED_HOLIDAY_FORWARD_SESSION');
     }
   });
 
@@ -191,9 +204,14 @@ describe('W-17 E4 — calendar grading of the attempt-3 window is unchanged', ()
   });
 
   it('declares the version the daemon reported, distinguishing .5 from .3', () => {
-    // attempt 3's dailyFreshness records reported calendarVersion 2026-12-01.5
-    assert.equal(calendar.version, acceptance.dailyFreshness.calendarVersion);
+    // attempt 3's dailyFreshness records reported calendarVersion 2026-12-01.5. That is a
+    // historical fact about what the daemon said, so it is asserted directly rather than by
+    // equality with the manifest's CURRENT pointer (which has since moved on).
+    assert.equal(acceptance.dailyFreshness.calendarVersion, '2026-12-01.5');
     const v3 = parseTradingCalendar(readJson('calendars/ipd-equity-2026.v2026-11-26.3.json'));
-    assert.notEqual(v3.version, calendar.version, 'the two snapshots must be distinguishable');
+    const v5 = parseTradingCalendar(readJson('calendars/ipd-equity-2026.v2026-12-01.5.json'));
+    assert.notEqual(v3.version, v5.version, 'the two snapshots must be distinguishable');
+    // And the current pointer is a later snapshot than the one the daemon reported.
+    assert.notEqual(calendar.version, acceptance.dailyFreshness.calendarVersion);
   });
 });
