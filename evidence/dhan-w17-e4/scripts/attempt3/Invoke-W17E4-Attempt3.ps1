@@ -368,6 +368,22 @@ Write-Head '07-observation'
 
 $parsedBody = $null
 try { $parsedBody = $bodyText | ConvertFrom-Json -ErrorAction Stop } catch { $parsedBody = $null }
+
+# The daemon's response text, verbatim, kept for the observation body.
+#
+# Round-tripping the response through ConvertFrom-Json -> ConvertTo-Json is NOT lossless for
+# this payload. The producer emits candle instants via Date.toISOString(), which always
+# carries three fractional digits ("2025-11-13T18:30:00.000Z"); Windows PowerShell re-emits
+# the same instant WITHOUT them ("2025-11-13T18:30:00Z"). The provenance contentDigest hashes
+# candleStart/candleEnd as strings, so an observation written this way no longer reproduced
+# the digest recorded over the producer's array. That is VL-STR-07 failing on the 2026-12-04
+# THYROCARE run: recorded 57147dff… vs recomputed 0f7afe8f…, and restoring .000Z on the
+# retained series reproduced the recorded digest exactly.
+#
+# The fix is to keep the bytes. Every PowerShell-structural field is still written from the
+# parsed object; only response.body is spliced back as the original text, so the recorded
+# digest stays recomputable and no value is ever normalized.
+$responseBodyJson = if (-not [string]::IsNullOrWhiteSpace($bodyText)) { $bodyText } else { $null }
 if ($null -eq $parsedBody) { Write-Warn2 'response body is not valid JSON; the validator will classify it MALFORMED' }
 
 if ($null -ne $parsedBody -and $parsedBody.PSObject.Properties.Name -contains 'ok' -and $parsedBody.ok -eq $true) {
@@ -409,7 +425,9 @@ $observation = [ordered]@{
         contentType   = 'application/json'
         durationMs    = $durationMs
         receivedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-        body          = $parsedBody
+        # body is spliced in verbatim at write time; see $responseBodyJson. The parsed object is
+        # deliberately NOT stored here, because re-serialising it is what changed the instants.
+        bodyRepresentation = 'DAEMON_RESPONSE_TEXT_VERBATIM'
         bodyBytes     = [System.Text.Encoding]::UTF8.GetByteCount($bodyText)
         bodySha256    = (Get-Sha256Hex $bodyText)
     }
@@ -432,7 +450,35 @@ $observation = [ordered]@{
 
 $obsStamp = $stampUtc -replace '[:.]', '-'
 $obsPath = Join-Path $ObservationsDir "observation-$Interval-$obsStamp.json"
+# Serialise the observation, then splice the daemon's response text back in as raw JSON.
+#
+# Why splicing rather than embedding the body as a PowerShell string: a stored string would
+# double-encode it ("{\"ok\":true,...}") and destroy the digest input just as surely as
+# stripping the milliseconds did. Inserting the original text as a JSON object keeps both the
+# schema and the values byte-identical to what the daemon returned.
+#
+# The marker is generated per run and cannot occur inside the body, so the replacement is
+# unambiguous and touches exactly one location.
+$bodyMarker = "__W17_RESPONSE_BODY_$([guid]::NewGuid().ToString('N'))__"
+$observation.response.body = $bodyMarker
 $obsJson = $observation | ConvertTo-Json -Depth 12
+
+if ($null -ne $responseBodyJson) {
+    $bodyJsonVerbatim = $responseBodyJson.Trim()
+} elseif ($null -ne $parsedBody) {
+    # No text retained (should not happen on any real path); fall back rather than emit a marker.
+    $bodyJsonVerbatim = $parsedBody | ConvertTo-Json -Depth 12 -Compress
+} else {
+    $bodyJsonVerbatim = 'null'
+}
+# Reject an unusable splice instead of writing a marker into evidence.
+if ($bodyJsonVerbatim -notmatch '^[\[{]' -and $bodyJsonVerbatim -ne 'null') {
+    Write-Fail 'refusing to write an observation whose response body is not JSON'
+    Write-Note 'The response text was not a JSON object or array; the record would be unverifiable.'
+    exit 4
+}
+$obsJson = $obsJson.Replace("`"$bodyMarker`"", $bodyJsonVerbatim)
+
 [System.IO.File]::WriteAllText($obsPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
 $latestPath = Join-Path $ObservationsDir 'observation-latest.json'
 [System.IO.File]::WriteAllText($latestPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
