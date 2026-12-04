@@ -329,3 +329,152 @@ describe('D2: comparison semantics are unchanged', () => {
     assert.ok(out.includes('[selftest] PASS'), out);
   });
 });
+
+// ── INFY control gate ─────────────────────────────────────────────────────────────────────
+
+/**
+ * The control corroborates ATTRIBUTION — that the vendor serves this corporate-action window,
+ * not merely that it served some 2025 history. It was previously computed and written to the
+ * artifact but never consulted, so a failed or absent control left reachability at
+ * MEASURED_FOR_THIS_WINDOW with an empty problems list. A gate that never gates is not a gate.
+ */
+describe('INFY control gate', () => {
+  const DATES = [
+    '2025-11-14', '2025-11-17', '2025-11-18', '2025-11-19', '2025-11-20', '2025-11-21',
+    '2025-11-24', '2025-11-25', '2025-11-26', '2025-11-27', '2025-11-28', '2025-12-01',
+    '2025-12-02', '2025-12-03', '2025-12-04', '2025-12-05', '2025-12-08', '2025-12-09',
+    '2025-12-10', '2025-12-11', '2025-12-12',
+  ];
+  // Midnight IST on date D is 18:30Z on D-1 — the same instant the producer emits.
+  const istMidnight = (d: string) => new Date(Date.parse(`${d}T00:00:00+05:30`)).toISOString();
+
+  const series = (closeFor: (d: string) => number, corr: string, target: string) => ({
+    correlationId: corr,
+    target,
+    response: { httpStatus: 200, body: { ok: true, result: {
+      candles: DATES.map((d) => ({
+        companyId: 'X', symbol: target, interval: '1d',
+        candleStart: istMidnight(d), candleEnd: istMidnight(d),
+        open: 1, high: 2, low: 1, close: closeFor(d), volume: 1000, isAdjusted: false,
+      })),
+      returnedCandleCount: DATES.length,
+      coverageClaim: 'ACCESS_PENDING_UNVERIFIED',
+    } } },
+  });
+
+  // The host's real figures: cum 491.7, ex 495.7.
+  const thyrocare = series(
+    (d) => (d === '2025-11-27' ? 491.7 : d === '2025-11-28' ? 495.7 : 493.0),
+    'b67db0df-b6aa-4dd9-b973-65d2253876b4', 'THYROCARE'
+  );
+  const goodControl = series(() => 1500.0, 'ctrl-valid', 'INFY_CONTROL');
+  const emptyControl = series(() => 1500.0, 'ctrl-empty', 'INFY_CONTROL');
+  emptyControl.response.body.result.candles = [];
+  emptyControl.response.body.result.returnedCandleCount = 0;
+
+  it('a valid control yields MEASURED_FOR_THIS_WINDOW and no problem', async () => {
+    const { buildComparison } = await loadCompare();
+    const r = buildComparison({ observation: thyrocare, controlObservation: goodControl });
+    assert.equal(r.controlGate.supplied, true);
+    assert.equal(r.controlGate.usable, true);
+    assert.equal(r.infyControl.ok, true);
+    assert.equal(r.infyControl.shape.returnedCount, 21);
+    assert.equal(r.reachability, 'MEASURED_FOR_THIS_WINDOW');
+    assert.deepEqual(r.problems, []);
+  });
+
+  it('an empty control records an explicit problem and blocks the MEASURED claim', async () => {
+    const { buildComparison } = await loadCompare();
+    const r = buildComparison({ observation: thyrocare, controlObservation: emptyControl });
+    assert.equal(r.controlGate.supplied, true);
+    assert.equal(r.controlGate.usable, false);
+    assert.equal(r.infyControl.ok, false);
+    assert.ok(
+      r.problems.some((p: string) => /control observation unusable/.test(p)),
+      'a supplied-but-unusable control must appear in problems'
+    );
+    assert.equal(r.reachability, 'UNMEASURED_CONTROL_INVALID');
+    assert.notEqual(r.reachability, 'MEASURED_FOR_THIS_WINDOW');
+  });
+
+  it('a control with unparseable candles is also unusable', async () => {
+    const { buildComparison } = await loadCompare();
+    const bad = series(() => 1500.0, 'ctrl-bad', 'INFY_CONTROL');
+    bad.response.body.result.candles = [{ candleStart: 'nope', close: 1 }] as never;
+    const r = buildComparison({ observation: thyrocare, controlObservation: bad });
+    assert.equal(r.controlGate.usable, false);
+    assert.match(r.controlGate.reason, /not a parseable instant/);
+    assert.equal(r.reachability, 'UNMEASURED_CONTROL_INVALID');
+  });
+
+  it('no control is reported honestly rather than assumed', async () => {
+    const { buildComparison } = await loadCompare();
+    const r = buildComparison({ observation: thyrocare });
+    assert.equal(r.controlGate.supplied, false);
+    assert.equal(r.infyControl, null);
+    assert.equal(r.reachability, 'UNMEASURED_NO_CONTROL');
+    assert.match(r.controlGate.reason, /not corroborated/);
+  });
+
+  it('MEASURED_FOR_THIS_WINDOW is unreachable without a usable control', async () => {
+    const { buildComparison } = await loadCompare();
+    const cases = [
+      { observation: thyrocare },
+      { observation: thyrocare, controlObservation: emptyControl },
+    ];
+    for (const c of cases) {
+      assert.notEqual(buildComparison(c).reachability, 'MEASURED_FOR_THIS_WINDOW');
+    }
+  });
+
+  it('the THYROCARE result is unchanged by the gate', async () => {
+    // Requirement 4: 21/21 bars, VENDOR_SERVES_ADJUSTED, ratio 1.0081 — with a good control.
+    const { buildComparison } = await loadCompare();
+    const r = buildComparison({ observation: thyrocare, controlObservation: goodControl });
+    assert.equal(r.barShape.returnedCount, 21);
+    assert.equal(r.barShape.expectedCount, 21);
+    assert.deepEqual(r.barShape.missing, []);
+    assert.equal(r.verdict, 'VENDOR_SERVES_ADJUSTED');
+    assert.equal(r.exDateTransition.cumClose, 491.7);
+    assert.equal(r.exDateTransition.exClose, 495.7);
+    assert.equal((r.exDateTransition.ratio as number).toFixed(4), '1.0081');
+    assert.equal(r.disposition, 'NOT_VENDOR_QUALIFIED');
+  });
+
+  it('the gate never alters the verdict it gates', async () => {
+    // A control problem is an attribution problem, not a reason to reinterpret the series.
+    const { buildComparison } = await loadCompare();
+    const withGood = buildComparison({ observation: thyrocare, controlObservation: goodControl });
+    const withBad = buildComparison({ observation: thyrocare, controlObservation: emptyControl });
+    assert.equal(withBad.verdict, withGood.verdict);
+    assert.equal(withBad.exDateTransition.ratio, withGood.exDateTransition.ratio);
+  });
+
+  it('a failed control does not suppress the primary observation bars', async () => {
+    const { buildComparison } = await loadCompare();
+    const r = buildComparison({ observation: thyrocare, controlObservation: emptyControl });
+    assert.equal(r.barShape.returnedCount, 21, 'primary bars are independent of the control');
+  });
+
+  it('the summary prints the control state', async () => {
+    const src = readFileSync(resolve(ROOT, COMPARE), 'utf8');
+    assert.ok(src.includes('control (INFY)'), 'the control line must be printed, not just persisted');
+    assert.ok(src.includes('UNUSABLE - '), 'an unusable control must be visible in the summary');
+    assert.ok(src.includes('(none supplied)'));
+  });
+
+  it('a supplied-but-missing --control path fails instead of being silently absent', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const mod = await import('node:child_process');
+    let code = 0;
+    try {
+      execFileSync(process.execPath, [
+        resolve(ROOT, COMPARE), '--observation', 'x.json', '--control', '/no/such/control.json',
+      ], { encoding: 'utf8', stdio: 'pipe' });
+    } catch (e: unknown) {
+      code = Number((e as { status?: number }).status ?? 0);
+    }
+    assert.equal(code, 2, 'a bad --control path must exit non-zero, not read as "no control"');
+    void mod;
+  });
+});

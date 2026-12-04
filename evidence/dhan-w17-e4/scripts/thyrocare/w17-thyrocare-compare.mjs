@@ -209,16 +209,45 @@ export function buildComparison({ observation, frozen, controlObservation = null
   const agreesWithRawFrozen = cumClose !== null && Math.abs(cumClose - frozenCum) / frozenCum <= 0.05;
   const agreesWithAdjustedFrozen = cumClose !== null && Math.abs(cumClose - frozenEx) / frozenEx <= 0.05;
 
+  // INFY control, and the gate it feeds.
+  //
+  // The control exists to corroborate ATTRIBUTION: that the vendor serves this corporate-action
+  // window, not merely that it served some 2025 history. It was previously computed and written
+  // to the artifact but never consulted — a failed or absent control left `reachability` at
+  // MEASURED_FOR_THIS_WINDOW and `problems` empty, so the output could not be distinguished from
+  // one backed by a good control. A gate that never gates is not a gate.
   let control = null;
   if (controlObservation) {
     const c = extractBars(controlObservation);
-    if (c.ok) {
-      const cs = compareBarsToFrozen(c.bars);
-      control = { ok: true, shape: cs, bars: c.bars };
+    if (!c.ok) {
+      control = { ok: false, supplied: true, usable: false, reason: c.reason, shape: null, bars: [] };
     } else {
-      control = { ok: false, reason: c.reason };
+      const cs = compareBarsToFrozen(c.bars);
+      const usable = c.bars.length > 0 && cs.returnedCount > 0;
+      control = {
+        ok: usable,
+        supplied: true,
+        usable,
+        reason: usable ? null : 'control observation contains no usable candles',
+        representation: c.representation,
+        shape: cs,
+        bars: c.bars,
+      };
+    }
+    if (!control.usable) {
+      // Supplied but unreadable/empty is a FAILED cross-check, not an absence of one.
+      problems.push(`control observation unusable: ${control.reason}`);
     }
   }
+
+  // MEASURED_FOR_THIS_WINDOW asserts attribution, so it requires a valid control that actually
+  // yielded candles. Anything less is reported as unmeasured, with the reason stated.
+  const reachability = (() => {
+    if (bars.length === 0) return 'UNMEASURED';
+    if (!control) return 'UNMEASURED_NO_CONTROL';
+    if (!control.usable) return 'UNMEASURED_CONTROL_INVALID';
+    return 'MEASURED_FOR_THIS_WINDOW';
+  })();
 
   const verdict = transition.verdict;
   const d04Guidance =
@@ -274,11 +303,19 @@ export function buildComparison({ observation, frozen, controlObservation = null
       note: 'Adjusted values are derived from the RETURNED series. If the vendor already adjusted, applying this again is wrong -- see d04Guidance.',
     },
     infyControl: control,
+    controlGate: {
+      supplied: control !== null,
+      usable: control?.usable === true,
+      reason: control === null
+        ? 'no control observation supplied; window attribution is not corroborated'
+        : control.reason,
+      rule: 'MEASURED_FOR_THIS_WINDOW requires a supplied control that validates and yields at least one candle.',
+    },
     problems,
     verdict,
     d04Guidance,
     disposition: 'NOT_VENDOR_QUALIFIED',
-    reachability: bars.length === 0 ? 'UNMEASURED' : 'MEASURED_FOR_THIS_WINDOW',
+    reachability,
     qualificationNote: 'A successful comparison does not qualify the vendor. Disposition stays NOT_VENDOR_QUALIFIED.',
   };
 }
@@ -354,7 +391,12 @@ function main(argv) {
 
   const controlPath = arg('--control');
   let controlObservation = null;
-  if (controlPath && existsSync(controlPath)) {
+  if (controlPath) {
+    // A path that was supplied but cannot be read is reported, never downgraded to "absent".
+    if (!existsSync(controlPath)) {
+      console.error(`error: --control path does not exist: ${controlPath}`);
+      return 2;
+    }
     controlObservation = JSON.parse(readFileSync(controlPath, 'utf8'));
   }
 
@@ -381,6 +423,15 @@ function main(argv) {
     process.stdout.write(`\n  VERDICT          : ${result.verdict}\n`);
     process.stdout.write(`  ${result.exDateTransition.reason}\n`);
     process.stdout.write(`  ${result.d04Guidance}\n`);
+    const ctl = result.infyControl;
+    if (!ctl) {
+      process.stdout.write(`\n  control (INFY)   : (none supplied)\n`);
+    } else if (ctl.usable) {
+      process.stdout.write(`\n  control (INFY)   : OK - bars ${ctl.shape.returnedCount} of ${ctl.shape.expectedCount} expected\n`);
+      if (ctl.shape.missing.length) process.stdout.write(`  control missing  : ${ctl.shape.missing.join(', ')}\n`);
+    } else {
+      process.stdout.write(`\n  control (INFY)   : UNUSABLE - ${ctl.reason}\n`);
+    }
     if (result.problems.length) process.stdout.write(`\n  PROBLEMS: ${result.problems.join('; ')}\n`);
     process.stdout.write(`\n  reachability     : ${result.reachability}\n`);
     process.stdout.write(`  disposition      : ${result.disposition}\n`);
