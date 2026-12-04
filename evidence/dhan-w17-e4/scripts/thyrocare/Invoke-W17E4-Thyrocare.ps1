@@ -376,6 +376,21 @@ if (-not [string]::IsNullOrWhiteSpace($bodyText)) {
     try { $parsedBody = $bodyText | ConvertFrom-Json } catch { $parsedBody = $null }
 }
 
+# The daemon's response text, verbatim, kept for the observation body.
+#
+# Round-tripping the response through ConvertFrom-Json -> ConvertTo-Json is NOT lossless for
+# this payload. The producer emits candle instants via Date.toISOString(), which always
+# carries three fractional digits ("2025-11-13T18:30:00.000Z"); PowerShell's serializer
+# re-emits the same instant WITHOUT them ("2025-11-13T18:30:00Z"). The provenance
+# contentDigest hashes candleStart/candleEnd as strings, so the observation on disk no longer
+# reproduced the digest recorded over the producer's array (VL-STR-07 FAIL on the 2026-12-04
+# O3 run: recorded 57147dff… vs recomputed 0f7afe8f…).
+#
+# The fix is to keep the bytes. Every PowerShell-structural field is still written from the
+# parsed object; only response.body is spliced back as the original text, so the recorded
+# digest is recomputable and no value is ever normalized.
+$responseBodyJson = if (-not [string]::IsNullOrWhiteSpace($bodyText)) { $bodyText } else { $null }
+
 if ($null -ne $httpStatus) {
     Write-Host "  HTTP $httpStatus in $durationMs ms" -ForegroundColor $(if ($httpStatus -eq 200) { 'Green' } else { 'Red' })
 } else {
@@ -496,7 +511,9 @@ $observation = [ordered]@{
         contentType   = 'application/json'
         durationMs    = $durationMs
         receivedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
-        body          = $parsedBody
+        # body is spliced in verbatim at write time; see $responseBodyJson. The parsed object is
+        # deliberately NOT stored here, because re-serialising it is what changed the instants.
+        bodyRepresentation = 'DAEMON_RESPONSE_TEXT_VERBATIM'
         bodyBytes     = if ($null -ne $bodyText) { [System.Text.Encoding]::UTF8.GetByteCount($bodyText) } else { 0 }
         bodySha256    = if ($null -ne $bodyText -and $bodyText.Length -gt 0) { Get-Sha256Hex $bodyText } else { $null }
         bodyCaptureMethod = $bodyCaptureMethod
@@ -583,7 +600,35 @@ $observation.evidenceStatus = $evidenceStatus
 # A candle claim is contingent on the capture. Keep it visible but explicitly non-evidential.
 $observation.candleClaimIsAuditable = ($captureJoined -and $null -ne $returnedCount -and $returnedCount -gt 0)
 
+# Serialise the observation, then splice the daemon's response text back in as raw JSON.
+#
+# Why splicing rather than ConvertTo-Json with a pre-rendered string: embedding the body as a
+# PowerShell string would double-encode it ("{\"ok\":true,...}") and destroy the digest input
+# just as surely as stripping the milliseconds did. Inserting the original text as a JSON
+# object keeps both the schema and the values byte-identical to what the daemon returned.
+#
+# The marker is generated per run and cannot occur inside the body, so the replacement is
+# unambiguous and touches exactly one location.
+$bodyMarker = "__W17_RESPONSE_BODY_$([guid]::NewGuid().ToString('N'))__"
+$observation.response.body = $bodyMarker
 $obsJson = $observation | ConvertTo-Json -Depth 12
+
+if ($null -ne $responseBodyJson) {
+    $bodyJsonVerbatim = $responseBodyJson.Trim()
+} elseif ($null -ne $parsedBody) {
+    # No text retained (should not happen on any real path); fall back rather than emit a marker.
+    $bodyJsonVerbatim = $parsedBody | ConvertTo-Json -Depth 12 -Compress
+} else {
+    $bodyJsonVerbatim = 'null'
+}
+# Reject an unusable splice instead of writing a marker into evidence.
+if ($bodyJsonVerbatim -notmatch '^[\[{]' -and $bodyJsonVerbatim -ne 'null') {
+    Write-Fail 'refusing to write an observation whose response body is not JSON'
+    Write-Note 'The response text was not a JSON object or array; the record would be unverifiable.'
+    exit 4
+}
+$obsJson = $obsJson.Replace("`"$bodyMarker`"", $bodyJsonVerbatim)
+
 [System.IO.File]::WriteAllText($obsPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
 $latestPath = Join-Path $ObservationsDir 'observation-latest.json'
 [System.IO.File]::WriteAllText($latestPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))

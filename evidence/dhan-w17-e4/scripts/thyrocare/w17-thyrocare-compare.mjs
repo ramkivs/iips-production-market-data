@@ -23,6 +23,8 @@
  *   0 comparison completed (any verdict)   2 usage/IO error   1 selftest failure
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { exchangeLocalDate } from '../w17-validate.mjs';
 import { createHash } from 'node:crypto';
 import { resolve, dirname, join } from 'node:path';
 
@@ -75,6 +77,63 @@ export function extractBars(observation) {
   const body = observation?.response?.body;
   if (!body || typeof body !== 'object') return { ok: false, reason: 'observation.response.body is absent' };
   const result = body.result ?? body;
+
+  // Two representations are legitimate, and they are NEVER mixed.
+  //
+  //  - NORMALIZED: what the local daemon actually returns (DhanHistoricalNormalizationResult).
+  //    `candles[]` of D02 candle objects. This is what every observation produced by
+  //    Invoke-W17E4-Thyrocare.ps1 contains. The comparator originally only understood the
+  //    columnar shape below, so a successful 21-candle THYROCARE response was reported as
+  //    "response body lacks parallel timestamp/close arrays" and reconstructed zero bars —
+  //    a comparator defect, not an absence of data.
+  //
+  //  - COLUMNAR: the raw vendor payload, retained as a fallback for observations captured
+  //    before normalization (attempt 1-3) or straight from the transport seam.
+  //
+  // Precedence is decided once. If `candles` is present but unusable the function fails
+  // closed rather than silently falling through to columnar fields, which could otherwise
+  // mix a partial candle list with a partial columnar series.
+  const hasCandles = result.candles !== undefined && result.candles !== null;
+  if (hasCandles) return extractNormalizedBars(result.candles);
+  return extractColumnarBars(result);
+}
+
+/** Normalized D02 candles. Exchange-local dates come from the one governed helper. */
+function extractNormalizedBars(candles) {
+  if (!Array.isArray(candles)) {
+    return { ok: false, reason: `result.candles is present but not an array (${typeof candles})` };
+  }
+  if (candles.length === 0) {
+    return { ok: false, reason: 'result.candles is an empty array' };
+  }
+  const bars = [];
+  for (let i = 0; i < candles.length; i += 1) {
+    const c = candles[i];
+    if (!c || typeof c !== 'object') {
+      return { ok: false, reason: `candles[${i}] is not an object` };
+    }
+    const date = exchangeLocalDate(c.candleStart);
+    if (date === null) {
+      return { ok: false, reason: `candles[${i}].candleStart is not a parseable instant (${JSON.stringify(c.candleStart)})` };
+    }
+    const close = c.close;
+    if (typeof close !== 'number' || !Number.isFinite(close)) {
+      return { ok: false, reason: `candles[${i}].close is not a finite number (${JSON.stringify(close)})` };
+    }
+    bars.push({ date, close });
+  }
+  bars.sort((a, b) => a.date.localeCompare(b.date));
+  // A repeated date would make the ex/cum lookup ambiguous, so it is rejected here
+  // rather than resolved by an arbitrary last-wins rule.
+  const duplicateDates = bars.filter((b, i) => i > 0 && b.date === bars[i - 1].date).map((b) => b.date);
+  if (duplicateDates.length > 0) {
+    return { ok: false, reason: `duplicate exchange-local date(s): ${[...new Set(duplicateDates)].join(', ')}` };
+  }
+  return { ok: true, bars, representation: 'NORMALIZED_CANDLES' };
+}
+
+/** Raw vendor columnar payload — retained fallback, behaviour unchanged. */
+function extractColumnarBars(result) {
   const ts = result.timestamp ?? result.timestamps;
   const close = result.close;
   if (!Array.isArray(ts) || !Array.isArray(close)) {
@@ -83,14 +142,23 @@ export function extractBars(observation) {
   if (ts.length !== close.length) {
     return { ok: false, reason: `timestamp/close length mismatch (${ts.length} vs ${close.length})` };
   }
+  if (ts.length === 0) {
+    return { ok: false, reason: 'timestamp/close arrays are empty' };
+  }
   const bars = [];
   for (let i = 0; i < ts.length; i += 1) {
     const ms = Number(ts[i]) * (Number(ts[i]) < 1e12 ? 1000 : 1);
-    const date = new Date(ms).toISOString().slice(0, 10);
-    bars.push({ date, close: Number(close[i]) });
+    const date = exchangeLocalDate(ms);
+    if (date === null) {
+      return { ok: false, reason: `timestamp[${i}] is not a parseable instant (${JSON.stringify(ts[i])})` };
+    }
+    if (typeof close[i] !== 'number' || !Number.isFinite(close[i])) {
+      return { ok: false, reason: `close[${i}] is not a finite number (${JSON.stringify(close[i])})` };
+    }
+    bars.push({ date, close: close[i] });
   }
   bars.sort((a, b) => a.date.localeCompare(b.date));
-  return { ok: true, bars };
+  return { ok: true, bars, representation: 'RAW_COLUMNAR' };
 }
 
 export function compareBarsToFrozen(bars, expectedSessions = EXPECTED_SESSIONS) {
@@ -323,4 +391,11 @@ function main(argv) {
   return 0;
 }
 
-process.exit(main(process.argv.slice(2)));
+// Only run when invoked directly. Importing this module from the regression tests must
+// expose the pure helpers without executing a comparison (which would print usage and
+// exit 2). Mirrors the guard already used by w17-validate.mjs.
+const invokedDirectly =
+  process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (invokedDirectly) {
+  process.exit(main(process.argv.slice(2)));
+}

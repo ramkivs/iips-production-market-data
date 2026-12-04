@@ -887,4 +887,16 @@ if (invokedDirectly) {
   }
 }
 
-export { EXCHANGE_TIMEZONE, attributeDates, enumerateInclusiveDates, exchangeLocalDate, resolveOverallStatus, resolveSemanticStatus, validateObservation };
+export {
+  EXCHANGE_TIMEZONE,
+  attributeDates,
+  enumerateInclusiveDates,
+  exchangeLocalDate,
+  resolveOverallStatus,
+  resolveSemanticStatus,
+  validateObservation,
+  // Exported so the regression tests can exercise the REAL canonicalization across a
+  // serialization boundary. A test that re-implements this function proves nothing about
+  // the digest the validator actually computes.
+  contentDigest as contentDigestForTest,
+};
