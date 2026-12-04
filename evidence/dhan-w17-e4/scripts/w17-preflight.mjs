@@ -29,7 +29,7 @@
  *   node evidence/dhan-w17-e4/scripts/w17-preflight.mjs --out <dir>     # override output directory
  */
 
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import {
@@ -449,6 +449,78 @@ function checkInfosysIdentity(manifest) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// 3b. Execution-script wire contract (W-24 trace headers)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * PF-TRACE-01..02 — the trace contract the daemon enforces.
+ *
+ * The 2026-12-04 O3 execution spent both authenticated requests on HTTP 400
+ * CONTRACT_MISMATCH because the execution script sent `X-IIPS-Action-Id` without
+ * `X-IIPS-Trace-Version`. The daemon treats a present-but-incomplete trace as invalid
+ * and rejects it before dispatch (dhan_market_data_http.ts:664-668), so the requests
+ * never reached the adapter or the vendor.
+ *
+ * This gate reads the execution script and fails before a request can be authorised.
+ * It is a static check on purpose: the failure it prevents is a transcription error in
+ * the header block, and it must be caught on the same machine that will run the script.
+ */
+function checkExecutionTraceContract() {
+  const scriptPath = resolve(PATHS.packageDir, 'scripts/thyrocare/Invoke-W17E4-Thyrocare.ps1');
+  if (!existsSync(scriptPath)) {
+    checks.push(
+      makeCheck('PF-TRACE-01', 'Execution script present for trace-contract inspection', STATUS.FAIL, scriptPath)
+    );
+    return;
+  }
+  const src = readFileSync(scriptPath, 'utf8');
+
+  const hasVersion = /'X-IIPS-Trace-Version'\s*=\s*'1'/.test(src);
+  const hasAction = /'X-IIPS-Action-Id'\s*=\s*\$correlationId/.test(src);
+  checks.push(
+    makeCheck(
+      'PF-TRACE-01',
+      'Execution script sends both mandatory W-24 trace headers',
+      hasVersion && hasAction ? STATUS.PASS : STATUS.FAIL,
+      hasVersion && hasAction
+        ? 'X-IIPS-Trace-Version=1 and X-IIPS-Action-Id=$correlationId present in the request header block'
+        : `X-IIPS-Trace-Version=${hasVersion ? 'present' : 'MISSING'}; X-IIPS-Action-Id=${hasAction ? 'present' : 'MISSING'} — the daemon rejects an incomplete trace with HTTP 400 CONTRACT_MISMATCH before dispatch`
+    )
+  );
+
+  // The action id is the capture correlation id. A dynamic environment-variable reference
+  // ($env:$Name) is invalid PowerShell and would make the token read as $null; it must not
+  // reappear in the script that is about to spend a request.
+  const dynamicEnv = src
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('#'))
+    .some((line) => /\$env:\$/.test(line));
+  checks.push(
+    makeCheck(
+      'PF-TRACE-02',
+      'Execution script resolves environment variables through the provider',
+      dynamicEnv ? STATUS.FAIL : STATUS.PASS,
+      dynamicEnv
+        ? 'a dynamic $env:<expression> reference is present; it evaluates to $null and aborts the run on a host where the credential exists'
+        : 'no dynamic $env:<expression> reference in executable code'
+    )
+  );
+
+  // The capture gate: an uncaptured success must not be reported as a clean run.
+  const hasCaptureGate = /if \(-not \$captureJoined\) \{ exit 5 \}/.test(src);
+  checks.push(
+    makeCheck(
+      'PF-TRACE-03',
+      'Execution script refuses a clean exit when the raw exchange was not captured',
+      hasCaptureGate ? STATUS.PASS : STATUS.FAIL,
+      hasCaptureGate
+        ? 'exits 5 when no capture joins the correlation id; candles are marked non-auditable'
+        : 'a successful request could exit 0 without a joined capture, leaving the evidence unauditable'
+    )
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // 4. Calendar eligibility + approved candidate dates
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -818,6 +890,7 @@ async function main() {
   checkRepositoryPrerequisites();
   await checkDaemonAndCredentials();
   checkInfosysIdentity(manifest);
+  checkExecutionTraceContract();
   await checkCalendar(manifest);
   await checkRequestModel(manifest);
   checkOutputs();

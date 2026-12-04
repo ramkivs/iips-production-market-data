@@ -454,7 +454,14 @@
         "summary": "Invoke-W17E4-Thyrocare.ps1 sent X-IIPS-Action-Id without X-IIPS-Trace-Version, which the daemon treats as a PRESENT-but-incomplete trace and rejects with HTTP 400 CONTRACT_MISMATCH before the service, adapter or vendor is reached.",
         "where": "src/providers/dhan/dhan_market_data_http.ts:664-668 (extractTraceContext -> sendError 400), dhan_trace.ts:91-93 (MISSING_HEADERS)",
         "reproduced": "tests/w17_e4_o3_execution_defects.test.ts: daemon returns 400 CONTRACT_MISMATCH with a service invocation count of 0 for the exact header set the script sent, and a non-400 once the version header is added.",
-        "notCausedBy": "instrument identity, calendar snapshot, credential resolution, vendor availability, or the corrected expiryCode/interval body. None of them were ever reached."
+        "notCausedBy": "instrument identity, calendar snapshot, credential resolution, vendor availability, or the corrected expiryCode/interval body. None of them were ever reached.",
+        "consequences": {
+          "evidenceProduced": [],
+          "evidenceProducedWhy": "A request rejected at the loopback boundary produces no vendor exchange, so no raw capture exists and no candle evidence exists. The quote probe in section 5 of the execution report is unaffected and remains valid for the quote path only.",
+          "adjustmentBehaviour": "UNMEASURED",
+          "reachability": "UNMEASURED",
+          "vendorStatus": "NOT_VENDOR_QUALIFIED"
+        }
       },
       "consequences": {
         "evidenceProduced": [],
@@ -468,6 +475,12 @@
         "reason": "One-shot markers are per package directory and both are consumed.",
         "newAuthorization": true,
         "codeRequirement": "A HEAD containing the O3-RC-1..6 fixes; the script must send both trace headers."
+      },
+      "correctiveFollowUp": {
+        "commit": "c372806",
+        "then": "pf-trace-and-capture-gate follow-up",
+        "defects": "RC-1 trace headers; RC-2 error-body loss; RC-3 hardcoded validator identity; RC-4 invalid $env: references; RC-5 ungated target union; RC-6 unrecorded HEAD/identity; RC-7 candle claim not contingent on the capture join",
+        "guards": "PF-ID-06/07/08, PF-TRACE-01/02/03, exit code 5 on an uncaptured success"
       }
     }
   }

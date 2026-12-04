@@ -126,6 +126,50 @@ describe('O3-RC-4: the observation records its own identity and HEAD', () => {
   });
 });
 
+// ── Defect 7: the candle claim was not contingent on the capture join ────────────────────
+
+describe('O3-RC-7: no candle claim without a joined raw exchange', () => {
+  const src = readText(THYROCARE_SCRIPT);
+
+  it('writes the observation only after the capture join', () => {
+    const joinIdx = src.indexOf("# -- 08 capture join");
+    const writeIdx = src.indexOf('observation written: $obsPath');
+    assert.ok(joinIdx > 0 && writeIdx > joinIdx, 'the observation must be written after step 08');
+  });
+
+  it('records the real join outcome instead of a placeholder', () => {
+    assert.ok(
+      !src.includes("available      = $false\n        captureRoot"),
+      'the step-07 placeholder must not survive into the record'
+    );
+    assert.ok(src.includes('$captureJoined'));
+    assert.ok(src.includes('$observation.rawVendorCapture'));
+    assert.ok(src.includes('$observation.evidenceStatus'));
+  });
+
+  it('distinguishes joined/candles, joined/empty, and not-joined', () => {
+    for (const status of ['CAPTURE_JOINED_WITH_CANDLES', 'CAPTURE_JOINED_EMPTY', 'NO_CAPTURE_JOINED']) {
+      assert.ok(src.includes(status), `${status} must be recorded`);
+    }
+  });
+
+  it('marks the candle claim non-auditable when the capture is missing', () => {
+    assert.ok(src.includes('candleClaimIsAuditable'));
+    assert.match(src, /\$captureJoined -and \$null -ne \$returnedCount/);
+  });
+
+  it('exits non-zero when a successful request was not captured', () => {
+    assert.ok(src.includes("if (-not $captureJoined) { exit 5 }"), 'an uncaptured success must not exit 0');
+    const exit4 = src.indexOf("if ($classification -ne 'SUCCESS') { exit 4 }");
+    const exit5 = src.indexOf("if (-not $captureJoined) { exit 5 }");
+    assert.ok(exit4 > 0 && exit5 > exit4, 'the capture gate must follow the response gate');
+  });
+
+  it('never instructs a re-send to obtain a capture', () => {
+    assert.match(src, /do not re-send a request to/);
+  });
+});
+
 // ── Defect 5: the validator asserted a hardcoded Infosys identity ────────────────────────
 
 describe('O3-RC-5: the validator no longer asserts Infosys for every execution', () => {
@@ -208,6 +252,26 @@ describe('O3-RC-6: the preflight gates every target the script can send', () => 
 
   it('rejects an ISIN claimed by more than one company', () => {
     assert.match(src, /No ISIN is claimed by more than one company identity/);
+  });
+});
+
+// ── Defect 8: the preflight can catch RC-1 before a request is authorised ──────────────
+
+describe('O3-RC-8: PF-TRACE gates run before any request is authorised', () => {
+  const src = readText(PREFLIGHT);
+
+  it('declares PF-TRACE-01/02/03', () => {
+    for (const gate of ['PF-TRACE-01', 'PF-TRACE-02', 'PF-TRACE-03']) {
+      assert.ok(src.includes(`'${gate}'`), `${gate} must exist`);
+    }
+  });
+
+  it('is invoked from the preflight run, not merely defined', () => {
+    assert.match(src, /checkExecutionTraceContract\(\);/);
+  });
+
+  it('inspects the same script that will spend the request', () => {
+    assert.ok(src.includes("scripts/thyrocare/Invoke-W17E4-Thyrocare.ps1"));
   });
 });
 

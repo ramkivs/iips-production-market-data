@@ -506,24 +506,17 @@ $observation = [ordered]@{
         vendorHttpStatus = $script:daemonVendorStatus
         failureOrigin    = $script:daemonFailureOrigin
     }
-    rawVendorCapture = [ordered]@{
-        available      = $false
-        captureRoot    = $CaptureDir
-        correlationId  = $null
-        exchangeCount  = 0
-        exchanges      = @()
-        reason         = 'resolved after the exchange by step 08; not asserted here'
-    }
+    # rawVendorCapture is deliberately absent here: it is assigned in step 08, after the
+    # join, so it can never be written as a placeholder that contradicts reality.
+    evidenceStatus   = 'PENDING_CAPTURE_JOIN'
 }
 
 $obsStamp = $stampUtc -replace '[:.]', '-'
 $obsPath = Join-Path $ObservationsDir "observation-$Interval-$obsStamp.json"
-$obsJson = $observation | ConvertTo-Json -Depth 12
-[System.IO.File]::WriteAllText($obsPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
-$latestPath = Join-Path $ObservationsDir 'observation-latest.json'
-[System.IO.File]::WriteAllText($latestPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
-Write-Ok "observation written: $obsPath"
-Write-Ok "observation-latest : $latestPath"
+# The record is written AFTER the capture join (step 08) so that rawVendorCapture reflects
+# what actually happened. Previously it was written here with `available = $false` and
+# `reason = 'resolved after the exchange by step 08'` and never updated, so a successful
+# historical response was recorded as capture-less even when a capture existed.
 
 # -- 08 capture join (read-only) ---------------------------------------------------------------
 Write-Head '08-capture-join'
@@ -547,7 +540,8 @@ foreach ($f in $newFiles) { Write-Note $f }
 Write-Ok "captures matching ${correlationId}: $($matching.Count)"
 foreach ($f in $matching) { Write-Note $f }
 
-if ($matching.Count -eq 0) {
+$captureJoined = ($matching.Count -gt 0)
+if (-not $captureJoined) {
     Write-Warn2 'NO capture matches this correlation id.'
     Write-Note 'The request may still have succeeded -- but the raw wire is now UNVERIFIABLE.'
     Write-Note 'Do NOT associate any other capture file with this attempt.'
@@ -555,6 +549,49 @@ if ($matching.Count -eq 0) {
     Write-Ok "raw exchange captured: $($matching[0])"
     Write-Note 'Next: confirm the VENDOR body carries expiryCode and NOT interval:'
     Write-Note "  Get-Content '$CaptureDir\$($matching[0])' | Select-String '\"expiryCode\":0','\"interval\"'"
+}
+
+# ── evidence gate BEFORE any candle claim ───────────────────────────────────────────────────
+# A candle count is only auditable if the raw exchange that produced it is retained. Without a
+# joined capture the returned candles are NOT evidence of anything, so the record says so and
+# the run does not report a clean exit. Repeating a request does not fix this: an uncaptured
+# success is permanently uncapturable, and the package is already consumed.
+$evidenceStatus = if (-not $captureJoined) {
+    'NO_CAPTURE_JOINED'
+} elseif ($null -ne $returnedCount -and $returnedCount -gt 0) {
+    'CAPTURE_JOINED_WITH_CANDLES'
+} elseif ($null -ne $returnedCount) {
+    'CAPTURE_JOINED_EMPTY'
+} else {
+    'CAPTURE_JOINED_NO_CANDLE_COUNT'
+}
+
+$observation.rawVendorCapture = [ordered]@{
+    available      = $captureJoined
+    captureRoot    = $CaptureDir
+    correlationId  = $(if ($captureJoined) { $correlationId } else { $null })
+    exchangeCount  = $matching.Count
+    exchanges      = @($matching)
+    reason         = $(if ($captureJoined) { 'joined by correlationId at the transport seam' } else { 'no capture file carries this correlation id' })
+}
+$observation.evidenceStatus = $evidenceStatus
+# A candle claim is contingent on the capture. Keep it visible but explicitly non-evidential.
+$observation.candleClaimIsAuditable = ($captureJoined -and $null -ne $returnedCount -and $returnedCount -gt 0)
+
+$obsJson = $observation | ConvertTo-Json -Depth 12
+[System.IO.File]::WriteAllText($obsPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
+$latestPath = Join-Path $ObservationsDir 'observation-latest.json'
+[System.IO.File]::WriteAllText($latestPath, $obsJson, (New-Object System.Text.UTF8Encoding($false)))
+Write-Ok "observation written: $obsPath"
+Write-Ok "evidenceStatus: $evidenceStatus"
+
+if ($captureJoined) {
+    Write-Ok 'capture joined: returned candles are auditable against the raw exchange'
+} else {
+    Write-Fail 'NO capture joined: any returned candles are NOT auditable evidence'
+    Write-Note 'Do not treat this run as historical evidence, and do not re-send a request to'
+    Write-Note 'obtain a capture -- the package is consumed and capture is a property of the'
+    Write-Note 'exchange that already happened.'
 }
 
 # -- summary ------------------------------------------------------------------------------------
@@ -567,4 +604,7 @@ Write-Note "observation   : $obsPath"
 Write-Note 'qualification : NOT_VENDOR_QUALIFIED (a successful request does not qualify the vendor)'
 
 if ($classification -ne 'SUCCESS') { exit 4 }
+# A successful request whose exchange was not captured leaves W-17 E4 unable to reach a
+# verdict. Exit distinctly so a driver script cannot mistake it for a usable run.
+if (-not $captureJoined) { exit 5 }
 exit 0

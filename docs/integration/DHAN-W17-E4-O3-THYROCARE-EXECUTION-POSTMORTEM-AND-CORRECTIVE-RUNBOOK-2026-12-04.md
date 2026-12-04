@@ -243,6 +243,49 @@ the two historical requests have been consumed.
 
 ---
 
+## 7a. Request budget and authorisation — read before anything else
+
+**Every vendor request costs a slot, whatever route it uses.** There are three, not two.
+
+| # | Request | Route | Evidence it produces | Required authorisation |
+|---|---|---|---|---|
+| 1 | Capture proof probe | `POST /v1/quotes` | proves the capture writer for the **quote** path only | **its own separate authorisation** — it is *not* covered by a historical authorisation |
+| 2 | THYROCARE historical | `POST /v1/historical` | the primary O3 evidence | historical authorisation, slot 1 of 2 |
+| 3 | INFY_CONTROL historical | `POST /v1/historical` | attribution control | historical authorisation, slot 2 of 2 |
+
+**Authorisation must state the total explicitly**, e.g. *"authorise 3 vendor requests: 1 quote
+capture proof, 2 historical"* — or *"authorise 2 historical requests, quote proof not
+authorised"*, in which case **skip Step 5** and accept that historical capture is unproven until
+the first historical response is inspected.
+
+The daemon's `requestCounters.vendorRequestsTotal` counter is the independent check. Record it
+before the run and after each step; the delta must equal the table above. A delta larger than
+authorised is a governance failure, not a retry.
+
+**Optional Step 5, and what skipping it costs.** `/marketfeed/quote` capture working does **not**
+prove historical capture works: the two routes share the writer but not the route adapter. If
+Step 5 is skipped, the first historical response itself becomes the test — and if that capture is
+missing, the run yields no auditable evidence.
+
+**If a historical request succeeds but is not captured, do not re-send it.** Capture is a property
+of an exchange that already happened; a repeat is a new request with no better chance of being
+captured, and it consumes a slot that would have to be authorised. The script now exits **5** in
+that case rather than reporting success.
+
+---
+
+## 7b. Exit codes from Invoke-W17E4-Thyrocare.ps1
+
+| Code | Meaning | Operator response |
+|---|---|---|
+| `0` | request succeeded **and** its capture joined | proceed |
+| `2` | pre-send guard failed (body, identity pairing, token, daemon health) | fix; nothing was sent |
+| `3` | package already consumed (marker present) | use a fresh `-PackageRoot`; never delete the marker |
+| `4` | request failed (any daemon/vendor failure) | read `failureCode` + `failureOrigin`; do not retry |
+| `5` | request succeeded but **no capture joined** | stop; candles are not auditable; do not re-send |
+
+---
+
 ## 8. Operator procedure (one command at a time)
 
 > Run only after a fresh authorisation and only on a HEAD containing the RC fixes.
@@ -292,13 +335,30 @@ Select-String -Path .\evidence\dhan-w17-e4\scripts\thyrocare\Invoke-W17E4-Thyroc
 **Stop if** the daemon does not report the environment it was started with — it inherits its
 start-time environment, and a value set in this shell afterwards proves nothing about it.
 
-### Step 5 — confirm capture wiring (one quote request; counted separately)
+### Step 5 — OPTIONAL: confirm capture wiring (1 vendor request, separately authorised)
+
+> **This step spends a real vendor request.** It uses the quote route (`/marketfeed/quote`,
+> `EQ_INFY_IN` / `1594`). It is **not** a historical request and is **not** covered by a
+> historical authorisation. Run it only if the authorisation names it.
+>
+> **Skipping it is a valid choice.** You lose early warning on the capture writer; you do not
+> lose a request slot. If you skip, treat the first historical response as the capture test.
 
 ```powershell
 .\evidence\dhan-w17-e4\scripts\attempt3\Test-W17E4-DaemonCaptureConfig.ps1 -Execute
 ```
-**Expect:** `PROVEN`, a vendor 200 and a capture file.
-**Stop if** not `PROVEN` — without capture the historical run cannot produce auditable evidence.
+**Expect:** `PROVEN`, a vendor 200, one capture file, and `vendorRequestsTotal` +1.
+**Exit 3 = `CAPTURE_UNPROVABLE_BY_THIS_DAEMON`** — no vendor egress is enabled; fix that before
+spending anything further.
+
+**Then delete the probe capture** (it is a test artifact; leaving it makes the historical run's
+"new captures" count off by one):
+```powershell
+Get-ChildItem .\evidence\dhan-w17-e4\observations\raw-exchanges\raw-exchange-local-*.json | Remove-Item -WhatIf
+```
+Re-run without `-WhatIf` once the list is what you expect.
+
+**Stop if** not `PROVEN` and you did not deliberately skip this step.
 
 ### Step 6 — dry runs (no egress, nothing written)
 
@@ -306,6 +366,18 @@ start-time environment, and a value set in this shell afterwards proves nothing 
 $S = ".\evidence\dhan-w17-e4\scripts\thyrocare\Invoke-W17E4-Thyrocare.ps1"
 $P = "H:\IIPS\iips-production-market-data\evidence\dhan-w17-e4-o3-thyrocare-r2"
 ```
+
+> **`-PackageRoot` is mandatory in every invocation below, and it is not optional hygiene.**
+> The script's *default* is the consumed `…\dhan-w17-e4-o3-thyrocare` package. Omitting the flag
+> would target a directory whose `LIVE_REQUEST_ATTEMPTED.txt` already exists, and the script would
+> exit 3 without sending — which is the safest possible failure, but it wastes a full run.
+> Never delete or move the old package to make the default work.
+
+Confirm the fresh root is empty and distinct before proceeding:
+```powershell
+Test-Path "$P\THYROCARE\LIVE_REQUEST_ATTEMPTED.txt"
+```
+**Expect:** `False`. **Stop if `True`** — you are pointing at a consumed package.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File $S -Target THYROCARE -PackageRoot $P
@@ -323,14 +395,17 @@ powershell -ExecutionPolicy Bypass -File $S -Target INFY_CONTROL -PackageRoot $P
 ```powershell
 powershell -ExecutionPolicy Bypass -File $S -Target THYROCARE -PackageRoot $P -Execute
 ```
-**Expect:** `HTTP 200`, `correlationId: <uuid>`, capture join reporting ≥1 matching capture,
-`returnedCandleCount` near 21.
+**Expect:** `HTTP 200`, `correlationId: <uuid>`, `captures matching <uuid>: 1`,
+`evidenceStatus: CAPTURE_JOINED_WITH_CANDLES`, `returnedCandleCount` near 21, exit **0**.
 **Stop conditions — do not proceed to step 8:**
 - `HTTP 400 CONTRACT_MISMATCH` → RC-1 regressed; the header block is wrong.
 - `HTTP 400` with any other code → read `failureCode` and `failureMessage` from the observation;
   they are now recorded. That is schema feedback, not an availability finding.
 - `HTTP 502` with `vendorHttpStatus` → the vendor rejected it; the vendor status is now preserved.
-- capture join reports 0 matching → historical capture is unproven; stop and report.
+- `exit 5` / `NO_CAPTURE_JOINED` → the request succeeded but the exchange was not captured.
+  The candles are **not** auditable evidence. The record now says so itself
+  (`candleClaimIsAuditable: false`). **Do not re-send the request.** Stop and report: this is a
+  capture-seam defect on the historical route, which the quote probe cannot rule out.
 
 ### Step 8 — the control request
 
@@ -355,6 +430,13 @@ node .\evidence\dhan-w17-e4\scripts\thyrocare\w17-thyrocare-compare.mjs `
 ```
 **Expect:** `bars returned : N of 21`, then `VENDOR_SERVES_RAW`, `VENDOR_SERVES_ADJUSTED` or
 `INDETERMINATE`. `disposition` stays `NOT_VENDOR_QUALIFIED` on every path.
+
+**Precondition — check first:**
+```powershell
+(Get-Content (Get-ChildItem "$P\THYROCARE\observations\observation-1D-*.json" | Select-Object -Last 1).FullName -Raw | ConvertFrom-Json).candleClaimIsAuditable
+```
+**Expect:** `True`. **Stop if `False`** — the comparison output is not evidence and must not be
+cited, however complete the series looks.
 
 ### Step 10 — offline revalidation
 
