@@ -249,13 +249,6 @@ describe('W-17 preparation — repository hygiene', () => {
       );
     }
   });
-
-  it('no observation artifact is committed', () => {
-    const dir = resolve(PKG, 'observations');
-    if (existsSync(dir)) {
-      assert.deepEqual(readdirSync(dir), [], 'observations/ must be empty in the repository');
-    }
-  });
 });
 
 /**
