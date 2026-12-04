@@ -193,7 +193,7 @@ if ($T.Isin -ne $expectedIsin) {
     Write-Fail "identity pairing is inconsistent: $($T.CompanyId) is recorded with ISIN $expectedIsin, but table carries $($T.Isin)"
     exit 2
 }
-Write-Ok "identity pairing consistent: $($T.CompanyId) <-> $($T.Isin)
+Write-Ok "identity pairing consistent: $($T.CompanyId) <-> $($T.Isin)"
 Write-Note 'NOTE: this is the DAEMON payload. The VENDOR body gains expiryCode and loses interval'
 Write-Note '      after the 11012c2 correction -- verify that in the raw capture, not here.'
 
