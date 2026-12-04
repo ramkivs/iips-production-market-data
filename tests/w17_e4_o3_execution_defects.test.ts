@@ -67,8 +67,22 @@ describe('O3-RC-2: the script resolves environment variables correctly', () => {
   });
 
   it('reads the token and capture path through the environment provider', () => {
-    assert.ok(src.includes("[Environment]::GetEnvironmentVariable($TokenEnv, 'Process')"));
-    assert.ok(src.includes("[Environment]::GetEnvironmentVariable($CaptureEnv, 'Process')"));
+    // The exact form validated on the Windows host (Windows PowerShell 5.1). The no-scope
+    // overload searches Process, then User, then Machine.
+    assert.ok(
+      src.includes('$token = [string] [Environment]::GetEnvironmentVariable($TokenEnv)'),
+      'the token must be read via the provider, in the form exercised on the host'
+    );
+    assert.ok(
+      src.includes('$captureEnv = [string] [Environment]::GetEnvironmentVariable($CaptureEnv)'),
+      'the capture path must be read via the provider, in the form exercised on the host'
+    );
+  });
+
+  it('the resolved token is validated after lookup, so a null read still fails closed', () => {
+    const idx = src.indexOf('$token = [string] [Environment]::GetEnvironmentVariable($TokenEnv)');
+    const guard = src.indexOf('IsNullOrWhiteSpace($token)', idx);
+    assert.ok(idx > 0 && guard > idx, 'a failed lookup must still abort before any request');
   });
 });
 

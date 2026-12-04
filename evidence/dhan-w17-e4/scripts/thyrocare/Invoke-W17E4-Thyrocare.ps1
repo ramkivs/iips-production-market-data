@@ -204,7 +204,12 @@ Write-Head '03-daemon'
 # does not accept a variable for its name, so the expression yields $null and the script
 # reports "transport token missing" on a host where the credential IS present. Read the
 # named variable through the provider instead.
-$token = [string] ([Environment]::GetEnvironmentVariable($TokenEnv, 'Process'))
+#
+# The no-scope overload is deliberate: it is the exact form validated on the Windows
+# execution host (Windows PowerShell 5.1), which searches Process, then User, then Machine.
+# Do NOT "simplify" this back to the $env: form, and do not assume a scope argument is
+# portable to 5.1 without re-testing on the host.
+$token = [string] [Environment]::GetEnvironmentVariable($TokenEnv)
 if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Fail "$TokenEnv is not set in this session"
     Write-Note 'Set it in the SAME window before running this script.'
@@ -239,7 +244,7 @@ try {
 # -- 04 capture configuration (read-only) -----------------------------------------------------
 Write-Head '04-capture'
 
-$captureEnv = [string] ([Environment]::GetEnvironmentVariable($CaptureEnv, 'Process'))
+$captureEnv = [string] [Environment]::GetEnvironmentVariable($CaptureEnv)
 if ([string]::IsNullOrWhiteSpace($captureEnv)) {
     Write-Warn2 "$CaptureEnv is unset in this shell -- the request will succeed but the raw wire"
     Write-Note 'will be UNVERIFIABLE (VL-RAW-01 BLOCKED). Set it in the session that started the'
@@ -294,7 +299,7 @@ $markerLines = @(
     "vendorExclusive  : $($T.VendorExclToDate)",
     "captureDir       : $CaptureDir",
     "packageDir       : $PackageDir",
-    "captureEnvInShell: $([string]([Environment]::GetEnvironmentVariable($CaptureEnv, 'Process')))",
+    "captureEnvInShell: $([string][Environment]::GetEnvironmentVariable($CaptureEnv))",
     "issuedBy         : Invoke-W17E4-Thyrocare.ps1",
     '',
     'This marker is written BEFORE the request. Its presence forbids a second run against',
