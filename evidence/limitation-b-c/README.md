@@ -31,6 +31,30 @@ Only the sanitized JSON is publishable. **Never** publish the exact owner-bound 
 
 Operator evidence is **not** cryptographic attestation; interim artifact binding **does not** bind the running process (`bindsRunningProcess: false`) and is **not** the on-wire `ipdBuildOnWire` value. IRR consumption instructions are in the contract §7.
 
+> **Amendment 2026-12-04 (contract §12):** a deployment-scoped Principal risk-acceptance closure pathway exists alongside the technical criteria above. It preserves the actual technical results unaltered and never weakens the collectors or criteria. See the closure record below.
+
 ## Status at authoring
 
+> **Superseded 2026-12-04:** host evidence was collected operator-side (captures `fad04d28-59e6-4997-9cfc-da24790c04f6` and `42166240-1fbc-4719-beed-4e170ac6a8a6`), and the Principal recorded explicit acceptance and closure dispositions. See the closure record below. The authoring statement is preserved as history.
+
 No host evidence has been collected or published yet. The collectors and the build-identity stamping are implemented and unit-tested in the repository; host execution, reviewer sight and owner/PA dispositions are outstanding. No host verification or publication confirmation is fabricated.
+
+## Principal acceptance and closure record (2026-12-04)
+
+**Authority:** sole Principal / Product Owner / Program Authority / Administrator (@ramkivs), by explicit directive. **Primary record:** [`docs/integration/IPD-LIMITATION-B-C-PRINCIPAL-RISK-ACCEPTANCE-AND-CLOSURE-2026-12-04.md`](../../docs/integration/IPD-LIMITATION-B-C-PRINCIPAL-RISK-ACCEPTANCE-AND-CLOSURE-2026-12-04.md). **Contract pathway:** §12. **Issue:** #254 (closed with the acceptance record; its closure comment carries the merge commit and PR reference).
+
+**Declared deployment scope (acceptance void outside it):** single-user personal application; local, non-production; hosted exclusively on the Principal's current Windows laptop; no shared-host/multi-user; no production; no external approval required.
+
+**Capture `42166240-1fbc-4719-beed-4e170ac6a8a6`** — operator-held at `G:\IIPS-Evidence\limitation-b-c\42166240-1fbc-4719-beed-4e170ac6a8a6\`. Host results and hashes are **operator-reported**; Arena does not access the host and fabricates no host verification. The exact owner-bound capture is never published.
+
+| Limitation | Technical result (preserved) | Evidence SHA-256 (operator-reported) | Principal disposition |
+|---|---|---|---|
+| **B** | **NOT_CLOSED** — `daclRestrictsOtherPrincipals` FAIL (two allow ACEs for other non-admin principals); other three checks PASS | `65D517865847A1DFDCAB22211674F832BBC92373343E52F69E6D168036F85A1E` | **B ACCEPTED AND CLOSED — LOCAL SINGLE-USER NON-PRODUCTION SCOPE** |
+| **C** | **PASS — INTERIM** — `artifactDigestMatch` PASS, `noPostStartModification` PASS, 221 files, `bindsRunningProcess: false`, operator-attested, not cryptographic, not `ipdBuildOnWire` | `A9EE19D767AAF353553EBF234C6F4DDF8DE58C82AC218D30E808BB9794244573` | **C ACCEPTED AND CLOSED — INTERIM ARTIFACT PROVENANCE — LOCAL SINGLE-USER NON-PRODUCTION SCOPE** |
+
+**C commit alignment (accepted):** `buildIdentityCommit 204bca5c0513034507e35a3d1fafef22362f8502` vs `observedCommit 3a8fb107da5753ec8f5e933372a593ef28290554`. PR #259 changed zero `src/` files (GitHub compare `204bca5...3a8fb10` → exactly 5 files, `src_files: []`); compiled IPC output byte-identical; no rebuild required. The matching digests are **not** represented as proof the running process was built from `3a8fb10`, and are not running-process binding.
+
+**Retained for any expanded deployment:** restrictive-DACL enforcement (contract §6.1; plan Option B + §5 authority prerequisites) for B, and full running-process binding (contract §6.3) for C if stronger assurance is required. Neither acceptance carries over to multi-user, shared-host, production, or any other host.
+
+**Non-effects:** no endpoint/collector/pinning-test/`package.json` change; no rebuild, restart, migration, or re-import; **W11 execution not authorized**; IRR #690 W10 work unchanged (IRR-owned); OC-6/C6 and owner-binding-on-wire unchanged. Preserved observation: B reported exit 0 vs collector exit 3 on NOT_CLOSED — open host-record reconciliation item.
+
