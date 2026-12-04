@@ -118,9 +118,22 @@ try {
         $serverPid = [int] $spid
     }
 
-    $sec = $client.GetAccessControl([System.Security.AccessControl.AccessControlSections]::Access)
+    # Operator-verified correction (2026-12-04, capture fad04d28): retrieve the pipe
+    # ACL via the one-parameter PipesAclExtensions.GetAccessControl(PipeStream) API,
+    # called as a static extension method. The two-parameter
+    # GetAccessControl(AccessControlSections) instance overload is not reliable
+    # across PowerShell/.NET versions; the one-parameter extension returns the full
+    # PipeSecurity. This changes only the retrieval API, NOT the acceptance criteria.
+    $sec = [System.IO.Pipes.PipesAclExtensions]::GetAccessControl($client)
     $rules = $sec.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
     $currentUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # ACCEPTANCE CRITERIA — DO NOT WEAKEN. The allow-list is the current interactive
+    # user plus system/service/administrator principals ONLY. Everyone (S-1-1-0) and
+    # ANONYMOUS LOGON (S-1-5-7) are deliberately NOT allowed and must NEVER be added:
+    # an Allow ACE for either is an offending ACE and fails check (d). The
+    # 2026-12-04 host run (capture fad04d28) found exactly such a permissive default
+    # DACL (Everyone + ANONYMOUS LOGON Allow Read/Synchronize) and correctly returned
+    # FAIL / NOT_CLOSED. Closing B requires a restrictive pipe DACL, not a looser check.
     $allowedSids = @(
         $currentUserSid,
         'S-1-5-18',      # LocalSystem
