@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-C12-SCOPE-WITHDRAWAL-CORRECTION",
+  "revision": "2026-12-05.c12-scope-withdrawal-correction.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "recordedOn": "2026-12-05",
+  "title": "Scope decision correction and restatement — withdrawal of the intraday interval-coverage sub-requirement (C10 scope claim corrected)",
+  "authority": "Sole Principal / Product Owner / Program Authority — @ramkivs",
+  "humanReadableTwin": "docs/integration/DHAN-W17-C12-SCOPE-WITHDRAWAL-CORRECTION-2026-12-05.md",
+  "corrects": {
+    "record": "evidence/dhan-w17-e4/c12-scope-withdrawal-2026-12-05.json",
+    "humanReadable": "docs/integration/DHAN-W17-C12-SCOPE-WITHDRAWAL-2026-12-05.md",
+    "deliveredBy": "PR #262, merge commit e454e8c",
+    "extent": "The C10 scope claim only. The predecessor's substantive decision is reaffirmed, not overturned. The predecessor files themselves are NOT edited; correction is additive.",
+    "method": "Additive correction. The predecessor record remains in the repository unedited, as the accurate record of what it decided on 2026-12-05. This record narrows its expression."
+  },
+  "vendorRequestsByThisRecord": 0,
+  "quotaConsumed": 0,
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "dispositionUnchanged": "OBSERVED — WIRE VERIFIED — DAILY DATES CORROBORATED",
+  "promotion": "WITHHELD",
+
+  "resolutionOptions": {
+    "presentedTo": "Principal",
+    "options": [
+      "amend the #262 record to stop touching C10",
+      "leave #262 as-is and add a second record",
+      "keep #262 as-is with no further record"
+    ],
+    "selected": "amend the #262 record to stop touching C10",
+    "selectedArtifactForm": "new additive twin and human-readable record",
+    "interpretation": "The selected correction is delivered additively — as new dated artifacts cross-referencing the predecessor — so that nothing already merged is edited, while the C10 over-reach is explicitly superseded. Both selected constraints are satisfied simultaneously."
+  },
+
+  "theCorrection": {
+    "whatThePredecessorSaid": "The interval sub-requirement is withdrawn from the obligation AND the 'intervals beyond 1D' entry is withdrawn from C10.notMetFor; 'Only its intervals beyond 1D entry is withdrawn.'",
+    "whatIsEstablished": "The interval sub-requirement is withdrawn from the qualification OBLIGATION only. No C10 field is superseded. C10 is preserved unchanged in full, including notMetFor and the 'intervals beyond 1D' entry.",
+    "differenceInOneLine": "The predecessor's expression touched an artifact it should not have touched; its decision was right."
+  },
+
+  "whyTheDistinctionMatters": {
+    "c10NotMetForIs": "a record of OBSERVATION, not a statement of OBLIGATION",
+    "whatItSays": "as at 2026-12-03, coverage and provenance were not qualified for these four reasons",
+    "remainedTrue": true,
+    "whyRemovalWouldBeFalse": "Deleting 'intervals beyond 1D' from C10's findings would assert that on 2026-12-03 interval coverage was NOT a gap in coverage qualification. That is false: interval coverage genuinely was unobserved then and remains unobserved today.",
+    "distinction": "Withdrawing from the OBLIGATION says 'we no longer require it'. Removing from C10's FINDINGS would say 'we never lacked it'. Only the former is true.",
+    "precedent": "Same discipline as preserving the r2 failure unrewritten and the r1 record's supersedesNothing: true with amendment by cross-reference. A finding of 'not met' is not undone by deciding it no longer matters."
+  },
+
+  "intervalAxisStatus": {
+    "outsideQualificationScope": true,
+    "stillUnobserved": true,
+    "bothTrueSimultaneously": true,
+    "note": "The withdrawal is a SCOPE DECISION, not an attainment. Nothing here is evidence that intraday works, that the vendor supports it, or that the integration is nearer vendor qualification. It says only that the application does not need it.",
+    "intervals": ["5m", "1h", "1d"],
+    "everExercisedAgainstVendor": false
+  },
+
+  "decisionReaffirmed": {
+    "statement": "The investment application consumes daily data only. The inspected production consumers request '1d'. Intraday interval coverage is therefore outside the applicable qualification scope — it is not an attained capability, and it is not evidence of vendor qualification.",
+    "withdrawnFrom": ["W-17 vendor-qualification obligation"],
+    "notWithdrawnFrom": ["C12.whyStillNotMet", "C10.notMetFor", "any historical record"],
+    "declaredDeployment": {
+      "singleUser": true,
+      "localNonProduction": true,
+      "hostedOnPrincipalWindowsLaptopOnly": true,
+      "multiUser": false,
+      "production": false
+    },
+    "scopeGuard": "Void if the application acquires an intraday consumer (live quote path, momentum-signal or execution-timing feature) or any multi-user, shared-host or production deployment. Such a change re-opens intraday interval qualification in full."
+  },
+
+  "basis": {
+    "method": "Read-only repository inspection of src/",
+    "observation": "Every production consumer requests '1d'. No non-test application path requests an intraday interval.",
+    "evidence": [
+      { "path": "src/d114/cm_udiff_parser.ts:318", "nature": "PRODUCTION_CONSUMER", "detail": "interval: '1d'" },
+      { "path": "src/d114/legacy_bhavcopy_parser.ts:225", "nature": "PRODUCTION_CONSUMER", "detail": "interval: '1d'" },
+      { "path": "src/contracts/d02_ohlcv.ts:11", "nature": "DECLARATION_ONLY", "detail": "CandleInterval declares '1m'|'5m'|'15m'|'1h'|'1d'|'1w'|'1M' — type surface, no consumer" },
+      { "path": "src/providers/dhan/dhan_historical_dto.ts:22-24", "nature": "VALIDATION_ALLOWLIST_ONLY", "detail": "DHAN_SUPPORTED_HISTORICAL_INTERVALS — not a requesting consumer" },
+      { "path": "src/persistence, src/portfolio, src/reporting", "nature": "NO_OCCURRENCE", "detail": "no '1m'/'5m'/'15m'/'1h' occurrence" }
+    ],
+    "corroboration": "Every W-17 request ever executed used interval \"1D\"."
+  },
+
+  "supersession": {
+    "scope": "ONE CLAIM ONLY",
+    "supersedes": [
+      {
+        "target": "c12-scope-withdrawal-2026-12-05.json — supersession.supersedes[] entry targeting C10.notMetFor",
+        "text": "attempt3-acceptance-2026-12-03.json — C10.notMetFor entry 'intervals beyond 1D'; withdrawn as a qualification requirement; entry preserved verbatim in the historical record",
+        "effect": "SUPERSEDED. No C10 field is superseded. The 'intervals beyond 1D' entry remains in C10.notMetFor exactly as recorded on 2026-12-03."
+      },
+      {
+        "target": "DHAN-W17-C12-SCOPE-WITHDRAWAL-2026-12-05.md §3.1 bullet 2",
+        "effect": "SUPERSEDED — the C10.notMetFor withdrawal bullet is struck."
+      },
+      {
+        "target": "DHAN-W17-C12-SCOPE-WITHDRAWAL-2026-12-05.md §3.2 bullet 2",
+        "text": "C10 remains PARTIALLY_MET. Only its intervals beyond 1D entry is withdrawn; adjustment basis, repeat-read revision, and windows beyond 2 sessions remain.",
+        "effect": "SUPERSEDED — restated as: C10 remains PARTIALLY_MET and is preserved unchanged in full; no entry is withdrawn."
+      },
+      {
+        "target": "DHAN-W17-C12-SCOPE-WITHDRAWAL-2026-12-05.md §6 table row 'Revision / retention / adjustment (C10b)' and §2 references implying C10 was partially superseded",
+        "effect": "SUPERSEDED for the C10-scope implication only; every other statement in the predecessor stands."
+      }
+    ],
+    "doesNotSupersede": [
+      "The predecessor's decision to withdraw intraday interval coverage from the qualification obligation — REAFFIRMED in full",
+      "C12 status NOT_MET",
+      "C12's four whyStillNotMet reasons, including the interval reason",
+      "C10 status PARTIALLY_MET",
+      "C10.notMetFor and every entry within it",
+      "C10b OPEN status",
+      "C9 assignment to D01",
+      "C10a accepted provider limitation status",
+      "qualification NOT_VENDOR_QUALIFIED",
+      "disposition OBSERVED — WIRE VERIFIED — DAILY DATES CORROBORATED",
+      "any historical result, digest, or acceptance finding",
+      "any validator, check, schema, writer, or test"
+    ]
+  },
+
+  "preservedExactly": {
+    "C12": {
+      "definition": "Vendor qualification attained",
+      "status": "NOT_MET",
+      "whyStillNotMetIntact": true,
+      "reasonCount": 4,
+      "intervalReasonRetained": "Intervals other than 1D (5m, 1h, 1d) have no observed request/response pair.",
+      "note": "Remains a factually accurate statement about what has been observed. Withdrawn from the obligation, not from the findings."
+    },
+    "C10": {
+      "definition": "Historical coverage and provenance qualified",
+      "status": "PARTIALLY_MET",
+      "notMetForUnchanged": ["adjustment basis", "repeat-read revision", "intervals beyond 1D", "windows beyond 2 sessions"],
+      "anyFieldSuperseded": false
+    },
+    "C10b": { "status": "OPEN", "changedByThisRecord": false },
+    "C9": { "assignment": "D01", "changedByThisRecord": false },
+    "C10a": { "status": "ACCEPTED_PROVIDER_LIMITATION", "changedByThisRecord": false }
+  },
+
+  "remainingLimitations": {
+    "C10a": {
+      "criterion": "providerResponseTimestamp available for vendor-side latency measurement",
+      "status": "ACCEPTED_PROVIDER_LIMITATION",
+      "detail": "providerResponseTimestamp is NOT_DECLARED on every Dhan response observed. The vendor supplies no publication timestamp, so vendor-side availability cannot be measured.",
+      "closableByRepeatRequest": false,
+      "consequence": "Any freshness figure derived without it measures our own retrieval lag and must never be attributed to vendor latency.",
+      "changedByThisRecord": false
+    },
+    "C10b": {
+      "criterion": "Vendor revision, retention and adjustment behaviour",
+      "status": "OPEN",
+      "detail": "revision.state is BASELINE with priorContentDigest null on every observation; the UNCHANGED -> REVISED path has never executed against real data. isAdjusted is reported false but never validated against a known corporate action. Only two consecutive sessions have ever been observed.",
+      "requires": "a second observation of an already-observed window, preferably spanning a known corporate action",
+      "changedByThisRecord": false
+    },
+    "C9": {
+      "criterion": "dailyFreshness is a successful freshness qualification",
+      "status": "CRITERION_SUPERSEDED",
+      "assignment": "D01",
+      "reason": "For a completed historical window ageSeconds = completedTradingDays * 86400 exceeds the 2x suppression bound by construction, so UNAVAILABLE is arithmetic, not measurement. The criterion cannot vary and cannot be met.",
+      "affirmativeResultRequires": "a live D01 quote-path observation in an open session returning GOOD",
+      "changedByThisRecord": false
+    }
+  },
+
+  "explicitlyOutOfScope": [
+    "vendor qualification status change (none)",
+    "integration promotion (none)",
+    "provider requests (0 issued, quota 0)",
+    "alteration of historical acceptance evidence (none — zero pre-existing records modified)",
+    "W-18 or any other qualification work (untouched)",
+    "any claim of attained intraday capability (none)"
+  ],
+
+  "verification": {
+    "attempt3AcceptanceJsonUnmodified": true,
+    "tradedSessionEvidenceStatusUnmodified": true,
+    "predecessorRecordUnedited": true,
+    "c12StillNotMetAllReasonsIntact": true,
+    "c10StillPartiallyMetNotMetForIntact": true,
+    "c10bStillOpen": true,
+    "c9StillAssignedToD01": true,
+    "qualificationStillNotVendorQualified": true,
+    "pinningTest": "tests/dhan_w17_attempt3_acceptance.test.ts — 17/17 pass, unmodified",
+    "w17Suites": "275 pass / 1 fail — the single failure is pre-existing, see preExistingFailure",
+    "buildTsc": "exit 0",
+    "gitDiffCheck": "clean",
+    "filesAdded": 2,
+    "filesModified": 0
+  },
+
+  "preExistingFailure": {
+    "test": "dhan_w17_preparation_package → 'generated output directories are git-ignored, not committed'",
+    "cause": "evidence/dhan-w17-e4/observations/raw-exchanges/raw-exchange-9c561e7f-f8c9-4c67-b5ce-e31e49670efb-e2.json is tracked, committed by 6f1f312 with the attempt3-r3 evidence; the test asserts nothing under that path is tracked",
+    "reproducedOnPristineMain": true,
+    "reproductionMethod": "stashed this change and re-ran on origin/main: identical 66 pass / 1 fail",
+    "causedByThisRecord": false,
+    "addressedHere": false,
+    "whyNot": "resolving it means untracking evidence a completed review relied upon, which is a separate decision"
+  },
+
+  "evidenceIntegrity": {
+    "historicalEvidenceModified": false,
+    "priorDispositionsRewritten": false,
+    "vendorStatusPreserved": "NOT_VENDOR_QUALIFIED",
+    "noFabricatedObservation": true,
+    "additiveOnly": true
+  }
+}
