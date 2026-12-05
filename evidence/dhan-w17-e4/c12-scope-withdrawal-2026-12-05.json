@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-C12-SCOPE-WITHDRAWAL",
+  "revision": "2026-12-05.c12-scope-withdrawal.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "recordedOn": "2026-12-05",
+  "title": "Scope decision — withdrawal of intraday interval qualification from W-17 vendor-qualification obligations",
+  "authority": "Sole Principal / Product Owner / Program Authority — @ramkivs",
+  "humanReadableTwin": "docs/integration/DHAN-W17-C12-SCOPE-WITHDRAWAL-2026-12-05.md",
+  "vendorRequestsByThisRecord": 0,
+  "quotaConsumed": 0,
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "dispositionUnchanged": "OBSERVED — WIRE VERIFIED — DAILY DATES CORROBORATED",
+  "promotion": "WITHHELD",
+
+  "terminologyCorrection": {
+    "whyRecorded": "The shorthand 'C12' used in review conversation has been read as 'interval coverage'. In the acceptance record it is not. This block pins the distinction so the withdrawal cannot be mistaken for a closure.",
+    "c12_actualDefinition": "Vendor qualification attained",
+    "c12_status": "NOT_MET",
+    "c10_actualDefinition": "Historical coverage and provenance qualified",
+    "c10_status": "PARTIALLY_MET",
+    "intervalCoverageIs": "one of four reasons within C12.whyStillNotMet, and one of four entries in C10.notMetFor — a sub-requirement, not a criterion",
+    "therefore": "This record withdraws the interval-coverage SUB-REQUIREMENT. C12 and C10 are otherwise untouched and neither is satisfied by this record."
+  },
+
+  "decision": {
+    "statement": "The investment application consumes daily data; no non-test application path requests intraday intervals; intraday capability is therefore outside the required qualification scope.",
+    "withdrawn": ["5m", "1h", "1d"],
+    "withdrawnFrom": ["W-17 vendor-qualification obligation"],
+    "declaredDeployment": {
+      "singleUser": true,
+      "localNonProduction": true,
+      "hostedOnPrincipalWindowsLaptopOnly": true,
+      "multiUser": false,
+      "production": false
+    },
+    "scopeGuard": "Void if the application acquires an intraday consumer (live quote path, momentum/execution-timing feature) or any multi-user, shared-host or production deployment. Such a change re-opens intraday interval qualification in full."
+  },
+
+  "basis": {
+    "method": "Read-only repository inspection of src/ at decision time",
+    "observation": "No non-test application path requests an intraday interval.",
+    "evidence": [
+      {
+        "path": "src/contracts/d02_ohlcv.ts:11",
+        "nature": "DECLARATION_ONLY",
+        "detail": "CandleInterval declares '1m' | '5m' | '15m' | '1h' | '1d' | '1w' | '1M' — a type surface, no consumer"
+      },
+      {
+        "path": "src/providers/dhan/dhan_historical_dto.ts:22-24",
+        "nature": "VALIDATION_ALLOWLIST_ONLY",
+        "detail": "DhanHistoricalInterval / DHAN_SUPPORTED_HISTORICAL_INTERVALS declare 1m, 5m, 15m, 1h, 1D — not a requesting consumer"
+      },
+      {
+        "path": "src/d114/cm_udiff_parser.ts:318",
+        "nature": "CONSUMER",
+        "detail": "interval: '1d'"
+      },
+      {
+        "path": "src/d114/legacy_bhavcopy_parser.ts:225",
+        "nature": "CONSUMER",
+        "detail": "interval: '1d'"
+      },
+      {
+        "path": "src/persistence, src/portfolio, src/reporting",
+        "nature": "NO_OCCURRENCE",
+        "detail": "no '5m' / '1h' / '1m' / '15m' occurrence"
+      }
+    ],
+    "corroboration": "Every W-17 request ever executed used interval \"1D\"."
+  },
+
+  "supersession": {
+    "scope": "NARROW_AND_EXPLICIT — disposition only, for the declared deployment",
+    "supersedes": [
+      {
+        "target": "attempt3-acceptance-2026-12-03.json — C12.whyStillNotMet[0]",
+        "text": "Intervals other than 1D (5m, 1h, 1d) have no observed request/response pair.",
+        "effect": "withdrawn as a qualification requirement; text preserved verbatim in the historical record"
+      },
+      {
+        "target": "attempt3-acceptance-2026-12-03.json — C10.notMetFor entry 'intervals beyond 1D'",
+        "effect": "withdrawn as a qualification requirement; entry preserved verbatim in the historical record"
+      },
+      {
+        "target": "DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md §11",
+        "text": "C12 — vendor qualification additionally requires interval coverage beyond 1D",
+        "effect": "withdrawn as a qualification requirement; document preserved unaltered"
+      }
+    ],
+    "doesNotSupersede": [
+      "C12 status NOT_MET",
+      "C10 status PARTIALLY_MET",
+      "qualification NOT_VENDOR_QUALIFIED",
+      "disposition OBSERVED — WIRE VERIFIED — DAILY DATES CORROBORATED",
+      "any historical result, digest, or acceptance finding",
+      "any validator, check, schema, writer, or test"
+    ]
+  },
+
+  "historicalIntegrity": {
+    "hierarchicalSupersession": "This record amends by addition, not by rewrite. Historical records keep their original text because that text accurately described the state at the time of writing.",
+    "whyNotAmended": "Deleting the interval reason from C12.whyStillNotMet would falsify the record — interval coverage genuinely was unobserved and genuinely did block qualification on 2026-12-03 — and would destroy the audit trail explaining why C12 was NOT_MET.",
+    "precedent": "Follows the r1 acceptance record's own practice (supersedesNothing: true; amendment by cross-reference only).",
+    "filesModified": [],
+    "filesModifiedNote": "Zero pre-existing records are modified by this change. Only two files are ADDED (this twin and its human-readable counterpart)."
+  },
+
+  "remainingLimitations": {
+    "C9": {
+      "criterion": "dailyFreshness is a successful freshness qualification",
+      "status": "CRITERION_SUPERSEDED",
+      "assignment": "D01",
+      "reason": "For a completed historical window ageSeconds = completedTradingDays * 86400 exceeds the 2x suppression bound by construction, so UNAVAILABLE is arithmetic, not measurement. The criterion cannot vary and cannot be met.",
+      "affirmativeResultRequires": "a live D01 quote-path observation in an open session returning GOOD — the D01 clock-skew acceptance case",
+      "changedByThisRecord": false
+    },
+    "C10a": {
+      "criterion": "providerResponseTimestamp available for vendor-side latency measurement",
+      "status": "ACCEPTED_PROVIDER_LIMITATION",
+      "detail": "providerResponseTimestamp is NOT_DECLARED on every Dhan response observed. The vendor supplies no publication timestamp, so vendor-side availability cannot be measured.",
+      "closableByRepeatRequest": false,
+      "consequence": "Any freshness figure derived without it measures our own retrieval lag and must never be attributed to vendor latency.",
+      "changedByThisRecord": false
+    },
+    "C10b": {
+      "criterion": "Vendor revision, retention and adjustment behaviour",
+      "status": "OPEN",
+      "detail": "revision.state is BASELINE with priorContentDigest null on every observation; the UNCHANGED -> REVISED path has never executed against real data. isAdjusted is reported false but never validated against a known corporate action. Only two consecutive sessions have ever been observed.",
+      "requires": "a second observation of an already-observed window, preferably spanning a known corporate action",
+      "changedByThisRecord": false
+    }
+  },
+
+  "explicitlyOutOfScope": [
+    "W-18 — vendor per-request depth limit and chunking; untouched, remains as recorded in the roadmap",
+    "any other qualification work",
+    "vendor requests (0 issued)",
+    "calendar changes (none)",
+    "validator, schema, writer or test changes (none)",
+    "disposition or qualification promotion (none)"
+  ],
+
+  "observedNotActedUpon": "For a long-horizon investment application, the vendor's real historical depth limit (W-18) is a more consequential unqualified dimension than intraday intervals ever were: DHAN_MAX_HISTORICAL_WINDOW_DAYS = 365 * 5 is a local guard that has never been observed as a vendor limit, and no chunking exists. Recorded here for the reader; deliberately not acted upon in this change.",
+
+  "closureEffect": {
+    "obligationsReduced": ["interval coverage beyond 1D"],
+    "obligationsUnchanged": [
+      "daily (1D) wire contract — qualified 23/0/0",
+      "C11 dates confirmed as traded sessions — MET",
+      "C10a provider limitation",
+      "C10b revision/retention/adjustment — OPEN",
+      "C9 dailyFreshness — assigned to D01"
+    ],
+    "w17StillRequires": [
+      "C10b evidenced by observation",
+      "C10a formally accepted as a standing provider limitation"
+    ],
+    "qualificationStillWithheld": true
+  },
+
+  "verification": {
+    "noNonTestIntradayConsumer": true,
+    "attempt3AcceptanceJsonUnmodified": true,
+    "tradedSessionEvidenceStatusUnmodified": true,
+    "priorAcceptanceDocsUnmodified": true,
+    "c12StillNotMetInHistoricalRecord": true,
+    "qualificationStillNotVendorQualified": true,
+    "pinningTest": "tests/dhan_w17_attempt3_acceptance.test.ts — 17/17 pass, unmodified",
+    "w17Suites": "276 assertions, 0 failures",
+    "buildTsc": "exit 0",
+    "gitDiffCheck": "clean"
+  },
+
+  "evidenceIntegrity": {
+    "historicalEvidenceModified": false,
+    "priorDispositionsRewritten": false,
+    "vendorStatusPreserved": "NOT_VENDOR_QUALIFIED",
+    "noFabricatedObservation": true
+  }
+}
