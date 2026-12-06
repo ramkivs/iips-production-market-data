@@ -973,4 +973,116 @@ describe('W04 mapping 2 (IPD-IRR-IDENTITY-EXPORT-MAPPING-2) & delivery scope', (
       assert.ok(res.report.refusals.some((r) => r.code === expectedCode), `${label}: expected ${expectedCode}, got ${JSON.stringify(res.report.refusals)}`);
     }
   });
+
+  it('IIX-74: Order 7 enforces excludedStatutoryIsins (BANKBARODA) and preListingUPrefixIsins (JPL) fail-closed', () => {
+    const fakeSha = 'b'.repeat(64);
+    const baseEntries = [
+      { isin: 'INE009A01021', cin: 'L85110KA1981PLC013115', sourceRef: 'REL-1' },
+      { isin: 'INE0BJO01010', cin: 'U72900GJ2019PLC110816', sourceRef: 'JPL post-IPO Q2 FY27' },
+    ];
+
+    // Valid: BANKBARODA excluded from entries, JPL carries verbatim U-prefix CIN
+    const ok = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: ['INE009A01021', 'INE028A01039', 'INE0BJO01010'],
+      issuerKeySupplement: {
+        sha256: fakeSha,
+        schemaVersion: 'IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1',
+        sourceLabel: 'order7-check',
+        entries: baseEntries,
+        excludedStatutoryIsins: ['INE028A01039'],
+        preListingUPrefixIsins: ['INE0BJO01010'],
+      },
+      acceptedWithheld: 2,
+    });
+    assert.equal(ok.report.result, 'PASS', JSON.stringify(ok.report.refusals));
+    const roster = JSON.parse(ok.artifacts!.files['eligible-roster.json']!) as {
+      issuers: Array<{ equityIsin: string; issuerId: string; cin: string | null; issuerKeyBasis: string }>;
+    };
+    const byIsin = new Map(roster.issuers.map((i) => [i.equityIsin, i]));
+    assert.deepEqual(byIsin.get('INE028A01039')?.issuerId, 'IN:EQISIN:INE028A01039');
+    assert.equal(byIsin.get('INE028A01039')?.cin, null);
+    assert.equal(byIsin.get('INE028A01039')?.issuerKeyBasis, 'EQUITY_ISIN');
+    assert.equal(byIsin.get('INE0BJO01010')?.issuerId, 'IN:CIN:U72900GJ2019PLC110816');
+    assert.equal(byIsin.get('INE0BJO01010')?.cin, 'U72900GJ2019PLC110816');
+
+    const refusedCases: Array<[string, Record<string, unknown>, string]> = [
+      [
+        'statutory BANKBARODA assigned synthetic CIN',
+        {
+          entries: [...baseEntries, { isin: 'INE028A01039', cin: 'L98097MH2016PLC861113', sourceRef: 'err' }],
+          excludedStatutoryIsins: ['INE028A01039'],
+        },
+        'SUPPLEMENT_ENTRY_INVALID',
+      ],
+      [
+        'pre-listing JPL mutated to fabricated L-prefix CIN',
+        {
+          entries: [
+            baseEntries[0],
+            { isin: 'INE0BJO01010', cin: 'L72900GJ2019PLC110816', sourceRef: 'inferred-L' },
+          ],
+          preListingUPrefixIsins: ['INE0BJO01010'],
+        },
+        'SUPPLEMENT_ENTRY_INVALID',
+      ],
+      [
+        'preListingUPrefixIsins entry missing from entries',
+        {
+          entries: [baseEntries[0]],
+          preListingUPrefixIsins: ['INE0BJO01010'],
+        },
+        'SUPPLEMENT_ENTRY_INVALID',
+      ],
+      [
+        'overlap between excludedStatutoryIsins and preListingUPrefixIsins',
+        {
+          entries: [baseEntries[0]],
+          excludedStatutoryIsins: ['INE028A01039'],
+          preListingUPrefixIsins: ['INE028A01039'],
+        },
+        'SUPPLEMENT_MALFORMED',
+      ],
+      [
+        'non-array excludedStatutoryIsins',
+        {
+          entries: baseEntries,
+          excludedStatutoryIsins: 'INE028A01039',
+        },
+        'SUPPLEMENT_MALFORMED',
+      ],
+      [
+        'duplicate ISIN in preListingUPrefixIsins',
+        {
+          entries: baseEntries,
+          preListingUPrefixIsins: ['INE0BJO01010', 'INE0BJO01010'],
+        },
+        'SUPPLEMENT_MALFORMED',
+      ],
+    ];
+    for (const [label, suppOverrides, expectedCode] of refusedCases) {
+      const res = buildIrrIdentitySources({
+        masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+        masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+        mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+        deliveryScope: 'PORTFOLIO_SUBSET',
+        scopeIsins: ['INE009A01021', 'INE028A01039', 'INE0BJO01010'],
+        issuerKeySupplement: {
+          sha256: fakeSha,
+          schemaVersion: 'IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1',
+          sourceLabel: 'order7-check',
+          ...suppOverrides,
+        },
+        acceptedWithheld: 2,
+      });
+      assert.equal(res.report.result, 'REFUSED', label);
+      assert.ok(
+        res.report.refusals.some((r) => r.code === expectedCode),
+        `${label}: expected ${expectedCode}, got ${JSON.stringify(res.report.refusals)}`,
+      );
+    }
+  });
 });

@@ -210,6 +210,10 @@ export interface IssuerKeySupplementInput {
   readonly schemaVersion?: unknown;
   readonly sourceLabel?: unknown;
   readonly entries?: unknown;
+  /** Optional list of statutory-exempt ISINs (e.g. `BANKBARODA`) that must NOT carry a CIN in `entries`. */
+  readonly excludedStatutoryIsins?: unknown;
+  /** Optional list of pre-listing `U`-prefix ISINs (e.g. `JPL`) that must carry a `U`-prefix CIN in `entries`. */
+  readonly preListingUPrefixIsins?: unknown;
 }
 
 export interface SectorMappingSupplementEntry {
@@ -783,6 +787,76 @@ function parseSupplement(input: IssuerKeySupplementInput, refusals: Refusal[]): 
     cinByIsin.set(isin, cin);
     isinByCin.set(cin, isin);
   });
+
+  const excludedStatutory = new Set<string>();
+  if (input.excludedStatutoryIsins !== undefined) {
+    if (!Array.isArray(input.excludedStatutoryIsins)) {
+      refusals.push({
+        code: 'SUPPLEMENT_MALFORMED',
+        detail: 'excludedStatutoryIsins must be an array of valid ISINs when declared',
+      });
+      failed = true;
+    } else {
+      for (const rawIsin of input.excludedStatutoryIsins) {
+        if (!isValidIsin(rawIsin) || excludedStatutory.has(rawIsin)) {
+          refusals.push({
+            code: 'SUPPLEMENT_MALFORMED',
+            detail: 'excludedStatutoryIsins contains an invalid or duplicate ISIN',
+          });
+          failed = true;
+          continue;
+        }
+        excludedStatutory.add(rawIsin);
+        if (cinByIsin.has(rawIsin)) {
+          refusals.push({
+            code: 'SUPPLEMENT_ENTRY_INVALID',
+            detail: `ISIN ${rawIsin} is declared in excludedStatutoryIsins and must not be assigned an MCA CIN`,
+          });
+          failed = true;
+        }
+      }
+    }
+  }
+
+  const preListingUPrefix = new Set<string>();
+  if (input.preListingUPrefixIsins !== undefined) {
+    if (!Array.isArray(input.preListingUPrefixIsins)) {
+      refusals.push({
+        code: 'SUPPLEMENT_MALFORMED',
+        detail: 'preListingUPrefixIsins must be an array of valid ISINs when declared',
+      });
+      failed = true;
+    } else {
+      for (const rawIsin of input.preListingUPrefixIsins) {
+        if (!isValidIsin(rawIsin) || preListingUPrefix.has(rawIsin)) {
+          refusals.push({
+            code: 'SUPPLEMENT_MALFORMED',
+            detail: 'preListingUPrefixIsins contains an invalid or duplicate ISIN',
+          });
+          failed = true;
+          continue;
+        }
+        preListingUPrefix.add(rawIsin);
+        if (excludedStatutory.has(rawIsin)) {
+          refusals.push({
+            code: 'SUPPLEMENT_MALFORMED',
+            detail: `ISIN ${rawIsin} cannot appear in both excludedStatutoryIsins and preListingUPrefixIsins`,
+          });
+          failed = true;
+          continue;
+        }
+        const assignedCin = cinByIsin.get(rawIsin);
+        if (assignedCin === undefined || !assignedCin.startsWith('U')) {
+          refusals.push({
+            code: 'SUPPLEMENT_ENTRY_INVALID',
+            detail: `ISIN ${rawIsin} is declared in preListingUPrefixIsins and must carry a verbatim U-prefix CIN in entries`,
+          });
+          failed = true;
+        }
+      }
+    }
+  }
+
   if (failed) return null;
   return { cinByIsin, sourceLabel: asTrimmedString(input.sourceLabel), entries: cinByIsin.size };
 }

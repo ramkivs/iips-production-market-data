@@ -686,4 +686,198 @@ describe('W12 Governed CIN Overlay & L1-L4 Classification Remediation', () => {
       assert.ok(!src.includes("'node:") && !src.includes('"node:'), `${rel} must remain browser-safe (zero node: imports)`);
     }
   });
+
+  it('W12-10: Order 7 enforces fail-closed specialIssuerTreatment validation and exact W04 Mapping-2 + P7 outputs for all 6 target issuers', () => {
+    const clone = (sym: string): W12GovernedOverlayRecordV1 => {
+      const rec = getW12OverlayRecordBySymbol(sym);
+      assert.ok(rec, `missing overlay record for ${sym}`);
+      return JSON.parse(JSON.stringify(rec)) as W12GovernedOverlayRecordV1;
+    };
+
+    // Baseline: all 7 specialIssuerTreatment records pass validateW12OverlayRecord
+    const withSpecial = D05_W12_OVERLAY_RECORDS.filter((r) => r.specialIssuerTreatment !== undefined);
+    assert.equal(withSpecial.length, 7);
+    for (const rec of withSpecial) {
+      const check = validateW12OverlayRecord(rec);
+      assert.equal(check.isValid, true, `${rec.nseSymbol}: ${JSON.stringify(check.errors)}`);
+    }
+
+    // Fail-closed mutations on specialIssuerTreatment
+    const invalidCases: Array<[string, W12GovernedOverlayRecordV1, string]> = [
+      [
+        'isEligibilityFailure mutated to true',
+        (() => {
+          const r = clone('GEEKAYWIRE');
+          (r.specialIssuerTreatment as { isEligibilityFailure: unknown }).isEligibilityFailure = true;
+          return r;
+        })(),
+        'INVALID_SPECIAL_TREATMENT',
+      ],
+      [
+        'ASKAUTOLTD drops canonical ISIN: prefix on rawBrokerSecurityId',
+        (() => {
+          const r = clone('ASKAUTOLTD');
+          (r.specialIssuerTreatment as { rawBrokerSecurityId: string }).rawBrokerSecurityId = 'INE491J01022:B';
+          return r;
+        })(),
+        'INVALID_SPECIAL_TREATMENT',
+      ],
+      [
+        'ASKAUTOLTD rewrites authoritativeSeries to B',
+        (() => {
+          const r = clone('ASKAUTOLTD');
+          (r.specialIssuerTreatment as { authoritativeSeries: string }).authoritativeSeries = 'B';
+          return r;
+        })(),
+        'SPECIAL_TREATMENT_LISTING_MISMATCH',
+      ],
+      [
+        'GEEKAYWIRE flips bseExclusionRetained to false',
+        (() => {
+          const r = clone('GEEKAYWIRE');
+          (r.specialIssuerTreatment as { bseExclusionRetained: boolean }).bseExclusionRetained = false;
+          return r;
+        })(),
+        'INVALID_SPECIAL_TREATMENT',
+      ],
+      [
+        'GRAUWEIL nseListingStatus contradicts classification.nseListingStatusOnQuote',
+        (() => {
+          const r = clone('GRAUWEIL');
+          (r.specialIssuerTreatment as { nseListingStatus: string }).nseListingStatus = 'Listed';
+          return r;
+        })(),
+        'SPECIAL_TREATMENT_LISTING_MISMATCH',
+      ],
+      [
+        'RATEGAIN wrong supersedesPaFlag',
+        (() => {
+          const r = clone('RATEGAIN');
+          (r.specialIssuerTreatment as { supersedesPaFlag: string }).supersedesPaFlag = 'mcaExemptionIsins';
+          return r;
+        })(),
+        'INVALID_SPECIAL_TREATMENT',
+      ],
+      [
+        'BANKBARODA assigned synthetic CIN',
+        (() => {
+          const r = clone('BANKBARODA');
+          (r.cinGovernance as { verifiedCin: string | null }).verifiedCin = 'L98097MH2016PLC861113';
+          return r;
+        })(),
+        'CONFLICTING_STATUTORY_CIN',
+      ],
+      [
+        'JPL mutated to inferred L-prefix CIN',
+        (() => {
+          const r = clone('JPL');
+          (r.cinGovernance as { verifiedCin: string | null }).verifiedCin = 'L72900GJ2019PLC110816';
+          return r;
+        })(),
+        'PRE_LISTING_PREFIX_MISMATCH',
+      ],
+      [
+        'malformed authoritativeListingId',
+        (() => {
+          const r = clone('JPL');
+          (r.specialIssuerTreatment as { authoritativeListingId: string }).authoritativeListingId = 'NSE:JPL:EQ';
+          return r;
+        })(),
+        'INVALID_SPECIAL_TREATMENT',
+      ],
+    ];
+    for (const [label, mutated, expectedCode] of invalidCases) {
+      const check = validateW12OverlayRecord(mutated);
+      assert.equal(check.isValid, false, `${label}: expected invalid`);
+      assert.ok(
+        check.anomalyCodes.includes(expectedCode),
+        `${label}: expected ${expectedCode}, got ${JSON.stringify(check.anomalyCodes)}`
+      );
+    }
+
+    // End-to-end W04 Mapping-2 + P7 corroboration for all 6 Order 7 issuers (incl. excludedStatutoryIsins & preListingUPrefixIsins)
+    const sm = getGovernedAuthenticatedSecurityMaster();
+    const suppDir = resolve(ROOT, 'evidence/integration/w12-governed-overlay-2026-12-06');
+    const supp64Raw = readFileSync(resolve(suppDir, 'w12_irr_issuer_key_supplement_v1.json'));
+    const supp64 = JSON.parse(supp64Raw.toString('utf8'));
+    const supp3Raw = readFileSync(resolve(suppDir, 'w12_irr_issuer_key_supplement_odr3_v1.json'));
+    const supp3 = JSON.parse(supp3Raw.toString('utf8'));
+    const suppSecRaw = readFileSync(resolve(suppDir, 'w12_irr_sector_mapping_supplement_v1.json'));
+    const suppSec = JSON.parse(suppSecRaw.toString('utf8'));
+    const p7Raw = readFileSync(resolve(ROOT, 'evidence/dhan-p7/qualification-manifest.json'));
+    const p7 = JSON.parse(p7Raw.toString('utf8'));
+    const isins65 = D05_W12_OVERLAY_RECORDS.map((r) => r.isin);
+
+    const res = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: sm.sourceRevision!,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      p7: { sha256: sha256Hex(p7Raw), generatedAtUtc: p7.generatedAtUtc ?? null, records: p7.records },
+      issuerKeySupplement: { ...supp64, sha256: sha256Hex(supp64Raw) },
+      sectorMappingSupplement: { ...suppSec, sha256: sha256Hex(suppSecRaw) },
+      requiredIsins: isins65,
+      acceptedWithheld: 2,
+    });
+    assert.equal(res.report.result, 'PASS', JSON.stringify(res.report.refusals));
+    assert.equal(res.report.p7Corroboration?.qualifiedRecords, 4680);
+    assert.equal(res.report.p7Corroboration?.nseSeriesOther, 0);
+    assert.equal(res.report.p7Corroboration?.bseScripCodeDiffers, 0);
+    assert.equal(res.report.coverage.listings.bse.nseOnlyInScope, 1);
+    assert.equal(res.report.coverage.listings.bse.exported, 0);
+
+    const roster = JSON.parse(res.artifacts!.files['eligible-roster.json']!) as {
+      issuers: Array<{ equityIsin: string; issuerId: string; cin: string | null; issuerKeyBasis: string; sector: string | null; status: string }>;
+      securities: Array<{ isin: string; securityId: string; issuerId: string; status: string }>;
+    };
+    const lmap = JSON.parse(res.artifacts!.files['listing-map.json']!) as {
+      entries: Array<{ listingId: string; securityId: string; issuerId: string; exchange: string; symbol: string; series: string; effectiveFrom: string }>;
+    };
+    const issuerByIsin = new Map(roster.issuers.map((i) => [i.equityIsin, i]));
+    const secByIsin = new Map(roster.securities.map((s) => [s.isin, s]));
+    const lstBySec = new Map(lmap.entries.map((l) => [l.securityId, l]));
+
+    const expectedSix = [
+      { sym: 'ASKAUTOLTD', isin: 'INE491J01022', issuerId: 'IN:CIN:L34300DL1988PLC030342', cin: 'L34300DL1988PLC030342', basis: 'CIN', effFrom: '2023-11-15' },
+      { sym: 'GEEKAYWIRE', isin: 'INE669X01032', issuerId: 'IN:CIN:L63000TG1989PLC010271', cin: 'L63000TG1989PLC010271', basis: 'CIN', effFrom: '2020-03-06' },
+      { sym: 'GRAUWEIL', isin: 'INE266D01021', issuerId: 'IN:CIN:L74999MH1957PLC010975', cin: 'L74999MH1957PLC010975', basis: 'CIN', effFrom: '2026-04-20' },
+      { sym: 'RATEGAIN', isin: 'INE0CLI01024', issuerId: 'IN:CIN:L72900DL2012PLC244966', cin: 'L72900DL2012PLC244966', basis: 'CIN', effFrom: '2021-12-17' },
+      { sym: 'BANKBARODA', isin: 'INE028A01039', issuerId: 'IN:EQISIN:INE028A01039', cin: null, basis: 'EQUITY_ISIN', effFrom: '1997-02-19' },
+      { sym: 'JPL', isin: 'INE0BJO01010', issuerId: 'IN:CIN:U72900GJ2019PLC110816', cin: 'U72900GJ2019PLC110816', basis: 'CIN', effFrom: '2026-10-28' },
+    ];
+    for (const exp of expectedSix) {
+      const iss = issuerByIsin.get(exp.isin);
+      const sec = secByIsin.get(exp.isin);
+      const lst = lstBySec.get(`IN:ISIN:${exp.isin}`);
+      assert.ok(iss && sec && lst, `missing emitted record for ${exp.sym}`);
+      assert.equal(iss.issuerId, exp.issuerId, exp.sym);
+      assert.equal(iss.cin, exp.cin, exp.sym);
+      assert.equal(iss.issuerKeyBasis, exp.basis, exp.sym);
+      assert.equal(iss.sector, null, exp.sym);
+      assert.equal(iss.status, 'ELIGIBLE', exp.sym);
+      assert.equal(sec.issuerId, exp.issuerId, exp.sym);
+      assert.equal(sec.status, 'ASSESSABLE', exp.sym);
+      assert.equal(lst.listingId, `IN:NSE:${exp.sym}:EQ:EQUITY`, exp.sym);
+      assert.equal(lst.exchange, 'NSE', exp.sym);
+      assert.equal(lst.series, 'EQ', exp.sym);
+      assert.equal(lst.effectiveFrom, exp.effFrom, exp.sym);
+    }
+
+    // Staged ODR-3 supplement: strictly INFY + GRAUWEIL + RATEGAIN keyed by CIN (3 CIN, 62 EQUITY_ISIN)
+    const resOdr3 = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: sm.sourceRevision!,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      p7: { sha256: sha256Hex(p7Raw), generatedAtUtc: p7.generatedAtUtc ?? null, records: p7.records },
+      issuerKeySupplement: { ...supp3, sha256: sha256Hex(supp3Raw) },
+      sectorMappingSupplement: { ...suppSec, sha256: sha256Hex(suppSecRaw) },
+      requiredIsins: isins65,
+      acceptedWithheld: 2,
+    });
+    assert.equal(resOdr3.report.result, 'PASS', JSON.stringify(resOdr3.report.refusals));
+    assert.deepEqual(resOdr3.report.coverage.issuers, { exported: 65, keyedByCin: 3, keyedByEquityIsin: 62 });
+  });
 });

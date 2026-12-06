@@ -117,7 +117,7 @@ BSE listings remain excluded in Mapping 2 (`BSE_LISTINGS_NOT_EXPORTED` retained 
 
 **Preconditions for any future `MAPPING-3` BSE emission:** (a) an authoritative BSE listing master supplying per-ISIN BSE `listingDate`, `scripCode`, `group`, and `status`; and (b) an IRR contract decision extending `LISTING_SERIES` (or defining an explicit governed BSE group-to-series representation).
 
-*(Note: `ASKAUTOLTD` raw broker `:B` vs authoritative NSE `EQ` discrepancy remains tracked under W12 Order 7.)*
+*(Note: `ASKAUTOLTD` raw broker `:B` vs authoritative NSE `EQ` discrepancy and all six special-issuer treatments are reconciled in `docs/integration/W12-ORDER7-SPECIAL-ISSUER-AND-LISTING-RECONCILIATION-2026-12-06.md` under W12 Order 7.)*
 
 ---
 

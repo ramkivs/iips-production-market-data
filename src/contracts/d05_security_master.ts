@@ -250,12 +250,21 @@ export interface SpecialIssuerTreatmentV1 {
     | 'STATUTORY_BANK_NO_MCA_CIN'
     | 'PRE_LISTING_U_PREFIX_PENDING_MCA_UPDATE';
   readonly ownerDecisionRef?: string;
+  /**
+   * Primary listing exchange for the security. For `GRAUWEIL` (`D6b`), this is `'BSE'`
+   * (primary listing scrip `505710`, BSE group `B`) because NSE status is `'Permitted to trade'`
+   * (admitted `2026-04-20`), while `authoritativeSeries` (`'EQ'`) and `authoritativeListingId`
+   * (`'IN:NSE:GRAUWEIL:EQ:EQUITY'`) identify the exported NSE trading listing under W04 Mapping 2.
+   */
   readonly authoritativeExchange: 'NSE' | 'BSE';
+  /** Trading series on the exported governed NSE listing (not a BSE group code such as `A`/`B`). */
   readonly authoritativeSeries: string;
+  /** Canonical IRR `listingId` emitted by W04 (`IN:NSE:<symbol>:EQ:EQUITY`). */
   readonly authoritativeListingId?: string;
   readonly preserveRawBrokerSeries?: string;
   readonly rawBrokerSecurityId?: string;
   readonly nseListingStatus: 'Listed' | 'Permitted to trade';
+  /** Optional BSE scrip code (`'UNLISTED-BSE'` when NSE-only). Base D05 entity carries the full master code (e.g. `JPL`: `'545004'`). */
   readonly bseScripCode?: string;
   readonly bseExclusionRetained: boolean;
   readonly supersedesPaFlag?: 'mcaExemptionIsins' | 'mcaUnlinkedRescindedIsins';
@@ -461,6 +470,143 @@ export function validateW12OverlayRecord(record: W12GovernedOverlayRecordV1): Va
   } else if (irr.status === 'NOT_DECIDED_IN_GROUP1_ODR') {
     if (irr.sector !== null) {
       fail('irrSectorMapping.sector', 'UNRATIFIED_IRR_SECTOR', `NOT_DECIDED_IN_GROUP1_ODR must carry sector: null, got ${String(irr.sector)}`);
+    }
+  }
+
+  const special = record.specialIssuerTreatment;
+  if (special !== undefined) {
+    if (special.isEligibilityFailure !== false) {
+      fail('specialIssuerTreatment.isEligibilityFailure', 'INVALID_SPECIAL_TREATMENT', 'Special issuer treatment must declare isEligibilityFailure: false');
+    }
+    if (typeof special.note !== 'string' || special.note.trim().length === 0) {
+      fail('specialIssuerTreatment.note', 'INVALID_SPECIAL_TREATMENT', 'Special issuer treatment requires a non-empty note');
+    }
+    if (special.nseListingStatus !== record.classification.nseListingStatusOnQuote) {
+      fail(
+        'specialIssuerTreatment.nseListingStatus',
+        'SPECIAL_TREATMENT_LISTING_MISMATCH',
+        `nseListingStatus (${special.nseListingStatus}) disagrees with classification.nseListingStatusOnQuote (${record.classification.nseListingStatusOnQuote})`
+      );
+    }
+    if (special.authoritativeListingId !== undefined) {
+      const m = /^IN:(NSE|BSE):([A-Z0-9&-]{1,32}):([A-Z0-9]{1,4}):EQUITY$/.exec(special.authoritativeListingId);
+      if (m === null) {
+        fail(
+          'specialIssuerTreatment.authoritativeListingId',
+          'INVALID_SPECIAL_TREATMENT',
+          `Invalid canonical authoritativeListingId: ${special.authoritativeListingId}`
+        );
+      } else if (m[1] === 'NSE' && m[2] !== record.nseSymbol) {
+        fail(
+          'specialIssuerTreatment.authoritativeListingId',
+          'SPECIAL_TREATMENT_LISTING_MISMATCH',
+          `authoritativeListingId symbol (${m[2]}) disagrees with nseSymbol (${record.nseSymbol})`
+        );
+      } else if (m[3] !== special.authoritativeSeries) {
+        fail(
+          'specialIssuerTreatment.authoritativeSeries',
+          'SPECIAL_TREATMENT_LISTING_MISMATCH',
+          `authoritativeSeries (${special.authoritativeSeries}) disagrees with authoritativeListingId series (${m[3]})`
+        );
+      }
+    }
+    switch (special.code) {
+      case 'D5_ASKAUTOLTD_SERIES_DISCREPANCY':
+        if (
+          special.ownerDecisionRef !== 'D5' ||
+          special.authoritativeExchange !== 'NSE' ||
+          special.authoritativeSeries !== 'EQ' ||
+          special.authoritativeListingId !== 'IN:NSE:ASKAUTOLTD:EQ:EQUITY' ||
+          special.preserveRawBrokerSeries !== 'B' ||
+          special.rawBrokerSecurityId !== `ISIN:${record.isin}:B` ||
+          special.bseExclusionRetained !== false
+        ) {
+          fail(
+            'specialIssuerTreatment',
+            'INVALID_SPECIAL_TREATMENT',
+            'D5_ASKAUTOLTD_SERIES_DISCREPANCY must preserve NSE EQ authoritative listing and raw ISIN:<isin>:B lineage'
+          );
+        }
+        break;
+      case 'D6A_GEEKAYWIRE_NSE_ONLY_BSE_EXCLUSION':
+        if (
+          special.ownerDecisionRef !== 'D6a' ||
+          special.authoritativeExchange !== 'NSE' ||
+          special.authoritativeSeries !== 'EQ' ||
+          special.bseScripCode !== 'UNLISTED-BSE' ||
+          special.bseExclusionRetained !== true
+        ) {
+          fail(
+            'specialIssuerTreatment',
+            'INVALID_SPECIAL_TREATMENT',
+            'D6A_GEEKAYWIRE_NSE_ONLY_BSE_EXCLUSION must retain NSE EQ with bseScripCode UNLISTED-BSE and bseExclusionRetained: true'
+          );
+        }
+        break;
+      case 'D6B_GRAUWEIL_EXEMPT_SUPERSEDED_PERMITTED_NSE':
+        if (
+          special.ownerDecisionRef !== 'D6b' ||
+          special.nseListingStatus !== 'Permitted to trade' ||
+          special.supersedesPaFlag !== 'mcaExemptionIsins' ||
+          special.bseScripCode !== '505710' ||
+          cg.verifiedCin === null
+        ) {
+          fail(
+            'specialIssuerTreatment',
+            'INVALID_SPECIAL_TREATMENT',
+            'D6B_GRAUWEIL_EXEMPT_SUPERSEDED_PERMITTED_NSE must declare Permitted to trade, bseScripCode 505710, supersedesPaFlag mcaExemptionIsins, and a verified CIN'
+          );
+        }
+        break;
+      case 'D6C_RATEGAIN_OMITTED_CIN_RESCINDED_SUPERSEDED':
+        if (
+          special.ownerDecisionRef !== 'D6c' ||
+          special.supersedesPaFlag !== 'mcaUnlinkedRescindedIsins' ||
+          special.bseScripCode !== '543417' ||
+          cg.verifiedCin === null
+        ) {
+          fail(
+            'specialIssuerTreatment',
+            'INVALID_SPECIAL_TREATMENT',
+            'D6C_RATEGAIN_OMITTED_CIN_RESCINDED_SUPERSEDED must declare bseScripCode 543417, supersedesPaFlag mcaUnlinkedRescindedIsins, and a verified CIN'
+          );
+        }
+        break;
+      case 'REL1_INFY_ACCEPTED_CIN_PRESERVED':
+        if (cg.status !== 'VERIFIED_REL1_ACCEPTED_AND_PRIMARY_FILING' || cg.verifiedCin === null) {
+          fail(
+            'specialIssuerTreatment',
+            'INVALID_SPECIAL_TREATMENT',
+            'REL1_INFY_ACCEPTED_CIN_PRESERVED requires VERIFIED_REL1_ACCEPTED_AND_PRIMARY_FILING with verifiedCin'
+          );
+        }
+        break;
+      case 'STATUTORY_BANK_NO_MCA_CIN':
+        if (
+          cg.status !== 'EXEMPT_STATUTORY_BODY_NO_MCA_CIN' ||
+          cg.verifiedCin !== null ||
+          cg.issuerKeyScheme !== 'IN:EQISIN'
+        ) {
+          fail(
+            'specialIssuerTreatment',
+            'INVALID_SPECIAL_TREATMENT',
+            'STATUTORY_BANK_NO_MCA_CIN requires EXEMPT_STATUTORY_BODY_NO_MCA_CIN, verifiedCin: null, and IN:EQISIN'
+          );
+        }
+        break;
+      case 'PRE_LISTING_U_PREFIX_PENDING_MCA_UPDATE':
+        if (
+          cg.status !== 'VERIFIED_PRIMARY_FILING_PRE_LISTING_U_PREFIX' ||
+          cg.preListingUPrefixPendingMcaUpdate !== true ||
+          !cg.verifiedCin?.startsWith('U')
+        ) {
+          fail(
+            'specialIssuerTreatment',
+            'INVALID_SPECIAL_TREATMENT',
+            'PRE_LISTING_U_PREFIX_PENDING_MCA_UPDATE requires VERIFIED_PRIMARY_FILING_PRE_LISTING_U_PREFIX, preListingUPrefixPendingMcaUpdate: true, and U-prefix CIN'
+          );
+        }
+        break;
     }
   }
 
