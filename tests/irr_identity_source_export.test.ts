@@ -33,6 +33,7 @@ import {
   IRR_IDENTITY_EXPORT_MAPPING_VERSION,
   IRR_IDENTITY_FILE_NAMES,
   IRR_IDENTITY_SCHEMA,
+  LISTING_VARIANT_SUPPLEMENT_SCHEMA,
   ISSUER_KEY_SUPPLEMENT_SCHEMA,
   SECTOR_MAPPING_SUPPLEMENT_SCHEMA,
   SERIES_EQ_UNIVERSE_BATCHES,
@@ -1076,6 +1077,149 @@ describe('W04 mapping 2 (IPD-IRR-IDENTITY-EXPORT-MAPPING-2) & delivery scope', (
           sourceLabel: 'order7-check',
           ...suppOverrides,
         },
+        acceptedWithheld: 2,
+      });
+      assert.equal(res.report.result, 'REFUSED', label);
+      assert.ok(
+        res.report.refusals.some((r) => r.code === expectedCode),
+        `${label}: expected ${expectedCode}, got ${JSON.stringify(res.report.refusals)}`,
+      );
+    }
+  });
+
+  it('IIX-75: Order 8 supports additive fail-closed listingVariantSupplement under Mapping-2 while preserving Mapping-1 & omitted-supplement byte parity', () => {
+    const overlayDir = join(process.cwd(), 'evidence', 'integration', 'w12-governed-overlay-2026-12-06');
+    const sha = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
+    const s64Raw = readFileSync(join(overlayDir, 'w12_irr_issuer_key_supplement_v1.json'));
+    const s64 = JSON.parse(s64Raw.toString('utf8'));
+    const sSecRaw = readFileSync(join(overlayDir, 'w12_irr_sector_mapping_supplement_v1.json'));
+    const sSec = JSON.parse(sSecRaw.toString('utf8'));
+    const sVarRaw = readFileSync(join(overlayDir, 'w12_irr_listing_variant_supplement_v1.json'));
+    const sVar = JSON.parse(sVarRaw.toString('utf8'));
+    const sVarSha = sha(sVarRaw);
+    const isins65: string[] = sSec.entries.map((e: { isin: string }) => e.isin);
+
+    // 1. Mapping-1 refuses listingVariantSupplement with MAPPING_2_REQUIRED
+    const m1Refused = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_VERSION,
+      listingVariantSupplement: { ...sVar, sha256: sVarSha },
+      acceptedWithheld: 2,
+    });
+    assert.equal(m1Refused.report.result, 'REFUSED');
+    assert.ok(m1Refused.report.refusals.some((r) => r.code === 'MAPPING_2_REQUIRED'));
+
+    // 2. Mapping-2 WITHOUT listingVariantSupplement preserves exact legacy digests & omits inputs.listingVariantSupplement
+    const withoutVar = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      issuerKeySupplement: { ...s64, sha256: sha(s64Raw) },
+      sectorMappingSupplement: { ...sSec, sha256: sha(sSecRaw) },
+      acceptedWithheld: 2,
+    });
+    assert.equal(withoutVar.report.result, 'PASS');
+    assert.equal(withoutVar.report.inputs.listingVariantSupplement, undefined);
+    assert.equal(withoutVar.report.coverage.listings.nse.withSeriesVariants, undefined);
+    assert.equal(
+      withoutVar.report.outputs?.files['eligible-roster.json'].sha256,
+      '497af8c0f14930388e41a74582751a63afd1a36550a9ea6b743dcbabea85b80e',
+    );
+    assert.equal(
+      withoutVar.report.outputs?.files['listing-map.json'].sha256,
+      'beb6bf1a67916ff85694e5420544230dd78ca03aa2d04117cb2e01ff2c25de63',
+    );
+    assert.equal(
+      withoutVar.report.outputs?.files['corporate-actions.json'].sha256,
+      'd6bc14d1b676260bb0f1c2280e62956d3f6a7e07b9b9265a73b49f821185ffcd',
+    );
+
+    // 3. Mapping-2 WITH real W12 listing-variant supplement emits seriesVariants + lineage on ASKAUTOLTD only
+    const withVar = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      issuerKeySupplement: { ...s64, sha256: sha(s64Raw) },
+      sectorMappingSupplement: { ...sSec, sha256: sha(sSecRaw) },
+      listingVariantSupplement: { ...sVar, sha256: sVarSha },
+      acceptedWithheld: 2,
+    });
+    assert.equal(withVar.report.result, 'PASS', JSON.stringify(withVar.report.refusals));
+    assert.equal(withVar.report.inputs.listingVariantSupplement?.supplied, true);
+    assert.equal(withVar.report.inputs.listingVariantSupplement?.sha256, sVarSha);
+    assert.equal(withVar.report.inputs.listingVariantSupplement?.entries, 1);
+    assert.equal(withVar.report.coverage.listings.nse.withSeriesVariants, 1);
+    assert.ok(withVar.report.outputs?.rosterLabel.includes(`; listing-variant supplement sha256 ${sVarSha}`));
+
+    const lmap = JSON.parse(withVar.artifacts!.files['listing-map.json']!) as {
+      entries: Array<{ listingId: string; sourceRef: string; seriesVariants?: string[] }>;
+    };
+    const lmapNoVar = JSON.parse(withoutVar.artifacts!.files['listing-map.json']!) as {
+      entries: Array<{ listingId: string; sourceRef: string; seriesVariants?: string[] }>;
+    };
+    const noVarById = new Map(lmapNoVar.entries.map((e) => [e.listingId, e]));
+    const declared = lmap.entries.filter((e) => e.seriesVariants !== undefined);
+    assert.equal(declared.length, 1);
+    assert.equal(declared[0]!.listingId, 'IN:NSE:ASKAUTOLTD:EQ:EQUITY');
+    assert.deepEqual(declared[0]!.seriesVariants, ['B']);
+    assert.ok(declared[0]!.sourceRef.includes('ISIN:INE491J01022:B'));
+    assert.ok(declared[0]!.sourceRef.includes('W12-ODR-GROUP1-2026-12-06 D5'));
+    assert.ok(declared[0]!.sourceRef.includes('BROKER_SERIES_B_VS_GOVERNED_EQ'));
+    // Other 64 listings are strictly unchanged
+    for (const entry of lmap.entries) {
+      if (entry.listingId === 'IN:NSE:ASKAUTOLTD:EQ:EQUITY') continue;
+      assert.deepEqual(entry, noVarById.get(entry.listingId));
+    }
+
+    // 4. Fail-closed refusal matrix
+    const fakeSha = 'c'.repeat(64);
+    const validEntry = {
+      isin: 'INE491J01022',
+      listingId: 'IN:NSE:ASKAUTOLTD:EQ:EQUITY',
+      seriesVariants: ['B'],
+      rawBrokerSecurityIds: ['ISIN:INE491J01022:B'],
+      ownerDecisionRef: 'W12-ODR-GROUP1-2026-12-06 D5',
+      discrepancyCode: 'BROKER_SERIES_B_VS_GOVERNED_EQ',
+      sourceRef: 'ODR D5',
+    };
+    const mk = (entries: unknown, over: Record<string, unknown> = {}) => ({
+      sha256: fakeSha,
+      schemaVersion: LISTING_VARIANT_SUPPLEMENT_SCHEMA,
+      sourceLabel: 'test',
+      entries,
+      ...over,
+    });
+    const refusedCases: Array<[string, { sha256: string; [k: string]: unknown }, string]> = [
+      ['wrong schema', mk([validEntry], { schemaVersion: 'OTHER' }), 'LISTING_VARIANT_SUPPLEMENT_MALFORMED'],
+      ['bad sha256', mk([validEntry], { sha256: 'bad' }), 'LISTING_VARIANT_SUPPLEMENT_MALFORMED'],
+      ['non-array entries', mk('nope'), 'LISTING_VARIANT_SUPPLEMENT_MALFORMED'],
+      ['empty seriesVariants', mk([{ ...validEntry, seriesVariants: [] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['lowercase variant', mk([{ ...validEntry, seriesVariants: ['b'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['too-long variant', mk([{ ...validEntry, seriesVariants: ['ABCDE'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['variant equals own series EQ', mk([{ ...validEntry, seriesVariants: ['EQ'], rawBrokerSecurityIds: ['ISIN:INE491J01022:EQ'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['duplicate variant', mk([{ ...validEntry, seriesVariants: ['B', 'B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['missing ISIN: prefix in lineage', mk([{ ...validEntry, rawBrokerSecurityIds: ['INE491J01022:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['wrong ISIN in lineage', mk([{ ...validEntry, rawBrokerSecurityIds: ['ISIN:INE009A01021:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['variant missing corresponding lineage', mk([{ ...validEntry, seriesVariants: ['B', 'T'], rawBrokerSecurityIds: ['ISIN:INE491J01022:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['missing ownerDecisionRef', mk([{ ...validEntry, ownerDecisionRef: '  ' }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['invalid discrepancyCode', mk([{ ...validEntry, discrepancyCode: 'bad code!' }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['duplicate ISIN entry', mk([validEntry, validEntry]), 'LISTING_VARIANT_SUPPLEMENT_DUPLICATE_ISIN'],
+      ['ISIN outside scope', mk([{ ...validEntry, isin: 'INE009A01021', listingId: 'IN:NSE:INFY:EQ:EQUITY', rawBrokerSecurityIds: ['ISIN:INE009A01021:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ISIN_NOT_EXPORTED'],
+      ['listingId symbol mismatch', mk([{ ...validEntry, listingId: 'IN:NSE:INFY:EQ:EQUITY' }]), 'LISTING_VARIANT_SUPPLEMENT_LISTING_MISMATCH'],
+    ];
+    for (const [label, supp, expectedCode] of refusedCases) {
+      const res = buildIrrIdentitySources({
+        masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+        masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+        mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+        deliveryScope: 'PORTFOLIO_SUBSET',
+        scopeIsins: ['INE491J01022'],
+        listingVariantSupplement: supp,
         acceptedWithheld: 2,
       });
       assert.equal(res.report.result, 'REFUSED', label);

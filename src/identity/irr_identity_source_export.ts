@@ -74,6 +74,7 @@ export type IrrIdentityExportMappingVersion = (typeof SUPPORTED_IRR_IDENTITY_EXP
 
 export const ISSUER_KEY_SUPPLEMENT_SCHEMA = 'IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1' as const;
 export const SECTOR_MAPPING_SUPPLEMENT_SCHEMA = 'IPD_IRR_SECTOR_MAPPING_SUPPLEMENT_V1' as const;
+export const LISTING_VARIANT_SUPPLEMENT_SCHEMA = 'IPD_IRR_LISTING_VARIANT_SUPPLEMENT_V1' as const;
 
 export type IrrIdentityDeliveryScope = 'FULL_UNIVERSE' | 'PORTFOLIO_SUBSET';
 
@@ -104,6 +105,10 @@ export type IrrIdentityFileName = (typeof IRR_IDENTITY_FILE_NAMES)[keyof typeof 
 const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 const CIN_PATTERN = /^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/;
 const LISTING_SYMBOL_PATTERN = /^[A-Z0-9&\-]{1,32}$/;
+const NSE_EQ_LISTING_ID_PATTERN = /^IN:NSE:([A-Z0-9&\-]{1,32}):EQ:EQUITY$/;
+const BROKER_SERIES_VARIANT_PATTERN = /^[A-Z0-9]{1,4}$/;
+const D114_SECURITY_ID_PATTERN = /^ISIN:([A-Z]{2}[A-Z0-9]{9}[0-9]):([A-Z0-9]{1,4})$/;
+const DISCREPANCY_CODE_PATTERN = /^[A-Z0-9_]{3,80}$/;
 const MASTER_INSTANT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T00:00:00\.000Z$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -241,20 +246,48 @@ export interface SectorMappingSupplementInput {
   readonly entries?: unknown;
 }
 
+export interface ListingVariantSupplementEntry {
+  readonly isin?: unknown;
+  readonly listingId?: unknown;
+  readonly seriesVariants?: unknown;
+  /** Canonical D114 broker-reported `ISIN:<isin>:<variant>` security IDs matching every declared variant. */
+  readonly rawBrokerSecurityIds?: unknown;
+  readonly ownerDecisionRef?: unknown;
+  readonly discrepancyCode?: unknown;
+  readonly sourceRef?: unknown;
+}
+
+/**
+ * Optional, owner-authorized broker-observation series-variant supplement
+ * (`IPD-IRR-IDENTITY-EXPORT-MAPPING-2` only). Declares outside-vocabulary broker series
+ * variants (e.g. `["B"]` for `ASKAUTOLTD` NSE `EQ` under ODR `D5`) and preserves canonical
+ * `ISIN:<isin>:<variant>` broker lineage verbatim inside each listing entry's `sourceRef`
+ * (which the IRR loader retains unchanged). Never inferred; omitted listings stay untouched.
+ */
+export interface ListingVariantSupplementInput {
+  /** SHA-256 of the supplement file bytes, computed by the caller (not an embedded document field). */
+  readonly sha256: string;
+  readonly schemaVersion?: unknown;
+  readonly sourceLabel?: unknown;
+  readonly entries?: unknown;
+}
+
 export interface IrrIdentityExportInput {
   readonly masterEntities: ReadonlyArray<SecurityMasterEntity>;
   readonly masterRevision: Readonly<GovernedSourceRevision>;
   /**
    * Export mapping version. Defaults to `IPD-IRR-IDENTITY-EXPORT-MAPPING-1` for byte-identical
    * backwards compatibility. `IPD-IRR-IDENTITY-EXPORT-MAPPING-2` enables governed IRR sector
-   * mapping supplements, distinct `UNCLASSIFIED` vs `null` sector export, and `PORTFOLIO_SUBSET`
-   * delivery scoping.
+   * mapping supplements, owner-authorized broker listing-variant supplements, distinct
+   * `UNCLASSIFIED` vs `null` sector export, and `PORTFOLIO_SUBSET` delivery scoping.
    */
   readonly mappingVersion?: IrrIdentityExportMappingVersion;
   readonly p7?: P7CorroborationInput | null;
   readonly issuerKeySupplement?: IssuerKeySupplementInput | null;
   /** Governed IRR consumer-sector supplement. Allowed only with `IPD-IRR-IDENTITY-EXPORT-MAPPING-2`. */
   readonly sectorMappingSupplement?: SectorMappingSupplementInput | null;
+  /** Governed listing broker-series-variant supplement. Allowed only with `IPD-IRR-IDENTITY-EXPORT-MAPPING-2`. */
+  readonly listingVariantSupplement?: ListingVariantSupplementInput | null;
   /**
    * Delivery scope (`IPD-IRR-IDENTITY-EXPORT-MAPPING-2` only when `'PORTFOLIO_SUBSET'`).
    * - `'FULL_UNIVERSE'` (default): exports all exportable D05 active NSE series-EQ records (2,388).
@@ -337,6 +370,11 @@ export type RefusalCode =
   | 'SECTOR_SUPPLEMENT_ENTRY_INVALID'
   | 'SECTOR_SUPPLEMENT_DUPLICATE_ISIN'
   | 'SECTOR_SUPPLEMENT_ISIN_NOT_EXPORTED'
+  | 'LISTING_VARIANT_SUPPLEMENT_MALFORMED'
+  | 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'
+  | 'LISTING_VARIANT_SUPPLEMENT_DUPLICATE_ISIN'
+  | 'LISTING_VARIANT_SUPPLEMENT_ISIN_NOT_EXPORTED'
+  | 'LISTING_VARIANT_SUPPLEMENT_LISTING_MISMATCH'
   | 'REQUIRED_ISIN_INVALID'
   | 'ACKNOWLEDGEMENT_INVALID'
   | 'OUTPUT_INVARIANT_VIOLATION';
@@ -509,6 +547,8 @@ export interface IrrListingEntry {
   readonly effectiveFrom: string;
   readonly effectiveTo: null;
   readonly sourceRef: string;
+  /** Optional owner-declared broker-observation series variants (`ListingMapEntry.seriesVariants`). Omitted when none declared. */
+  readonly seriesVariants?: ReadonlyArray<string>;
 }
 
 export interface IrrIdentityArtifacts {
@@ -555,6 +595,13 @@ export interface IrrIdentityExportReport {
     readonly sectorMappingSupplement?:
       | { readonly supplied: false }
       | { readonly supplied: true; readonly sha256: string; readonly sourceLabel: string | null; readonly entries: number };
+    /** Present on `IPD-IRR-IDENTITY-EXPORT-MAPPING-2` runs when a listing-variant supplement is supplied (omitted otherwise for byte compatibility). */
+    readonly listingVariantSupplement?: {
+      readonly supplied: true;
+      readonly sha256: string;
+      readonly sourceLabel: string | null;
+      readonly entries: number;
+    };
     /** Present on `IPD-IRR-IDENTITY-EXPORT-MAPPING-2` runs only (omitted on Mapping 1 for byte compatibility). */
     readonly deliveryScope?:
       | { readonly mode: 'FULL_UNIVERSE' }
@@ -590,7 +637,13 @@ export interface IrrIdentityExportReport {
     };
     readonly securities: { readonly exported: number };
     readonly listings: {
-      readonly nse: { readonly inMaster: number; readonly exported: number; readonly inScope?: number };
+      readonly nse: {
+        readonly inMaster: number;
+        readonly exported: number;
+        readonly inScope?: number;
+        /** Present on Mapping-2 runs when a listing-variant supplement is supplied. */
+        readonly withSeriesVariants?: number;
+      };
       readonly bse: { readonly inMaster: number; readonly exported: 0; readonly inScope?: number; readonly nseOnlyInScope?: number };
     };
     readonly corporateActions: { readonly exported: 0 };
@@ -968,6 +1021,181 @@ function parseSectorMappingSupplement(
   return { byIsin, sourceLabel: asTrimmedString(input.sourceLabel), entries: byIsin.size };
 }
 
+interface ParsedListingVariantEntry {
+  readonly listingId: string;
+  readonly seriesVariants: ReadonlyArray<string>;
+  readonly rawBrokerSecurityIds: ReadonlyArray<string>;
+  readonly ownerDecisionRef: string;
+  readonly discrepancyCode: string | null;
+  readonly sourceRef: string;
+}
+
+interface ParsedListingVariantSupplement {
+  readonly byIsin: ReadonlyMap<string, ParsedListingVariantEntry>;
+  readonly sourceLabel: string | null;
+  readonly entries: number;
+}
+
+function parseListingVariantSupplement(
+  input: ListingVariantSupplementInput,
+  refusals: Refusal[],
+): ParsedListingVariantSupplement | null {
+  if (input.schemaVersion !== LISTING_VARIANT_SUPPLEMENT_SCHEMA || !Array.isArray(input.entries)) {
+    refusals.push({
+      code: 'LISTING_VARIANT_SUPPLEMENT_MALFORMED',
+      detail: `the listing-variant supplement must declare schemaVersion ${LISTING_VARIANT_SUPPLEMENT_SCHEMA} and an entries array`,
+    });
+    return null;
+  }
+  if (!SHA256_PATTERN.test(input.sha256)) {
+    refusals.push({
+      code: 'LISTING_VARIANT_SUPPLEMENT_MALFORMED',
+      detail: 'the listing-variant supplement digest is not a SHA-256 value',
+    });
+    return null;
+  }
+
+  const byIsin = new Map<string, ParsedListingVariantEntry>();
+  let failed = false;
+  (input.entries as ReadonlyArray<ListingVariantSupplementEntry | null>).forEach((entry, index) => {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      refusals.push({
+        code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+        detail: `listing-variant entry ${index} must be a JSON object`,
+      });
+      failed = true;
+      return;
+    }
+    const isin = entry.isin;
+    const listingId = typeof entry.listingId === 'string' && entry.listingId === entry.listingId.trim() ? entry.listingId : null;
+    const ownerDecisionRef = asTrimmedString(entry.ownerDecisionRef);
+    const sourceRef = asTrimmedString(entry.sourceRef);
+    if (!isValidIsin(isin) || listingId === null || !NSE_EQ_LISTING_ID_PATTERN.test(listingId) || ownerDecisionRef === null || sourceRef === null) {
+      refusals.push({
+        code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+        detail: `listing-variant entry ${index} needs a valid isin, canonical NSE EQ listingId, ownerDecisionRef, and non-empty sourceRef`,
+      });
+      failed = true;
+      return;
+    }
+    if (byIsin.has(isin)) {
+      refusals.push({
+        code: 'LISTING_VARIANT_SUPPLEMENT_DUPLICATE_ISIN',
+        detail: `listing-variant entry ${index} repeats an ISIN`,
+      });
+      failed = true;
+      return;
+    }
+    let discrepancyCode: string | null = null;
+    if (entry.discrepancyCode !== undefined && entry.discrepancyCode !== null) {
+      if (typeof entry.discrepancyCode !== 'string' || !DISCREPANCY_CODE_PATTERN.test(entry.discrepancyCode)) {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+          detail: `listing-variant entry ${index} discrepancyCode must be an uppercase token when supplied`,
+        });
+        failed = true;
+        return;
+      }
+      discrepancyCode = entry.discrepancyCode;
+    }
+
+    if (!Array.isArray(entry.seriesVariants) || entry.seriesVariants.length === 0) {
+      refusals.push({
+        code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+        detail: `listing-variant entry ${index} seriesVariants must be a non-empty array of uppercase 1-4 character codes`,
+      });
+      failed = true;
+      return;
+    }
+    const variants: string[] = [];
+    const seenVariants = new Set<string>();
+    for (const member of entry.seriesVariants) {
+      if (typeof member !== 'string' || member !== member.trim().toUpperCase() || !BROKER_SERIES_VARIANT_PATTERN.test(member)) {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+          detail: `listing-variant entry ${index} contains invalid seriesVariant "${String(member)}" (must be trimmed uppercase 1-4 alphanumeric characters)`,
+        });
+        failed = true;
+        return;
+      }
+      if (member === 'EQ') {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+          detail: `listing-variant entry ${index} declares seriesVariant "EQ", which equals the listing's own governed series`,
+        });
+        failed = true;
+        return;
+      }
+      if (seenVariants.has(member)) {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+          detail: `listing-variant entry ${index} repeats seriesVariant "${member}"`,
+        });
+        failed = true;
+        return;
+      }
+      seenVariants.add(member);
+      variants.push(member);
+    }
+
+    if (!Array.isArray(entry.rawBrokerSecurityIds) || entry.rawBrokerSecurityIds.length === 0) {
+      refusals.push({
+        code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+        detail: `listing-variant entry ${index} rawBrokerSecurityIds must be a non-empty array of canonical ISIN:<isin>:<variant> identifiers`,
+      });
+      failed = true;
+      return;
+    }
+    const rawIds: string[] = [];
+    const seenRawIds = new Set<string>();
+    const coveredVariants = new Set<string>();
+    for (const rawId of entry.rawBrokerSecurityIds) {
+      if (typeof rawId !== 'string') {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+          detail: `listing-variant entry ${index} rawBrokerSecurityIds members must be strings`,
+        });
+        failed = true;
+        return;
+      }
+      const match = D114_SECURITY_ID_PATTERN.exec(rawId);
+      if (match === null || match[1] !== isin || !seenVariants.has(match[2]!) || seenRawIds.has(rawId)) {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+          detail: `listing-variant entry ${index} rawBrokerSecurityId "${rawId}" must be a unique canonical ISIN:${isin}:<variant> matching seriesVariants`,
+        });
+        failed = true;
+        return;
+      }
+      seenRawIds.add(rawId);
+      coveredVariants.add(match[2]!);
+      rawIds.push(rawId);
+    }
+    for (const v of variants) {
+      if (!coveredVariants.has(v)) {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID',
+          detail: `listing-variant entry ${index} is missing canonical broker lineage ISIN:${isin}:${v} in rawBrokerSecurityIds`,
+        });
+        failed = true;
+        return;
+      }
+    }
+
+    byIsin.set(isin, {
+      listingId,
+      seriesVariants: variants,
+      rawBrokerSecurityIds: rawIds,
+      ownerDecisionRef,
+      discrepancyCode,
+      sourceRef,
+    });
+  });
+
+  if (failed) return null;
+  return { byIsin, sourceLabel: asTrimmedString(input.sourceLabel), entries: byIsin.size };
+}
+
 /* ------------------------------------------------------------------------------------------ *
  * Serialisation
  * ------------------------------------------------------------------------------------------ */
@@ -984,6 +1212,7 @@ function digestOfText(text: string): FileDigest {
 export interface RosterLabelOptions {
   readonly mappingVersion?: IrrIdentityExportMappingVersion;
   readonly sectorSupplementSha256?: string | null;
+  readonly listingVariantSupplementSha256?: string | null;
   readonly deliveryScope?: IrrIdentityDeliveryScope;
   readonly scopeCount?: number;
   readonly scopeListSha256?: string | null;
@@ -1011,10 +1240,14 @@ export function rosterLabelFor(
     options?.sectorSupplementSha256 === null || options?.sectorSupplementSha256 === undefined
       ? 'none'
       : `sha256 ${options.sectorSupplementSha256}`;
+  const variantPart =
+    options?.listingVariantSupplementSha256 === null || options?.listingVariantSupplementSha256 === undefined
+      ? ''
+      : `; listing-variant supplement sha256 ${options.listingVariantSupplementSha256}`;
   return (
     `IPD P04 security master export, NSE CM series EQ; batch ${revision.batchId}; ` +
     `master sha256 ${revision.fileChecksumSha256}; mapping ${mappingVersion}; ` +
-    `scope ${scopePart}; issuer-key supplement ${supplement}; sector-mapping supplement ${sectorPart}`
+    `scope ${scopePart}; issuer-key supplement ${supplement}; sector-mapping supplement ${sectorPart}${variantPart}`
   );
 }
 
@@ -1022,6 +1255,24 @@ export function listingSourceRefFor(revision: Readonly<GovernedSourceRevision>):
   return (
     `IPD P04 ${revision.batchId}: NSE CM listing master, series EQ. ` +
     'Symbol as carried by the master; effectiveFrom is the NSE date of listing; no symbol history.'
+  );
+}
+
+export function listingVariantSourceRefFor(
+  revision: Readonly<GovernedSourceRevision>,
+  variant: {
+    readonly seriesVariants: ReadonlyArray<string>;
+    readonly rawBrokerSecurityIds: ReadonlyArray<string>;
+    readonly ownerDecisionRef: string;
+    readonly discrepancyCode: string | null;
+    readonly sourceRef: string;
+  },
+): string {
+  const base = listingSourceRefFor(revision);
+  const discrepancyPart = variant.discrepancyCode === null ? '' : `; discrepancy ${variant.discrepancyCode}`;
+  return (
+    `${base} Declared broker seriesVariants [${variant.seriesVariants.join(',')}] per ${variant.ownerDecisionRef}; ` +
+    `broker lineage ${variant.rawBrokerSecurityIds.join(',')}${discrepancyPart} (${variant.sourceRef}).`
   );
 }
 
@@ -1194,6 +1445,28 @@ export function checkIrrIdentityFiles(files: Readonly<Record<IrrIdentityFileName
     if (typeof entry.sourceRef !== 'string' || entry.sourceRef.length === 0) {
       problems.push(`listing map: ${listingId} has no sourceRef`);
     }
+    if (entry.seriesVariants !== undefined) {
+      if (!Array.isArray(entry.seriesVariants) || entry.seriesVariants.length === 0) {
+        problems.push(`listing map: ${listingId} seriesVariants must be a non-empty array when present`);
+      } else {
+        const seen = new Set<string>();
+        const securityIsin = securityId.startsWith('IN:ISIN:') ? securityId.slice('IN:ISIN:'.length) : '';
+        for (const member of entry.seriesVariants) {
+          if (typeof member !== 'string' || member !== member.trim().toUpperCase() || !BROKER_SERIES_VARIANT_PATTERN.test(member)) {
+            problems.push(`listing map: ${listingId} contains invalid seriesVariant "${String(member)}"`);
+          } else if (member === entry.series) {
+            problems.push(`listing map: ${listingId} seriesVariant "${member}" equals own series`);
+          } else if (seen.has(member)) {
+            problems.push(`listing map: ${listingId} repeats seriesVariant "${member}"`);
+          } else {
+            seen.add(member);
+            if (typeof entry.sourceRef !== 'string' || !entry.sourceRef.includes(`ISIN:${securityIsin}:${member}`)) {
+              problems.push(`listing map: ${listingId} sourceRef must retain canonical broker lineage ISIN:${securityIsin}:${member}`);
+            }
+          }
+        }
+      }
+    }
   }
   for (const securityId of securityIssuer.keys()) {
     if (!listedSecurities.has(securityId)) problems.push(`listing map: security ${securityId} has no listing`);
@@ -1233,12 +1506,19 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
 
   const deliveryScope: IrrIdentityDeliveryScope = input.deliveryScope ?? 'FULL_UNIVERSE';
   const hasSectorSupplement = input.sectorMappingSupplement !== undefined && input.sectorMappingSupplement !== null;
+  const hasListingVariantSupplement = input.listingVariantSupplement !== undefined && input.listingVariantSupplement !== null;
   const hasScopeIsins = input.scopeIsins !== undefined && input.scopeIsins !== null;
   if (mappingSupported && !isMapping2) {
     if (hasSectorSupplement) {
       refusals.push({
         code: 'MAPPING_2_REQUIRED',
         detail: `sectorMappingSupplement requires mappingVersion ${IRR_IDENTITY_EXPORT_MAPPING_2_VERSION}`,
+      });
+    }
+    if (hasListingVariantSupplement) {
+      refusals.push({
+        code: 'MAPPING_2_REQUIRED',
+        detail: `listingVariantSupplement requires mappingVersion ${IRR_IDENTITY_EXPORT_MAPPING_2_VERSION}`,
       });
     }
     if (deliveryScope !== 'FULL_UNIVERSE' || hasScopeIsins) {
@@ -1387,6 +1667,21 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
     }
   }
 
+  /* ---- listing-variant supplement (Mapping 2 only; omitted from report when not supplied) ---- */
+  let listingVariantSupplement: ParsedListingVariantSupplement | null = null;
+  let listingVariantSupplementInput: IrrIdentityExportReport['inputs']['listingVariantSupplement'];
+  if (isMapping2 && hasListingVariantSupplement) {
+    listingVariantSupplement = parseListingVariantSupplement(input.listingVariantSupplement!, refusals);
+    if (listingVariantSupplement !== null) {
+      listingVariantSupplementInput = {
+        supplied: true,
+        sha256: input.listingVariantSupplement!.sha256,
+        sourceLabel: listingVariantSupplement.sourceLabel,
+        entries: listingVariantSupplement.entries,
+      };
+    }
+  }
+
   /* ---- classification (always over the entire P04 master before any scope projection) ---- */
   const candidates = classifyMaster(masterEntities, p7NseSeriesByIsin);
   const exportable = candidates.filter((candidate) => candidate.reasons.size === 0);
@@ -1486,6 +1781,31 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
     }
   }
 
+  if (listingVariantSupplement !== null) {
+    const selectedByIsin = new Map(selected.map((candidate) => [candidate.isin, candidate]));
+    const strayVariants: string[] = [];
+    for (const [isin, variantEntry] of listingVariantSupplement.byIsin.entries()) {
+      const candidate = selectedByIsin.get(isin);
+      if (candidate === undefined) {
+        strayVariants.push(isin);
+        continue;
+      }
+      const expectedListingId = `IN:NSE:${candidate.nseSymbol!}:EQ:EQUITY`;
+      if (variantEntry.listingId !== expectedListingId) {
+        refusals.push({
+          code: 'LISTING_VARIANT_SUPPLEMENT_LISTING_MISMATCH',
+          detail: `listing-variant entry for ${isin} declares listingId ${variantEntry.listingId}, expected ${expectedListingId}`,
+        });
+      }
+    }
+    if (strayVariants.length > 0) {
+      refusals.push({
+        code: 'LISTING_VARIANT_SUPPLEMENT_ISIN_NOT_EXPORTED',
+        detail: `${strayVariants.length} listing-variant entr${strayVariants.length === 1 ? 'y names' : 'ies name'} an ISIN that is not an exported master record`,
+      });
+    }
+  }
+
   /* ---- required ISIN coverage ---- */
   let requiredCoverage: IrrIdentityExportReport['coverage']['requiredIsins'] = null;
   let requiredInput: IrrIdentityExportReport['inputs']['requiredIsins'] = { supplied: false };
@@ -1530,12 +1850,15 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
   let rel1AcceptedPreserved = 0;
   let explicitlyUnclassified = 0;
   let undecidedNull = 0;
+  let listingsWithSeriesVariants = 0;
   const sectorValueCounts: Record<string, number> = {};
   if (refusals.length === 0 && incomplete.length === 0) {
     const rosterLabel = isMapping2
       ? rosterLabelFor(masterRevision, supplement === null ? null : input.issuerKeySupplement!.sha256, {
           mappingVersion,
           sectorSupplementSha256: sectorSupplement === null ? null : input.sectorMappingSupplement!.sha256,
+          listingVariantSupplementSha256:
+            listingVariantSupplement === null ? null : input.listingVariantSupplement!.sha256,
           deliveryScope,
           scopeCount,
           scopeListSha256,
@@ -1585,6 +1908,8 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
         foreignIssuer: false,
       });
       securities.push({ securityId, issuerId, isin, instrumentType: 'EQUITY', status: 'ASSESSABLE', statusReason: null });
+      const variant = listingVariantSupplement?.byIsin.get(isin);
+      if (variant !== undefined) listingsWithSeriesVariants += 1;
       entries.push({
         listingId: `IN:NSE:${candidate.nseSymbol!}:EQ:EQUITY`,
         securityId,
@@ -1595,7 +1920,8 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
         instrumentType: 'EQUITY',
         effectiveFrom: candidate.listingDate!,
         effectiveTo: null,
-        sourceRef,
+        sourceRef: variant === undefined ? sourceRef : listingVariantSourceRefFor(masterRevision, variant),
+        ...(variant === undefined ? {} : { seriesVariants: [...variant.seriesVariants] }),
       });
     }
     issuers.sort((a, b) => byCodeUnit(a.issuerId, b.issuerId));
@@ -1655,7 +1981,13 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
       },
       p7QualificationManifest: p7Input,
       issuerKeySupplement: supplementInput,
-      ...(isMapping2 ? { sectorMappingSupplement: sectorSupplementInput, deliveryScope: deliveryScopeInput } : {}),
+      ...(isMapping2
+        ? {
+            sectorMappingSupplement: sectorSupplementInput,
+            ...(listingVariantSupplementInput === undefined ? {} : { listingVariantSupplement: listingVariantSupplementInput }),
+            deliveryScope: deliveryScopeInput,
+          }
+        : {}),
       corporateActions: { supplied: false, reason: 'NO_APPROVED_SOURCE' },
       requiredIsins: requiredInput,
     },
@@ -1696,7 +2028,14 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
       securities: { exported: exportedCount },
       listings: {
         nse: isMapping2
-          ? { inMaster: nseInMaster, inScope: selected.length, exported: exportedCount }
+          ? {
+              inMaster: nseInMaster,
+              inScope: selected.length,
+              exported: exportedCount,
+              ...(listingVariantSupplementInput === undefined
+                ? {}
+                : { withSeriesVariants: produced ? listingsWithSeriesVariants : 0 }),
+            }
           : { inMaster: nseInMaster, exported: exportedCount },
         bse: isMapping2
           ? { inMaster: bseInMaster, inScope: bseInScope, nseOnlyInScope: selected.length - bseInScope, exported: 0 }

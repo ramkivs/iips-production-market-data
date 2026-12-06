@@ -121,17 +121,32 @@ BSE listings remain excluded in Mapping 2 (`BSE_LISTINGS_NOT_EXPORTED` retained 
 
 ---
 
-## 6. Reference CLI Invocation for Order 8 (Not Executed in This Commit)
+## 6. Reference CLI Invocation for Order 8
 
 ```bash
-# Example: stage 65-holding W12 PORTFOLIO_SUBSET under Mapping 2 (review/staging only; installs nothing)
+# Stage 65-holding W12 PORTFOLIO_SUBSET under Mapping 2 with governed listing-variant supplement
+# (review/staging only; installs nothing)
 node scripts/provision-irr-identity-sources.mjs generate \
-  --staging <host-local-staging-dir> \
+  --staging evidence/integration/w12-order8-identity-handoff-2026-12-06 \
   --mapping-version IPD-IRR-IDENTITY-EXPORT-MAPPING-2 \
   --delivery-scope PORTFOLIO_SUBSET \
-  --scope-isins <host-local-65-isins.txt> \
+  --scope-isins evidence/integration/w12-order8-identity-handoff-2026-12-06/scope-65-isins.txt \
+  --p7 evidence/dhan-p7/qualification-manifest.json \
   --issuer-key-supplement evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_v1.json \
   --sector-mapping-supplement evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_sector_mapping_supplement_v1.json \
-  --required-isins <host-local-65-isins.txt> \
+  --listing-variant-supplement evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_listing_variant_supplement_v1.json \
+  --required-isins evidence/integration/w12-order8-identity-handoff-2026-12-06/scope-65-isins.txt \
   --accept-withheld 2
 ```
+
+---
+
+## 7. Addendum — Additive Listing-Variant Supplement (`IPD_IRR_LISTING_VARIANT_SUPPLEMENT_V1`, Order 8)
+
+To satisfy IRR's `ListingMapEntry.seriesVariants` contract (IRR `941f7289` / `639f4a4f`) without altering `MAPPING-1`, existing `MAPPING-2` behavior when omitted, or any existing authority artifact:
+
+- **Schema:** `IPD_IRR_LISTING_VARIANT_SUPPLEMENT_V1` (CLI flag `--listing-variant-supplement`, rejected under `MAPPING-1` with `MAPPING_2_REQUIRED`, embedded top-level `"sha256"` rejected with exit `64`).
+- **Published artifact:** `evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_listing_variant_supplement_v1.json` (generated deterministically from unmodified `w12_governed_overlay_65.json`, `pa_decisions_w12_supplement.json`, and `W12-ODR-GROUP1-2026-12-06.md` via `scripts/build_w12_listing_variant_supplement.py`).
+- **Emitted behavior:** Emits `seriesVariants: ["B"]` and appends canonical broker lineage `ISIN:INE491J01022:B`, `W12-ODR-GROUP1-2026-12-06 D5`, and discrepancy `BROKER_SERIES_B_VS_GOVERNED_EQ` to `sourceRef` (retained verbatim by IRR `sources.ts:629`) exclusively on `IN:NSE:ASKAUTOLTD:EQ:EQUITY`. The other 64 listings remain untouched.
+- **Provenance binding:** When supplied, appends `; listing-variant supplement sha256 <hex>` to `rosterLabel` and records `inputs.listingVariantSupplement` and `coverage.listings.nse.withSeriesVariants` in `provisioning-report.json`. When omitted, `MAPPING-2` outputs and reports remain **byte-identical**.
+- **Published Order 8 handoff:** `evidence/integration/w12-order8-identity-handoff-2026-12-06/identity/` (staged only; IRR validation/preflight/install not run).

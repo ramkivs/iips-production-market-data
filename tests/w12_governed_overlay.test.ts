@@ -880,4 +880,73 @@ describe('W12 Governed CIN Overlay & L1-L4 Classification Remediation', () => {
     assert.equal(resOdr3.report.result, 'PASS', JSON.stringify(resOdr3.report.refusals));
     assert.deepEqual(resOdr3.report.coverage.issuers, { exported: 65, keyedByCin: 3, keyedByEquityIsin: 62 });
   });
+
+  it('W12-11: Order 8 listing-variant supplement and published 65-holding handoff match overlay D5 authority and exporter output byte-for-byte', () => {
+    const suppDir = resolve(ROOT, 'evidence/integration/w12-governed-overlay-2026-12-06');
+    const handoffDir = resolve(ROOT, 'evidence/integration/w12-order8-identity-handoff-2026-12-06');
+
+    // Existing overlay manifest & authority artifacts remain byte-identical
+    assert.equal(
+      sha256Hex(readFileSync(resolve(suppDir, 'manifest.json'))),
+      'e6107b59c761b67bff145c1b15cb03b8ec0524aed85feb859ed3d94050868707'
+    );
+
+    const varRaw = readFileSync(resolve(suppDir, 'w12_irr_listing_variant_supplement_v1.json'));
+    const varJson = JSON.parse(varRaw.toString('utf8')) as Record<string, unknown>;
+    assert.equal(Object.prototype.hasOwnProperty.call(varJson, 'sha256'), false);
+    assert.equal(varJson.schemaVersion, 'IPD_IRR_LISTING_VARIANT_SUPPLEMENT_V1');
+    assert.equal(varJson.sourceOverlaySha256, D05_W12_OVERLAY_JSON_SHA256);
+    assert.equal(varJson.controllingOdrSha256, D05_W12_CONTROLLING_ODR_SHA256);
+    assert.equal(varJson.paSupplementSha256, 'b4de7ca2824f954057d2bf556a4faa49cbbc41780b6318bb95653cb2abd55431');
+
+    const ask = getW12OverlayRecordBySymbol('ASKAUTOLTD');
+    assert.ok(ask?.specialIssuerTreatment);
+    const varEntries = varJson.entries as Array<Record<string, unknown>>;
+    assert.equal(varEntries.length, 1);
+    assert.equal(varEntries[0]!.isin, ask.isin);
+    assert.equal(varEntries[0]!.listingId, ask.specialIssuerTreatment.authoritativeListingId);
+    assert.deepEqual(varEntries[0]!.seriesVariants, [ask.specialIssuerTreatment.preserveRawBrokerSeries]);
+    assert.deepEqual(varEntries[0]!.rawBrokerSecurityIds, [ask.specialIssuerTreatment.rawBrokerSecurityId]);
+
+    // Regenerate in-memory and assert byte-exact parity against committed Order 8 handoff
+    const sm = getGovernedAuthenticatedSecurityMaster();
+    const s64Raw = readFileSync(resolve(suppDir, 'w12_irr_issuer_key_supplement_v1.json'));
+    const sSecRaw = readFileSync(resolve(suppDir, 'w12_irr_sector_mapping_supplement_v1.json'));
+    const p7Raw = readFileSync(resolve(ROOT, 'evidence/dhan-p7/qualification-manifest.json'));
+    const p7 = JSON.parse(p7Raw.toString('utf8'));
+    const scopeIsins = readFileSync(resolve(handoffDir, 'scope-65-isins.txt'), 'utf8')
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0);
+    assert.equal(scopeIsins.length, 65);
+
+    const regen = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: sm.sourceRevision!,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins,
+      p7: { sha256: sha256Hex(p7Raw), generatedAtUtc: p7.generatedAtUtc ?? null, records: p7.records },
+      issuerKeySupplement: { ...JSON.parse(s64Raw.toString('utf8')), sha256: sha256Hex(s64Raw) },
+      sectorMappingSupplement: { ...JSON.parse(sSecRaw.toString('utf8')), sha256: sha256Hex(sSecRaw) },
+      listingVariantSupplement: { ...varJson, sha256: sha256Hex(varRaw) },
+      requiredIsins: scopeIsins,
+      acceptedWithheld: 2,
+    });
+    assert.equal(regen.report.result, 'PASS', JSON.stringify(regen.report.refusals));
+
+    const handoffManifest = JSON.parse(readFileSync(resolve(handoffDir, 'manifest.json'), 'utf8')) as {
+      handoffFiles: Record<string, { sha256: string; byteLength: number }>;
+      provisioningReport: { sha256: string; byteLength: number };
+    };
+    for (const fileName of ['eligible-roster.json', 'listing-map.json', 'corporate-actions.json'] as const) {
+      const disk = readFileSync(resolve(handoffDir, 'identity', fileName));
+      assert.equal(disk.toString('utf8'), regen.artifacts!.files[fileName], `${fileName} byte parity`);
+      const entry = handoffManifest.handoffFiles[`identity/${fileName}`]!;
+      assert.equal(sha256Hex(disk), entry.sha256, `${fileName} manifest sha256`);
+      assert.equal(disk.length, entry.byteLength, `${fileName} manifest byteLength`);
+    }
+    const repDisk = readFileSync(resolve(handoffDir, 'provisioning-report.json'));
+    assert.equal(sha256Hex(repDisk), handoffManifest.provisioningReport.sha256);
+    assert.equal(repDisk.length, handoffManifest.provisioningReport.byteLength);
+  });
 });

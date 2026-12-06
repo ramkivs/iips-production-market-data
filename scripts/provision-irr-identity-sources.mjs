@@ -3,7 +3,10 @@
  * W04 — provision the IRR identity sources from the governed P04 security master.
  *
  *   node scripts/provision-irr-identity-sources.mjs generate --staging <dir>
- *        [--p7 <manifest.json> | --no-p7] [--issuer-key-supplement <file.json>]
+ *        [--mapping-version <MAPPING-1|MAPPING-2>] [--delivery-scope <FULL_UNIVERSE|PORTFOLIO_SUBSET>]
+ *        [--scope-isins <file.txt>] [--p7 <manifest.json> | --no-p7]
+ *        [--issuer-key-supplement <file.json>] [--sector-mapping-supplement <file.json>]
+ *        [--listing-variant-supplement <file.json>]
  *        [--required-isins <file.txt>] [--accept-withheld <n>] [--accept-uncovered <n>]
  *        [--list-uncovered]
  *   node scripts/provision-irr-identity-sources.mjs validate --staging <dir> --irr-root <IRR checkout>
@@ -151,6 +154,7 @@ const GENERATE_VALUED = [
   '--p7',
   '--issuer-key-supplement',
   '--sector-mapping-supplement',
+  '--listing-variant-supplement',
   '--required-isins',
   '--accept-withheld',
   '--accept-uncovered',
@@ -211,6 +215,11 @@ async function runGenerate(options) {
     sectorMappingSupplement = readSupplementFile(options['sector-mapping-supplement'], 'the sector-mapping supplement');
   }
 
+  let listingVariantSupplement = null;
+  if (options['listing-variant-supplement'] !== undefined) {
+    listingVariantSupplement = readSupplementFile(options['listing-variant-supplement'], 'the listing-variant supplement');
+  }
+
   let scopeIsins = null;
   if (options['scope-isins'] !== undefined) {
     scopeIsins = readIsinListFile(options['scope-isins'], 'the scope-ISIN list');
@@ -230,6 +239,7 @@ async function runGenerate(options) {
     p7,
     issuerKeySupplement,
     sectorMappingSupplement,
+    listingVariantSupplement,
     requiredIsins,
     acceptedWithheld: nonNegativeInteger(options['accept-withheld'], 'accept-withheld'),
     acceptedUncovered: nonNegativeInteger(options['accept-uncovered'], 'accept-uncovered'),
@@ -250,6 +260,9 @@ async function runGenerate(options) {
   if (report.inputs.sectorMappingSupplement !== undefined) {
     say(`sector-mapping supplement: ${report.inputs.sectorMappingSupplement.supplied ? `${report.inputs.sectorMappingSupplement.entries} entries` : 'none'}`);
   }
+  if (report.inputs.listingVariantSupplement !== undefined) {
+    say(`listing-variant supplement: ${report.inputs.listingVariantSupplement.entries} entries (sha256 ${report.inputs.listingVariantSupplement.sha256})`);
+  }
   if (report.result === 'PASS') {
     say(`master records: ${report.coverage.master.records}; exported: ${report.coverage.master.exported}; withheld: ${report.coverage.master.withheld}`);
   } else {
@@ -265,7 +278,11 @@ async function runGenerate(options) {
     }
     const bseInScope = report.coverage.listings.bse.inScope;
     const bseNote = bseInScope === undefined ? `${report.coverage.listings.bse.inMaster}` : `${bseInScope} in scope (${report.coverage.listings.bse.inMaster} in master, ${report.coverage.listings.bse.nseOnlyInScope} NSE-only)`;
-    say(`listings: NSE ${report.coverage.listings.nse.exported} of ${report.coverage.listings.nse.inMaster}; BSE 0 of ${bseNote}`);
+    const variantNote =
+      report.coverage.listings.nse.withSeriesVariants === undefined
+        ? ''
+        : ` (${report.coverage.listings.nse.withSeriesVariants} with declared seriesVariants)`;
+    say(`listings: NSE ${report.coverage.listings.nse.exported} of ${report.coverage.listings.nse.inMaster}${variantNote}; BSE 0 of ${bseNote}`);
     say(`corporate actions: ${report.coverage.corporateActions.exported}`);
   }
   if (report.coverage.requiredIsins !== null) {

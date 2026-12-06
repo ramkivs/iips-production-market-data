@@ -1673,4 +1673,43 @@ describe('W04 approval binding for IPD-IRR-IDENTITY-EXPORT-MAPPING-2 (IAP-140)',
     assert.equal(rejected.status, 64);
     assert.match(rejected.stderr, /ambiguous top-level "sha256"/);
   });
+
+  it('IAP-141 CLI accepts --listing-variant-supplement, binds its SHA-256, and rejects embedded top-level sha256 (exit 64)', () => {
+    const overlayDir = join(ROOT, 'evidence', 'integration', 'w12-governed-overlay-2026-12-06');
+    const varPath = join(overlayDir, 'w12_irr_listing_variant_supplement_v1.json');
+    const varBytes = readFileSync(varPath);
+    const varJson = JSON.parse(varBytes.toString('utf8'));
+    const varSha = createHash('sha256').update(varBytes).digest('hex');
+
+    const badVarPath = join(freshDir('bad-var'), 'bad-variant.json');
+    writeFileSync(badVarPath, JSON.stringify({ ...varJson, sha256: '0'.repeat(64) }));
+    const rejected = run(
+      'generate',
+      '--staging', freshDir('bad-var-staging'),
+      '--mapping-version', 'IPD-IRR-IDENTITY-EXPORT-MAPPING-2',
+      '--listing-variant-supplement', badVarPath,
+      '--accept-withheld', '2',
+    );
+    assert.equal(rejected.status, 64);
+    assert.match(rejected.stderr, /ambiguous top-level "sha256"/);
+
+    const stagingDir = freshDir('var-staging');
+    const generated = run(
+      'generate',
+      '--staging', stagingDir,
+      '--mapping-version', 'IPD-IRR-IDENTITY-EXPORT-MAPPING-2',
+      '--delivery-scope', 'PORTFOLIO_SUBSET',
+      '--scope-isins', join(ROOT, 'evidence', 'integration', 'w12-order8-identity-handoff-2026-12-06', 'scope-65-isins.txt'),
+      '--issuer-key-supplement', join(overlayDir, 'w12_irr_issuer_key_supplement_v1.json'),
+      '--sector-mapping-supplement', join(overlayDir, 'w12_irr_sector_mapping_supplement_v1.json'),
+      '--listing-variant-supplement', varPath,
+      '--required-isins', join(ROOT, 'evidence', 'integration', 'w12-order8-identity-handoff-2026-12-06', 'scope-65-isins.txt'),
+      '--accept-withheld', '2',
+    );
+    assert.equal(generated.status, 0, generated.stderr);
+    assert.match(generated.stdout, new RegExp(`listing-variant supplement: 1 entries \\(sha256 ${varSha}\\)`));
+    const report = JSON.parse(readFileSync(join(stagingDir, 'provisioning-report.json'), 'utf8'));
+    assert.equal(report.inputs.listingVariantSupplement.sha256, varSha);
+    assert.ok(report.outputs.rosterLabel.includes(`; listing-variant supplement sha256 ${varSha}`));
+  });
 });
