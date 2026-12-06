@@ -32,6 +32,12 @@
  */
 
 import { SecurityMaster, GovernedSourceRevision } from '../identity/security_master.js';
+import type {
+  CinGovernanceRecordV1,
+  IndustryClassificationHierarchyV1,
+  IrrConsumerSectorMappingV1,
+  SpecialIssuerTreatmentV1,
+} from '../contracts/d05_security_master.js';
 import { IdentityQuery } from '../identity/mapping_store.js';
 import { ExecutiveProvenance } from './types.js';
 import { computeLineageHash } from '../contracts/provenance.js';
@@ -100,6 +106,16 @@ export interface ResolvedSecurityObject {
   faceValue: number | null;
   /** Source-provided supported currency, or null when missing/unsupported (never defaulted). */
   currency: 'INR' | 'USD' | null;
+  /** Additive W12 4-tier NSE L1-L4 industry classification hierarchy, when overlaid. */
+  classification?: IndustryClassificationHierarchyV1;
+  /** Additive W12 IRR consumer-sector mapping kept strictly separate from NSE L1-L4, when overlaid. */
+  irrSectorMapping?: IrrConsumerSectorMappingV1;
+  /** Additive W12 CIN verification provenance & custody state, when overlaid. */
+  cinGovernance?: CinGovernanceRecordV1;
+  /** Additive W12 special issuer/listing treatment metadata, when applicable. */
+  specialIssuerTreatment?: SpecialIssuerTreatmentV1;
+  /** Additive W12 overlay version tag, when overlaid. */
+  w12OverlayVersion?: string;
   provenance: ExecutiveProvenance;
   integrity: SecurityMasterIntegrity;
 }
@@ -210,6 +226,11 @@ export class ObjectResolverService {
       })),
       faceValue: faceValue.value,
       currency: currency.value,
+      ...(entity.classification ? { classification: entity.classification } : {}),
+      ...(entity.irrSectorMapping ? { irrSectorMapping: entity.irrSectorMapping } : {}),
+      ...(entity.cinGovernance ? { cinGovernance: entity.cinGovernance } : {}),
+      ...(entity.specialIssuerTreatment ? { specialIssuerTreatment: entity.specialIssuerTreatment } : {}),
+      ...(entity.w12OverlayVersion ? { w12OverlayVersion: entity.w12OverlayVersion } : {}),
       provenance,
       integrity: {
         recordOrigin: { classification: 'UNKNOWN', basis: 'NO_RECORD_SPECIFIC_ORIGIN_EVIDENCE' },

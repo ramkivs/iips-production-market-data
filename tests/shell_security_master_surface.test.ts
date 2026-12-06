@@ -118,8 +118,8 @@ describe('F-3: /security-master routed surface', () => {
     const out = renderAt('/security-master?type=NSE_SYMBOL&value=INFY');
     assert.ok(out.includes('Infosys Limited'), 'company name');
     assert.ok(out.includes('INE009A01021'), 'ISIN from the governed master');
-    /* CIN from the governed deposit (NSE CM EQ master) — not independently verified (B1 discipline): */
-    assert.ok(out.includes('L86033MH2008PLC368891'), 'CIN from the governed master');
+    /* Preserved REL-1 CIN via additive W12 governed overlay (replaces conflicting synthetic D05 L86033MH2008PLC368891 per ODR DEP-7): */
+    assert.ok(out.includes('L85110KA1981PLC013115'), 'CIN from the W12 governed overlay (REL-1 preserved)');
     assert.ok(
       out.includes('>Face Value</td><td style="padding:8px">5</td>'),
       'INFY faceValue must be 5 from governed D05 master, not hard-coded 1'

@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "IPD_PA_DECISIONS_W12_SUPPLEMENT_V1",
+  "authorizationRef": "W12-ODR-GROUP1-2026-12-06",
+  "effectiveDate": "2026-12-06",
+  "basePaDecisions": {
+    "path": "evidence/D05-Wave3/deposit-2026-11-08/pa_decisions.json",
+    "authorizationRef": "IIPS-PA-DIRECTIVE-2026-11-08-FINAL-RECONCILIATION-AND-GOVERNED-REPLACEMENT",
+    "effectiveDate": "2026-11-08",
+    "sha256": "a3219f407b29826e4d88619bec243c619e74508747ce367fd23d0e842c04e064",
+    "mutated": false
+  },
+  "controllingOdr": {
+    "path": "docs/integration/W12-ODR-GROUP1-2026-12-06.md",
+    "sha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+  },
+  "retainedBseExclusionIsins": [
+    {
+      "isin": "INE669X01032",
+      "symbol": "GEEKAYWIRE",
+      "decisionRef": "D6a",
+      "reason": "NSE-only listed equity (UNLISTED-BSE); absence of BSE listing is NOT an eligibility failure."
+    }
+  ],
+  "retiredMcaExemptionIsins": [
+    {
+      "isin": "INE266D01021",
+      "symbol": "GRAUWEIL",
+      "decisionRef": "D6b",
+      "priorD05Cin": "EXEMPT-STRUCT-GRAUWEIL",
+      "replacementCin": "L74999MH1957PLC010975",
+      "nseListingStatusNote": "Permitted to trade on NSE since 20-Apr-2026; primary listing BSE 505710."
+    }
+  ],
+  "retiredMcaUnlinkedRescindedIsins": [
+    {
+      "isin": "INE0CLI01024",
+      "symbol": "RATEGAIN",
+      "decisionRef": "D6c",
+      "priorD05Cin": null,
+      "replacementCin": "L72900DL2012PLC244966",
+      "reason": "Omitted D05 CIN remediated; company has valid active MCA CIN corroborated by NSE BRSR & BSE filings."
+    }
+  ],
+  "statutoryNoMcaCinIsins": [
+    {
+      "isin": "INE028A01039",
+      "symbol": "BANKBARODA",
+      "priorD05Cin": "L98097MH2016PLC861113",
+      "authority": "Banking Companies (Acquisition and Transfer of Undertakings) Act, 1970 (RBI Reg. BOM.6)",
+      "reason": "Nationalised bank not incorporated under Companies Act; synthetic D05 CIN cleared."
+    }
+  ],
+  "rel1AcceptedCinPreservedIsins": [
+    {
+      "isin": "INE009A01021",
+      "symbol": "INFY",
+      "decisionRef": "D1 / REL-1",
+      "preservedCin": "L85110KA1981PLC013115",
+      "conflictingD05Cin": "L86033MH2008PLC368891",
+      "rel1EligibleRosterSha256": "f38334a45fcee8bc81bd9902afae9deda659ec9373778d4e113c20151b876065"
+    }
+  ],
+  "governedSeriesOverrideIsins": [
+    {
+      "isin": "INE491J01022",
+      "symbol": "ASKAUTOLTD",
+      "decisionRef": "D5",
+      "authoritativeListing": "IN:NSE:ASKAUTOLTD:EQ:EQUITY",
+      "preservedRawBrokerSeries": "B",
+      "rawBrokerSecurityId": "ISIN:INE491J01022:B"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "IPD_W12_OVERLAY_MANIFEST_V1",
+  "overlayVersion": "W12-OVERLAY-2026-12-06-V1",
+  "generatedDate": "2026-12-06",
+  "immutableInputs": {
+    "d05AuthenticatedUniverseJson": {
+      "path": "evidence/operator_drop/d05_security_master_authenticated_universe_2026-11-08.json",
+      "sha256": "b555fd28589a03ea5cbb11c92f880468bcc4b63f449b853a18542aca5817d4c4",
+      "recordCount": 2390
+    },
+    "d05AuthenticatedUniverseManifest": {
+      "path": "evidence/operator_drop/d05_security_master_authenticated_universe_2026-11-08.manifest.json",
+      "sha256": "7c5b60221102ff4b0646d89e39c9156eca9bcc4db6d7ed5c3b2d341f5e9b0012"
+    },
+    "paDecisionsBase": {
+      "path": "evidence/D05-Wave3/deposit-2026-11-08/pa_decisions.json",
+      "sha256": "a3219f407b29826e4d88619bec243c619e74508747ce367fd23d0e842c04e064"
+    },
+    "derivedMcaBridgedCsv": {
+      "path": "evidence/D05-Wave3/derived/arena_mca_identity_bridged.derived.csv",
+      "sha256": "9e081614a6f2b0ef131cc611d0cb6db0ee4e09de8aaa558c81f56270fdf8531a"
+    },
+    "nseIndicesCodebookPdf": {
+      "path": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/Taxonomy_Reference/NSE_Indices_Industry_Classification_2023-07.pdf",
+      "sha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+      "byteLength": 452220
+    },
+    "controllingOdr": {
+      "path": "docs/integration/W12-ODR-GROUP1-2026-12-06.md",
+      "sha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    }
+  },
+  "artifacts": {
+    "w12_governed_overlay_65.json": {
+      "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+      "byteLength": 251448,
+      "recordCount": 65
+    },
+    "w12_irr_issuer_key_supplement_v1.json": {
+      "sha256": "6766005812b71a0437893e0afc916bb7f79349e9252b2ed6800370cf98fe8351",
+      "byteLength": 21723,
+      "entryCount": 64
+    },
+    "w12_irr_issuer_key_supplement_odr3_v1.json": {
+      "sha256": "122d9a13c8c7799819e4aa08294c2e5f7635da76e29d259dbd5244e3e2727fcb",
+      "byteLength": 1387,
+      "entryCount": 3
+    },
+    "pa_decisions_w12_supplement.json": {
+      "sha256": "b4de7ca2824f954057d2bf556a4faa49cbbc41780b6318bb95653cb2abd55431",
+      "byteLength": 2572
+    },
+    "src/identity/d05_w12_overlay_data.ts": {
+      "sha256": "3c151be0572e0d776ead0b68dcfd4f52f0ffd7fcb87acd88dd9f324d09db2555",
+      "byteLength": 240604,
+      "recordCount": 65
+    }
+  },
+  "custodyLimitations": [
+    "Raw BSE/NSE corporate filing PDF bytes referenced by HTTPS URL were not downloaded into repository custody because the sandbox outbound allowlist excludes bseindia.com and nseindia.com; primaryFilingPdfSha256 is explicitly null across all 65 records.",
+    "MCA V3 Company Master Data archive (company_master_data_2026-11-07.zip) is omitted from the Wave-3 evidence bundle; operator bulk custody remains an open downstream dependency (ODR DEP-1).",
+    "NSE Indices Industry Classification Structure (July 2023) is bundled locally (SHA-256 8ae58cbd...) and carries NSE Indices' proprietary notice; no bulk commercial redistribution CSV is bundled.",
+    "JPL (INE0BJO01010, listed 2026-10-28) carries pre-listing U-prefix CIN U72900GJ2019PLC110816 per post-IPO Q2 FY27 filing (2026-10-30); L-prefix is not inferred prior to MCA publication.",
+    "PRECWIRE, PREMIERPOL, and THYROCARE exhibit 2026 NIC-code CIN updates corroborated across consecutive official BSE filings; standalone Reg 30 CIN-change circulars were not retrieved in this session."
+  ]
+}

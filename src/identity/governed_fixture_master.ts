@@ -22,6 +22,7 @@ import { SecurityMaster, SecurityMasterEntity, GovernedSourceRevision } from './
 import { D05_BROAD_UNIVERSE_ENTITIES } from './d05_broad_universe_data.js';
 import { D05_AUTHENTICATED_UNIVERSE_ENTITIES } from './d05_authenticated_universe_data.js';
 import { applyD05AiilListingCorrection } from './d05_listing_corrections.js';
+import { applyD05W12Overlay, D05_W12_OVERLAY_REVISION } from './d05_w12_overlay.js';
 
 export { D05_BROAD_UNIVERSE_ENTITIES, D05_AUTHENTICATED_UNIVERSE_ENTITIES };
 
@@ -230,10 +231,15 @@ export function getGovernedAuthenticatedSecurityMaster(): SecurityMaster {
     );
   }
 
-  const sm = new SecurityMaster({ sourceRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION });
+  const sm = new SecurityMaster({
+    sourceRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+    overlayRevision: D05_W12_OVERLAY_REVISION,
+  });
 
-  // As-deposited records are registered WITHOUT any runtime overlay correction.
-  for (const record of D05_AUTHENTICATED_UNIVERSE_ENTITIES) {
+  // Preserve immutable 2026-11-08 as-deposited records; apply the additive, governed
+  // W12 CIN & NSE L1-L4 classification overlay (65 active holdings) solely to the
+  // runtime projection (per W12-ODR-GROUP1-2026-12-06 v1.0).
+  for (const record of applyD05W12Overlay(D05_AUTHENTICATED_UNIVERSE_ENTITIES)) {
     sm.registerEntity(record);
   }
 
@@ -255,6 +261,24 @@ export function getGovernedAuthenticatedSecurityMaster(): SecurityMaster {
   });
 
   cachedAuthenticatedMaster = sm;
+  return sm;
+}
+
+/**
+ * Instantiates an un-overlaid projection of the immutable 2026-11-08 D05 Authenticated
+ * Universe deposit (2,390 records verbatim, WITHOUT the additive W12 runtime overlay).
+ * Intended solely for evidentiary audit and overlay diff verification.
+ */
+export function getGovernedAuthenticatedSecurityMasterRaw(): SecurityMaster {
+  if (!D05_AUTHENTICATED_UNIVERSE_ENTITIES || !Array.isArray(D05_AUTHENTICATED_UNIVERSE_ENTITIES) || D05_AUTHENTICATED_UNIVERSE_ENTITIES.length !== 2390) {
+    throw new Error(
+      `Bootstrap Error: Governed D05 Authenticated Universe dataset missing or invalid. Expected 2,390 records, found ${D05_AUTHENTICATED_UNIVERSE_ENTITIES?.length ?? 0}.`
+    );
+  }
+  const sm = new SecurityMaster({ sourceRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION });
+  for (const record of D05_AUTHENTICATED_UNIVERSE_ENTITIES) {
+    sm.registerEntity(record);
+  }
   return sm;
 }
 

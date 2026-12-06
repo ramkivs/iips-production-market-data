@@ -1,0 +1,336 @@
+{
+  "schemaVersion": "IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1",
+  "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+  "sourceLabel": "W12-OVERLAY-2026-12-06-V1 (64 active-holding CINs verified from BSE/NSE primary filings; BANKBARODA excluded as statutory bank; raw PDF custody pending per manifest)",
+  "generatedDate": "2026-12-06",
+  "controllingOdrSha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
+  "excludedStatutoryIsins": [
+    "INE028A01039"
+  ],
+  "preListingUPrefixIsins": [
+    "INE0BJO01010"
+  ],
+  "localPdfCustodyStatus": "PENDING_RAW_FILING_PDF_BYTES_ONLY_INFY_REL1_AND_ODR_HASHED_LOCALLY",
+  "entries": [
+    {
+      "isin": "INE009A01021",
+      "cin": "L85110KA1981PLC013115",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | INFY | VERIFIED_REL1_ACCEPTED_AND_PRIMARY_FILING | BSE 45th AGM Notice (corroborating immutable REL-1) (2026-05-28) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/9af359a1-6914-47eb-bfca-bae7417f6924.pdf"
+    },
+    {
+      "isin": "INE019C01026",
+      "cin": "L27106WB1987PLC042756",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | HSCL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Annual Report FY2024-25 & 37th AGM Notice (2025-05-20) | https://nsearchives.nseindia.com/annual_reports/AR_26439_HSCL_2024_2025_A_20052025140240.pdf"
+    },
+    {
+      "isin": "INE01EA01019",
+      "cin": "L51909HR2018PLC073282",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | VMM | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 RTA Address Filing (2026-12-01) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/162e3c91-4df4-462b-8f23-7a8c3eb8e4f9.pdf"
+    },
+    {
+      "isin": "INE039C01032",
+      "cin": "L35911HR1965PLC004485",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | JAMNAAUTO | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Reg 30 Disclosure (2026-11-14) | https://nsearchives.nseindia.com/corporate/JAMNAAUTO_14112026141948_Reg30.pdf"
+    },
+    {
+      "isin": "INE040H01021",
+      "cin": "L40100GJ1995PLC025447",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | SUZLON | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Annual Report FY2025-26 (2026-08-20) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/1d41d664-90b2-423e-87eb-7312e4c75f4a.pdf"
+    },
+    {
+      "isin": "INE045J01034",
+      "cin": "L24100MH2004PLC144295",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | FCL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE BRSR FY2023-24 (2024-08-18) | https://nsearchives.nseindia.com/corporate/FCL_18082024130605_BRSR202324.pdf"
+    },
+    {
+      "isin": "INE050M01012",
+      "cin": "L27100PB2010PLC033930",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | VSSL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Earnings Call Filing (2026-10-28) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/4f447cd0-7564-4fe5-ac26-a83010bf3a80.pdf"
+    },
+    {
+      "isin": "INE05XR01022",
+      "cin": "L10101JH1972GOI000918",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | BHARATCOAL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 Intimation of CIN Update (U to L) (2026-03-20) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/b3c5cb40-671b-4c94-beb6-d06f1c42de48.pdf"
+    },
+    {
+      "isin": "INE06HJ01020",
+      "cin": "L74999DL1996PLC076375",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | ECOSMOBLTY | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE FY26 Financial Results Press Release (2026-05-29) | https://nsearchives.nseindia.com/corporate/7303087361_29052026103837_1_new_2-3_merged.pdf"
+    },
+    {
+      "isin": "INE076B01028",
+      "cin": "L17116MH1978PLC020451",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | SIYSIL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 Earnings Call Filing (2026-10-28) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/07dead8e-ab4d-48be-8b8e-6a3e14f88a5c.pdf"
+    },
+    {
+      "isin": "INE079J01017",
+      "cin": "L60231MH2005PLC344764",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GATEWAY | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE 21st AGM Notice / Reg 30 (2026-09-03) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/c7463313-61de-4de6-a51b-179d9724dc1e.pdf"
+    },
+    {
+      "isin": "INE088F01024",
+      "cin": "L20122OR1981PLC001020",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | PARADEEP | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Reg 30 Intimation of Change of CIN (2026-03-26) | https://nsearchives.nseindia.com/corporate/PPLTD_26032026164012_PPLLettertoSE.pdf"
+    },
+    {
+      "isin": "INE091G01026",
+      "cin": "L27102WB1999PLC089755",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | JAIBALAJI | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Corporate Filing (2026-11-17) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/47172455-5376-45e0-a98a-440294fb9a1a.pdf"
+    },
+    {
+      "isin": "INE092T01019",
+      "cin": "L65110TN2014PLC097792",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | IDFCFIRSTB | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Q2 FY27 Investor Presentation (2026-10-24) | https://nsearchives.nseindia.com/corporate/IDFCFIRSTB_24102026172636_Investor_Presentation_Q2FY27.pdf"
+    },
+    {
+      "isin": "INE0A0S01028",
+      "cin": "L72200GJ2010PLC060478",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | SIGMA | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 42 Dividend Record Date Filing (2026-08-31) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/e72078f5-d6f1-4fc6-9de0-fc58ae7ec5a2.pdf"
+    },
+    {
+      "isin": "INE0BJO01010",
+      "cin": "U72900GJ2019PLC110816",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | JPL | VERIFIED_PRIMARY_FILING_PRE_LISTING_U_PREFIX | NSE Q2 FY27 Financial Results (post-IPO) (2026-10-30) | https://nsearchives.nseindia.com/corporate/JPL2026_30102026190640_SE_Financial_Results.pdf"
+    },
+    {
+      "isin": "INE0BYP01024",
+      "cin": "L74999HR2003PLC124254",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | OSWALPUMPS | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Shareholder Notice (2026-10-12) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/e07bb04a-ad78-4016-ab2c-7298b5a0876b.pdf"
+    },
+    {
+      "isin": "INE0CLI01024",
+      "cin": "L72900DL2012PLC244966",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | RATEGAIN | VERIFIED_OWNER_CONFIRMED_AND_PRIMARY_FILING | NSE BRSR FY2025-26 (2026-08-24) | https://nsearchives.nseindia.com/corporate/BRSR_543417_24082026171200.pdf"
+    },
+    {
+      "isin": "INE0CU601026",
+      "cin": "L45400HR2019PLC125712",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GMRP&UI | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Reg 30 Subsidiary Incorporation Filing (2026-03-01) | https://nsearchives.nseindia.com/corporate/GPUIL_01032026182059_Announcementincorporationofsubs.pdf"
+    },
+    {
+      "isin": "INE0KBH01020",
+      "cin": "L99999MH1968PLC014154",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | BLUEJET | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-08-18) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/eff62bdb-9f67-4fc8-b4f7-58bac6fb844f.pdf"
+    },
+    {
+      "isin": "INE0MLS01022",
+      "cin": "L74999UP1999PLC116066",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | EPACKPEB | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 Corporate Filing (2026-11-09) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/6c8292f9-22ad-4466-a6f5-db447892b4ff.pdf"
+    },
+    {
+      "isin": "INE0O6601022",
+      "cin": "L29100JH1991PLC004465",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | KROSS | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Postal Ballot Notice (2026-08-31) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/4f959317-5b21-49c3-80e2-835d98b97502.pdf"
+    },
+    {
+      "isin": "INE0OV601013",
+      "cin": "L45205DL2010PLC211609",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | EMSLIMITED | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE 16th AGM Notice & Integrated AR FY2025-26 (2026-09-01) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/8572ba13-0a4e-4173-adfd-7e51fc411cb1.pdf"
+    },
+    {
+      "isin": "INE0Q9301021",
+      "cin": "L46591MH1999PLC118476",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | IGIL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Q3 CY25 Board Outcome / Results (2025-11-05) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/3c99ae68-37ce-4bef-9f0b-166e3d671280.pdf"
+    },
+    {
+      "isin": "INE124E01038",
+      "cin": "L27310GJ1972PLC002033",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | STEELCAS | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-07-06) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/5d52ede6-ddb1-4df0-9edb-e95127d07ccb.pdf"
+    },
+    {
+      "isin": "INE127T01021",
+      "cin": "L40100GJ2010PLC059169",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | KPEL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-09-05) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/11e5d08a-7b95-442e-aee4-2e5b42a543b2.pdf"
+    },
+    {
+      "isin": "INE157H01023",
+      "cin": "L15421UP1971PLC003492",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | KMSUGAR | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 Filing (2026-11-05) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/eafb530e-c0a6-4346-adc7-082b58238869.pdf"
+    },
+    {
+      "isin": "INE170V01027",
+      "cin": "L23201UP2001PLC209751",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | SALASAR | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 NCLT Amalgamation Order (2026-05-23) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/6a76a756-e800-4554-924c-39e09e3e9733.pdf"
+    },
+    {
+      "isin": "INE205B01031",
+      "cin": "L29100GJ1960PLC001082",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | ELECON | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Dividend TDS Communication (2026-05-20) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/a012e638-64ef-4c18-b480-1c8c77e95157.pdf"
+    },
+    {
+      "isin": "INE218I01013",
+      "cin": "L65990MH1993PLC071003",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | CRAMC | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Q2 Investor Presentation / Filing (2026-10-10) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/8b43800a-181b-455c-93df-1c23bb6f18ed.pdf"
+    },
+    {
+      "isin": "INE220Q01020",
+      "cin": "L18101MH1999PLC119669",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | MUFTI | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Q2 FY26 Financial Results Press Release (2025-11-07) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/1a502ea9-4040-4a89-81ba-9727bfe246e8.pdf"
+    },
+    {
+      "isin": "INE266D01021",
+      "cin": "L74999MH1957PLC010975",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GRAUWEIL | VERIFIED_OWNER_SUPPLIED_AND_PRIMARY_FILING | BSE FY2025-26 Audited Financial Results (2026-05-26) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/0427f7e5-4052-4525-80bc-fc29c7db727b.pdf"
+    },
+    {
+      "isin": "INE270I01022",
+      "cin": "L85200TG1993PLC046359",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | VISHNU | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Board Outcome / Audited FY26 Results (2026-05-30) | https://nsearchives.nseindia.com/corporate/VISHNU_30052026191101_VCL_BoardOutcome_dt30052026_Final_Signed.pdf"
+    },
+    {
+      "isin": "INE274Y01021",
+      "cin": "L28245KA1992PLC013306",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | AJAXENGG | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Corporate Filing (2026-05-27) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/6ba52bf2-2f42-4c03-beef-227673986d01.pdf"
+    },
+    {
+      "isin": "INE284H01025",
+      "cin": "L99999MH1993PLC071865",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | DAMCAPITAL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Corporate Filing (2026-09-25) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/b2e4b789-7d53-472c-8774-508712be41a8.pdf"
+    },
+    {
+      "isin": "INE299N01021",
+      "cin": "L93000MH1999PLC120470",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | WAAREERTL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Q2 FY27 Press Release (2026-10-19) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/c578a915-f24b-4e7b-bf9e-fcc9b81c1846.pdf"
+    },
+    {
+      "isin": "INE305C01029",
+      "cin": "L23209GJ1982PLC005062",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | PANAMAPET | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE 44th AGM Notice (digital text) (2026-07-28) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/9d92fd8c-e7e2-41f4-9575-9572b1768802.pdf"
+    },
+    {
+      "isin": "INE309M01020",
+      "cin": "L52109DL1992PLC049590",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | PREMIERPOL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Corporate Filing (2026-10-28) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/E24D5A34_9B10_49A6_8A18_64D6B4BC4064_142626.pdf"
+    },
+    {
+      "isin": "INE372C01037",
+      "cin": "L27320MH1989PLC054356",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | PRECWIRE | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Q2 FY27 Board Outcome (2026-11-06) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/4b993254-78fa-4fcc-97fe-8689e9bdf67f.pdf"
+    },
+    {
+      "isin": "INE415A01038",
+      "cin": "L51433WB1960PLC024539",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | AGI | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-08-31) | https://www.bseindia.com/XBRLFILES/BRSRPDFUploadDocument/BRSR_500187_31082026182109.pdf"
+    },
+    {
+      "isin": "INE420B01036",
+      "cin": "L66120MP1992PLC007182",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | ARIHANTCAP | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 33 Results / Limited Review Filing (2026-10-24) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/72f3936e-6825-40ca-97e5-ed4bc5c24d02.pdf"
+    },
+    {
+      "isin": "INE442H01029",
+      "cin": "L45200MH1993PLC071970",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | ASHOKA | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Annual Report / Corporate Filing (2026-09-02) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/108ab479-291c-4200-b846-fa318adcd757.pdf"
+    },
+    {
+      "isin": "INE489L01022",
+      "cin": "L99999MH1996PLC132983",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | IIFLCAPS | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-08-17) | https://www.bseindia.com/XBRLFILES/BRSRPDFUploadDocument/BRSR_542773_17082026172457.pdf"
+    },
+    {
+      "isin": "INE491J01022",
+      "cin": "L34300DL1988PLC030342",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | ASKAUTOLTD | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Earnings / Corporate Filing (2026-11-09) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/8dab0591-1a7c-4196-9e0c-9f02baf6a55a.pdf"
+    },
+    {
+      "isin": "INE510A01028",
+      "cin": "L74899DL1965GOI004352",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | ENGINERSIN | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-08-26) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/699dd1cf-5a38-424b-9e53-5ea261d13c26.pdf"
+    },
+    {
+      "isin": "INE517F01014",
+      "cin": "L63010GJ1992PLC018106",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GPPL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Q2 Financial Results (2026-11-04) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/aeee0722-044f-4747-8b54-3c44fb4b4619.pdf"
+    },
+    {
+      "isin": "INE535F01024",
+      "cin": "L27100GJ1986PLC009212",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | RAJOOENG | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE 39th AGM Notice / Corporate Filing (2026-09-02) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/39ede535-8d0b-4930-a3d3-4e5fa23805db.pdf"
+    },
+    {
+      "isin": "INE539A01019",
+      "cin": "L24100GJ1983PLC006513",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GHCL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-06-01) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/5f413c19-df2e-4514-982d-2e426163accf.pdf"
+    },
+    {
+      "isin": "INE548C01032",
+      "cin": "L63993WB1983PLC036030",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | EMAMILTD | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-07-30) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/97f72dbd-c114-4927-951b-12a110d60509.pdf"
+    },
+    {
+      "isin": "INE559R01029",
+      "cin": "L50100GJ2006PLC058553",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | LANDMARK | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-09-02) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/7ceac30f-8905-4303-b7b5-e36427e2bf69.pdf"
+    },
+    {
+      "isin": "INE570D01018",
+      "cin": "L21010MH1992PLC069281",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | ARROWGREEN | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 47 Corporate Filing (2026-11-06) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/53444c86-b14c-40a1-abae-8fc2df9732ba.pdf"
+    },
+    {
+      "isin": "INE575C01027",
+      "cin": "L21300WB1973PLC028854",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | INTLCONV | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE 53rd AGM Notice (2026-08-14) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/b0af4a13-c4f3-4574-a8b6-4f143924f404.pdf"
+    },
+    {
+      "isin": "INE576I01022",
+      "cin": "L74210MH1999PLC122886",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | JKIL | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-08-27) | https://www.bseindia.com/XBRLFILES/BRSRPDFUploadDocument/BRSR_532940_27082026165146.pdf"
+    },
+    {
+      "isin": "INE594H01019",
+      "cin": "L86905MH2000PLC123882",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | THYROCARE | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 Filing (2026-11-06) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/f9f85645-12d1-4b76-a62f-301ce401d756.pdf"
+    },
+    {
+      "isin": "INE597I01028",
+      "cin": "L74899DL1986PLC023202",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | SHARDAMOTR | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-09-01) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/ea422032-60a3-4a7a-8038-9fcd067e72f8.pdf"
+    },
+    {
+      "isin": "INE615H01020",
+      "cin": "L27320WB1997PLC084819",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | TITAGARH | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 Order Disclosure (2026-10-28) | https://www.bseindia.com/xml-data/corpfiling/AttachLive/8d5490c1-ed3b-46f4-8268-ab78d9202b00.pdf"
+    },
+    {
+      "isin": "INE669X01032",
+      "cin": "L63000TG1989PLC010271",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GEEKAYWIRE | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Reg 30 Disclosure (digital text) (2025-09-15) | https://nsearchives.nseindia.com/corporate/GEEKAYWIRE_15092025155203_ilovepdf_merged__5_.pdf"
+    },
+    {
+      "isin": "INE681B01017",
+      "cin": "L24232DL1988PLC030958",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | INDRAMEDCO | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Annual Report FY2025-26 (2026-09-01) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/0e0580f6-2402-4725-b541-da78000801e8.pdf"
+    },
+    {
+      "isin": "INE855C01023",
+      "cin": "L29307WB1990PLC048350",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | WEBELSOLAR | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE BRSR FY2025-26 (2026-08-29) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/0773ebcc-1947-49ba-a7af-ceb7b1618d4d.pdf"
+    },
+    {
+      "isin": "INE865T01018",
+      "cin": "L21098PN2015PLC153717",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | PDMJEPAPER | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Reg 30 Credit Rating Disclosure (2026-06-05) | https://nsearchives.nseindia.com/corporate/PDMJEPAPER_05062026154858_PPPLReg30CreditRating05062026.pdf"
+    },
+    {
+      "isin": "INE866R01028",
+      "cin": "L63090TN2001PLC047432",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | MATRIMONY | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Large Corporate Non-Applicability Filing (2026-04-28) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/6024be0f-d267-437a-9e16-f67cdaf38088.pdf"
+    },
+    {
+      "isin": "INE903D01011",
+      "cin": "L64990GJ1993PLC120014",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | MONARCH | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Secretarial Compliance Filing (2026-05-27) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/04f40538-f949-469a-b89e-9977e664bb5d.pdf"
+    },
+    {
+      "isin": "INE908D01010",
+      "cin": "L29120MP1995PLC009327",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | SHAKTIPUMP | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | BSE Reg 30 Empanelment Press Release (2025-09-13) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/ccab034a-f59d-4f32-99c0-498c3e28aef1.pdf"
+    },
+    {
+      "isin": "INE955D01029",
+      "cin": "L51909UP1992PLC051997",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GENUSPOWER | VERIFIED_PRIMARY_FILING_AWAITING_LOCAL_CUSTODY | NSE Signed Press Release (2026-11-16) | https://nsearchives.nseindia.com/corporate/GENUSPOWER_16112026173142_Press_Release_Signed.pdf"
+    }
+  ]
+}

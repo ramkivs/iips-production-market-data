@@ -6,6 +6,13 @@
  */
 
 import { IdentityMappingStore, IdentityQuery } from './mapping_store.js';
+import type {
+  CinGovernanceRecordV1,
+  IndustryClassificationHierarchyV1,
+  IrrConsumerSectorMappingV1,
+  SpecialIssuerTreatmentV1,
+} from '../contracts/d05_security_master.js';
+import type { GovernedOverlayRevision } from './d05_w12_overlay.js';
 
 export interface ExchangeListing {
   exchange: 'NSE' | 'BSE';
@@ -34,6 +41,16 @@ export interface SecurityMasterEntity {
   tickSize?: number;
   faceValue?: number;
   currency?: string;
+  /** Additive W12 4-tier NSE L1-L4 industry classification hierarchy (IPD_L1_L4_CLASSIFICATION_V1). */
+  classification?: IndustryClassificationHierarchyV1;
+  /** Additive W12 IRR consumer-sector mapping kept strictly separate from NSE L1-L4 hierarchy. */
+  irrSectorMapping?: IrrConsumerSectorMappingV1;
+  /** Additive W12 CIN verification provenance and conflict/custody record. */
+  cinGovernance?: CinGovernanceRecordV1;
+  /** Additive W12 special issuer/listing governance treatment (D5, D6a-c, REL-1, statutory, pre-listing). */
+  specialIssuerTreatment?: SpecialIssuerTreatmentV1;
+  /** Version identifier when a governed W12 runtime overlay was applied to this entity. */
+  w12OverlayVersion?: string;
   [key: string]: unknown;
 }
 
@@ -58,9 +75,12 @@ export class SecurityMaster {
   public readonly mappingStore: IdentityMappingStore = new IdentityMappingStore();
   /** Governed corpus revision, when the master was hydrated from a governed deposition. */
   public readonly sourceRevision?: GovernedSourceRevision;
+  /** Additive governed runtime overlay revision applied on top of `sourceRevision`, if any. */
+  public readonly overlayRevision?: GovernedOverlayRevision;
 
-  constructor(options?: { sourceRevision?: GovernedSourceRevision }) {
+  constructor(options?: { sourceRevision?: GovernedSourceRevision; overlayRevision?: GovernedOverlayRevision }) {
     this.sourceRevision = options?.sourceRevision;
+    this.overlayRevision = options?.overlayRevision;
   }
 
   public registerEntity(entity: SecurityMasterEntity): void {

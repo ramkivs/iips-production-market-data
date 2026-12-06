@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1",
+  "sha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
+  "sourceLabel": "W12-ODR-GROUP1-2026-12-06 v1.0 (3 explicitly ratified CIN issuers: INFY REL-1, GRAUWEIL D6b, RATEGAIN D6c)",
+  "generatedDate": "2026-12-06",
+  "controllingOdrSha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
+  "entries": [
+    {
+      "isin": "INE009A01021",
+      "cin": "L85110KA1981PLC013115",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | INFY | VERIFIED_REL1_ACCEPTED_AND_PRIMARY_FILING | BSE 45th AGM Notice (corroborating immutable REL-1) (2026-05-28) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/9af359a1-6914-47eb-bfca-bae7417f6924.pdf"
+    },
+    {
+      "isin": "INE0CLI01024",
+      "cin": "L72900DL2012PLC244966",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | RATEGAIN | VERIFIED_OWNER_CONFIRMED_AND_PRIMARY_FILING | NSE BRSR FY2025-26 (2026-08-24) | https://nsearchives.nseindia.com/corporate/BRSR_543417_24082026171200.pdf"
+    },
+    {
+      "isin": "INE266D01021",
+      "cin": "L74999MH1957PLC010975",
+      "sourceRef": "W12-OVERLAY-2026-12-06-V1 | GRAUWEIL | VERIFIED_OWNER_SUPPLIED_AND_PRIMARY_FILING | BSE FY2025-26 Audited Financial Results (2026-05-26) | https://www.bseindia.com/xml-data/corpfiling/AttachHis/0427f7e5-4052-4525-80bc-fc29c7db727b.pdf"
+    }
+  ]
+}
