@@ -59,7 +59,9 @@ import {
 } from '../src/identity/governed_fixture_master.js';
 import {
   buildIrrIdentitySources,
+  IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
   ISSUER_KEY_SUPPLEMENT_SCHEMA,
+  SECTOR_MAPPING_SUPPLEMENT_SCHEMA,
   sha256Hex,
 } from '../src/identity/irr_identity_source_export.js';
 import { ObjectResolverService } from '../src/transports/object_resolver.js';
@@ -124,6 +126,7 @@ describe('W12 Governed CIN Overlay & L1-L4 Classification Remediation', () => {
       'w12_governed_overlay_65.json': 'evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json',
       'w12_irr_issuer_key_supplement_v1.json': 'evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_v1.json',
       'w12_irr_issuer_key_supplement_odr3_v1.json': 'evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_odr3_v1.json',
+      'w12_irr_sector_mapping_supplement_v1.json': 'evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_sector_mapping_supplement_v1.json',
       'pa_decisions_w12_supplement.json': 'evidence/integration/w12-governed-overlay-2026-12-06/pa_decisions_w12_supplement.json',
       'src/identity/d05_w12_overlay_data.ts': 'src/identity/d05_w12_overlay_data.ts',
     };
@@ -542,11 +545,50 @@ describe('W12 Governed CIN Overlay & L1-L4 Classification Remediation', () => {
     // against the immutable checksum-verified 2026-11-08 D05 deposit
     const supp64Raw = readFileSync(resolve(OVERLAY_DIR, 'w12_irr_issuer_key_supplement_v1.json'));
     const supp3Raw = readFileSync(resolve(OVERLAY_DIR, 'w12_irr_issuer_key_supplement_odr3_v1.json'));
+    const suppSectorRaw = readFileSync(resolve(OVERLAY_DIR, 'w12_irr_sector_mapping_supplement_v1.json'));
     const supp64 = JSON.parse(supp64Raw.toString('utf8'));
     const supp3 = JSON.parse(supp3Raw.toString('utf8'));
+    const suppSector = JSON.parse(suppSectorRaw.toString('utf8'));
     assert.equal(supp64.schemaVersion, ISSUER_KEY_SUPPLEMENT_SCHEMA);
     assert.equal(supp64.entries.length, 64);
     assert.equal(supp3.entries.length, 3);
+    assert.equal(suppSector.schemaVersion, SECTOR_MAPPING_SUPPLEMENT_SCHEMA);
+    assert.equal(suppSector.entries.length, 65);
+    // Hash-field disambiguation: none of the W12 supplement files embed an ambiguous top-level `sha256`
+    // field holding an upstream source hash; upstream digests use explicit named keys while file-byte
+    // SHA-256 is recorded externally in manifest.json and computed by callers over raw file bytes.
+    for (const [label, doc] of [
+      ['w12_irr_issuer_key_supplement_v1.json', supp64],
+      ['w12_irr_issuer_key_supplement_odr3_v1.json', supp3],
+      ['w12_irr_sector_mapping_supplement_v1.json', suppSector],
+    ] as const) {
+      assert.equal(Object.prototype.hasOwnProperty.call(doc, 'sha256'), false, `${label} must not embed ambiguous top-level sha256`);
+      assert.equal(doc.sourceOverlaySha256, D05_W12_OVERLAY_JSON_SHA256, `${label} sourceOverlaySha256`);
+      assert.equal(doc.controllingOdrSha256, D05_W12_CONTROLLING_ODR_SHA256, `${label} controllingOdrSha256`);
+    }
+    assert.equal(suppSector.rel1EligibleRosterSha256, REL1_INFOSYS_IMMUTABLE_DIGESTS['identity/eligible-roster.json']);
+    assert.deepEqual(suppSector.summary, {
+      total: 65,
+      ownerApprovedMappings: 5,
+      rel1AcceptedPreserved: 1,
+      explicitlyUnclassified: 4,
+      undecidedNull: 55,
+      odrGroup1Breakdown: {
+        ownerApprovedMappings: 5,
+        explicitlyUnclassified: 4,
+        notDecidedInGroup1Odr: 56,
+        infyRel1PreservedWithinNotDecided: 1,
+        remainingNullWithinNotDecided: 55,
+      },
+    });
+    // Strict separation: sector supplement contains zero NSE L1-L4 classification keys
+    for (const entry of suppSector.entries) {
+      assert.equal('classification' in entry, false);
+      assert.equal('l1' in entry, false);
+      assert.equal('l2' in entry, false);
+      assert.equal('l3' in entry, false);
+      assert.equal('l4' in entry, false);
+    }
 
     const sm = getGovernedAuthenticatedSecurityMaster();
     const res64 = buildIrrIdentitySources({
@@ -587,6 +629,40 @@ describe('W12 Governed CIN Overlay & L1-L4 Classification Remediation', () => {
       acceptedWithheld: 2,
     });
     assert.equal(res3.report.result, 'PASS', JSON.stringify(res3.report.refusals));
+
+    // W04 Mapping-2 65-holding PORTFOLIO_SUBSET round-trip with both governed W12 supplements
+    const resM2 = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: sm.sourceRevision!,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: D05_W12_OVERLAY_RECORDS.map((r) => r.isin),
+      issuerKeySupplement: {
+        sha256: sha256Hex(supp64Raw),
+        schemaVersion: supp64.schemaVersion,
+        sourceLabel: supp64.sourceLabel,
+        entries: supp64.entries,
+      },
+      sectorMappingSupplement: {
+        sha256: sha256Hex(suppSectorRaw),
+        schemaVersion: suppSector.schemaVersion,
+        vocabulary: suppSector.vocabulary,
+        sourceLabel: suppSector.sourceLabel,
+        entries: suppSector.entries,
+      },
+      acceptedWithheld: 2,
+    });
+    assert.equal(resM2.report.result, 'PASS', JSON.stringify(resM2.report.refusals));
+    assert.equal(resM2.report.coverage.issuers.exported, 65);
+    assert.equal(resM2.report.coverage.issuers.keyedByCin, 64);
+    assert.equal(resM2.report.coverage.issuers.keyedByEquityIsin, 1);
+    assert.deepEqual(resM2.report.coverage.sectors, {
+      ownerApprovedMappings: 5,
+      rel1AcceptedPreserved: 1,
+      explicitlyUnclassified: 4,
+      undecidedNull: 55,
+      bySectorValue: { Auto: 1, Consumer: 4, Technology: 1, UNCLASSIFIED: 4, null: 55 },
+    });
 
     // ObjectResolverService Contract C7 passthrough preserves origin/eligibility semantics
     const resolver = new ObjectResolverService(sm);

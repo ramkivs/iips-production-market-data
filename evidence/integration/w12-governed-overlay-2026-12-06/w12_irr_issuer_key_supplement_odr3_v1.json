@@ -1,8 +1,8 @@
 {
   "schemaVersion": "IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1",
-  "sha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
   "sourceLabel": "W12-ODR-GROUP1-2026-12-06 v1.0 (3 explicitly ratified CIN issuers: INFY REL-1, GRAUWEIL D6b, RATEGAIN D6c)",
   "generatedDate": "2026-12-06",
+  "sourceOverlaySha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
   "controllingOdrSha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
   "entries": [
     {

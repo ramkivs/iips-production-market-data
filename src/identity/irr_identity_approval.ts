@@ -40,8 +40,8 @@
  * Pure: no file access, no clock (the caller supplies `now`), no environment, no process.
  */
 import {
-  IRR_IDENTITY_EXPORT_MAPPING_VERSION,
   IRR_IDENTITY_FILE_NAMES,
+  SUPPORTED_IRR_IDENTITY_EXPORT_MAPPING_VERSIONS,
   type FileDigest,
   type IrrIdentityExportReport,
   type IrrIdentityFileName,
@@ -810,8 +810,8 @@ function checkSubject(record: IdentityApprovalRecord, staged: StagedForApproval,
   if (differing.length > 0) {
     out.add('GENERATION_MISMATCH', `the approval is for another generation than the staged one; differing: ${differing.join(', ')}`);
   }
-  if (expected.mappingVersion !== IRR_IDENTITY_EXPORT_MAPPING_VERSION) {
-    out.add('GENERATION_MISMATCH', 'the staged report was not produced by the mapping version of this tool');
+  if (!(SUPPORTED_IRR_IDENTITY_EXPORT_MAPPING_VERSIONS as readonly string[]).includes(expected.mappingVersion)) {
+    out.add('GENERATION_MISMATCH', 'the staged report was not produced by a mapping version supported by this tool');
   }
 
   const reported = staged.report.limitations.map((limitation) => limitation.code as string);

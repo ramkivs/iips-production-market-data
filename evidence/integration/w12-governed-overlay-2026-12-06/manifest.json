@@ -37,14 +37,19 @@
       "recordCount": 65
     },
     "w12_irr_issuer_key_supplement_v1.json": {
-      "sha256": "6766005812b71a0437893e0afc916bb7f79349e9252b2ed6800370cf98fe8351",
-      "byteLength": 21723,
+      "sha256": "8546bd8fd8cd4b916b38eaae4893315cb630b74a683d901bc8bf39af429b70bb",
+      "byteLength": 21736,
       "entryCount": 64
     },
     "w12_irr_issuer_key_supplement_odr3_v1.json": {
-      "sha256": "122d9a13c8c7799819e4aa08294c2e5f7635da76e29d259dbd5244e3e2727fcb",
-      "byteLength": 1387,
+      "sha256": "c0c6607ae01fbe88586e3c73033d98f41f6fd47fde85a88f96548e2c29513fd5",
+      "byteLength": 1400,
       "entryCount": 3
+    },
+    "w12_irr_sector_mapping_supplement_v1.json": {
+      "sha256": "e01f297433c7c740251a8a20bad0dc14ceeb0e366a8a330fb5cc8c155e714f76",
+      "byteLength": 22099,
+      "entryCount": 65
     },
     "pa_decisions_w12_supplement.json": {
       "sha256": "b4de7ca2824f954057d2bf556a4faa49cbbc41780b6318bb95653cb2abd55431",

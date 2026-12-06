@@ -1,0 +1,490 @@
+{
+  "schemaVersion": "IPD_IRR_SECTOR_MAPPING_SUPPLEMENT_V1",
+  "vocabulary": "IRR_SECTOR_NAMES_V1",
+  "sourceLabel": "W12-OVERLAY-2026-12-06-V1 + W12-ODR-GROUP1-2026-12-06 v1.0 + REL-1-INFOSYS-2026-11-06 (5 ODR D2 approved, 1 REL-1 INFY Technology preserved, 4 ODR D3 explicit UNCLASSIFIED, 55 undecided null)",
+  "generatedDate": "2026-12-06",
+  "sourceOverlaySha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+  "controllingOdrSha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
+  "rel1EligibleRosterSha256": "f38334a45fcee8bc81bd9902afae9deda659ec9373778d4e113c20151b876065",
+  "classificationSeparationNote": "Consumer-side IRR SECTOR_NAMES mapping only. Strictly decoupled from NSE Indices L1-L4 industry classification (IPD_L1_L4_CLASSIFICATION_V1) and P04 flat sector/industry fields.",
+  "summary": {
+    "total": 65,
+    "ownerApprovedMappings": 5,
+    "rel1AcceptedPreserved": 1,
+    "explicitlyUnclassified": 4,
+    "undecidedNull": 55,
+    "odrGroup1Breakdown": {
+      "ownerApprovedMappings": 5,
+      "explicitlyUnclassified": 4,
+      "notDecidedInGroup1Odr": 56,
+      "infyRel1PreservedWithinNotDecided": 1,
+      "remainingNullWithinNotDecided": 55
+    }
+  },
+  "entries": [
+    {
+      "isin": "INE009A01021",
+      "basis": "REL1_ACCEPTED_PRESERVED",
+      "sector": "Technology",
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "IRR evidence/real-issuer/REL-1-INFOSYS-2026-11-06/identity/eligible-roster.json | INFY | sha256:f38334a45fcee8bc81bd9902afae9deda659ec9373778d4e113c20151b876065"
+    },
+    {
+      "isin": "INE019C01026",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | HSCL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE01EA01019",
+      "basis": "OWNER_APPROVED_MAPPING",
+      "sector": "Consumer",
+      "odrGroup1Status": "OWNER_APPROVED_MAPPING",
+      "ownerDecisionRef": "D2d",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D2d | VMM | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE028A01039",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | BANKBARODA | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE039C01032",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | JAMNAAUTO | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE040H01021",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | SUZLON | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE045J01034",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | FCL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE050M01012",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | VSSL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE05XR01022",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | BHARATCOAL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE06HJ01020",
+      "basis": "OWNER_APPROVED_UNCLASSIFIED",
+      "sector": "UNCLASSIFIED",
+      "odrGroup1Status": "OWNER_APPROVED_UNCLASSIFIED",
+      "ownerDecisionRef": "D3",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D3 | ECOSMOBLTY | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE076B01028",
+      "basis": "OWNER_APPROVED_MAPPING",
+      "sector": "Consumer",
+      "odrGroup1Status": "OWNER_APPROVED_MAPPING",
+      "ownerDecisionRef": "D2a",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D2a | SIYSIL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE079J01017",
+      "basis": "OWNER_APPROVED_UNCLASSIFIED",
+      "sector": "UNCLASSIFIED",
+      "odrGroup1Status": "OWNER_APPROVED_UNCLASSIFIED",
+      "ownerDecisionRef": "D3",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D3 | GATEWAY | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE088F01024",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | PARADEEP | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE091G01026",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | JAIBALAJI | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE092T01019",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | IDFCFIRSTB | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0A0S01028",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | SIGMA | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0BJO01010",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | JPL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0BYP01024",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | OSWALPUMPS | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0CLI01024",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | RATEGAIN | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0CU601026",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | GMRP&UI | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0KBH01020",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | BLUEJET | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0MLS01022",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | EPACKPEB | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0O6601022",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | KROSS | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0OV601013",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | EMSLIMITED | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE0Q9301021",
+      "basis": "OWNER_APPROVED_UNCLASSIFIED",
+      "sector": "UNCLASSIFIED",
+      "odrGroup1Status": "OWNER_APPROVED_UNCLASSIFIED",
+      "ownerDecisionRef": "D3",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D3 | IGIL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE124E01038",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | STEELCAS | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE127T01021",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | KPEL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE157H01023",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | KMSUGAR | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE170V01027",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | SALASAR | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE205B01031",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | ELECON | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE218I01013",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | CRAMC | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE220Q01020",
+      "basis": "OWNER_APPROVED_MAPPING",
+      "sector": "Consumer",
+      "odrGroup1Status": "OWNER_APPROVED_MAPPING",
+      "ownerDecisionRef": "D2c",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D2c | MUFTI | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE266D01021",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | GRAUWEIL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE270I01022",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | VISHNU | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE274Y01021",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | AJAXENGG | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE284H01025",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | DAMCAPITAL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE299N01021",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | WAAREERTL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE305C01029",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | PANAMAPET | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE309M01020",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | PREMIERPOL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE372C01037",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | PRECWIRE | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE415A01038",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | AGI | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE420B01036",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | ARIHANTCAP | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE442H01029",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | ASHOKA | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE489L01022",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | IIFLCAPS | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE491J01022",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | ASKAUTOLTD | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE510A01028",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | ENGINERSIN | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE517F01014",
+      "basis": "OWNER_APPROVED_UNCLASSIFIED",
+      "sector": "UNCLASSIFIED",
+      "odrGroup1Status": "OWNER_APPROVED_UNCLASSIFIED",
+      "ownerDecisionRef": "D3",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D3 | GPPL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE535F01024",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | RAJOOENG | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE539A01019",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | GHCL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE548C01032",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | EMAMILTD | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE559R01029",
+      "basis": "OWNER_APPROVED_MAPPING",
+      "sector": "Auto",
+      "odrGroup1Status": "OWNER_APPROVED_MAPPING",
+      "ownerDecisionRef": "D2e",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D2e | LANDMARK | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE570D01018",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | ARROWGREEN | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE575C01027",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | INTLCONV | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE576I01022",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | JKIL | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE594H01019",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | THYROCARE | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE597I01028",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | SHARDAMOTR | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE615H01020",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | TITAGARH | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE669X01032",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | GEEKAYWIRE | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE681B01017",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | INDRAMEDCO | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE855C01023",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | WEBELSOLAR | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE865T01018",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | PDMJEPAPER | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE866R01028",
+      "basis": "OWNER_APPROVED_MAPPING",
+      "sector": "Consumer",
+      "odrGroup1Status": "OWNER_APPROVED_MAPPING",
+      "ownerDecisionRef": "D2b",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | D2b | MATRIMONY | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE903D01011",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | MONARCH | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE908D01010",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | SHAKTIPUMP | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    },
+    {
+      "isin": "INE955D01029",
+      "basis": "UNDECIDED_NULL",
+      "sector": null,
+      "odrGroup1Status": "NOT_DECIDED_IN_GROUP1_ODR",
+      "sourceRef": "W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | GENUSPOWER | sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    }
+  ]
+}

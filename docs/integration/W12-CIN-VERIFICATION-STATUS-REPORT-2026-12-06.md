@@ -8,8 +8,8 @@
 | **Immutable D05 Base** | `evidence/operator_drop/d05_security_master_authenticated_universe_2026-11-08.json` (`2,390` records, SHA-256 `b555fd28589a03ea5cbb11c92f880468bcc4b63f449b853a18542aca5817d4c4`) — **NOT MUTATED** |
 | **Carried Derived MCA CSV** | `evidence/D05-Wave3/derived/arena_mca_identity_bridged.derived.csv` (SHA-256 `9e081614a6f2b0ef131cc611d0cb6db0ee4e09de8aaa558c81f56270fdf8531a`) — **NOT promoted blindly (`7` deviations: `6` wrong/stale CINs + `1` `EXEMPT-STRUCT-GRAUWEIL` placeholder)** |
 | **Machine-Readable Overlay** | `evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json` (SHA-256 `3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346`) |
-| **W04 Supplement (64 CINs)** | `evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_v1.json` (SHA-256 `6766005812b71a0437893e0afc916bb7f79349e9252b2ed6800370cf98fe8351`) |
-| **W04 Supplement (3 ODR CINs)** | `evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_odr3_v1.json` (SHA-256 `122d9a13c8c7799819e4aa08294c2e5f7635da76e29d259dbd5244e3e2727fcb`) |
+| **W04 Supplement (64 CINs)** | `evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_v1.json` (SHA-256 `8546bd8fd8cd4b916b38eaae4893315cb630b74a683d901bc8bf39af429b70bb`) |
+| **W04 Supplement (3 ODR CINs)** | `evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_odr3_v1.json` (SHA-256 `c0c6607ae01fbe88586e3c73033d98f41f6fd47fde85a88f96548e2c29513fd5`) |
 
 ## 1. Executive Summary & Honest Custody Disclosure
 

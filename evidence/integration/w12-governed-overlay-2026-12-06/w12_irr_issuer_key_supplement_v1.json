@@ -1,8 +1,8 @@
 {
   "schemaVersion": "IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1",
-  "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
   "sourceLabel": "W12-OVERLAY-2026-12-06-V1 (64 active-holding CINs verified from BSE/NSE primary filings; BANKBARODA excluded as statutory bank; raw PDF custody pending per manifest)",
   "generatedDate": "2026-12-06",
+  "sourceOverlaySha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
   "controllingOdrSha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
   "excludedStatutoryIsins": [
     "INE028A01039"

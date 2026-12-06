@@ -753,9 +753,9 @@ def build_artifacts() -> dict[Path, bytes]:
     ]
     supp_64_doc = {
         "schemaVersion": "IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1",
-        "sha256": sha256_bytes(overlay_bytes),
         "sourceLabel": "W12-OVERLAY-2026-12-06-V1 (64 active-holding CINs verified from BSE/NSE primary filings; BANKBARODA excluded as statutory bank; raw PDF custody pending per manifest)",
         "generatedDate": VERIFIED_AT,
+        "sourceOverlaySha256": sha256_bytes(overlay_bytes),
         "controllingOdrSha256": EXPECTED_SHA256["odr_v1"],
         "excludedStatutoryIsins": ["INE028A01039"],
         "preListingUPrefixIsins": ["INE0BJO01010"],
@@ -768,13 +768,109 @@ def build_artifacts() -> dict[Path, bytes]:
     odr3_isins = {"INE009A01021", "INE266D01021", "INE0CLI01024"}
     supp_odr3_doc = {
         "schemaVersion": "IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1",
-        "sha256": EXPECTED_SHA256["odr_v1"],
         "sourceLabel": "W12-ODR-GROUP1-2026-12-06 v1.0 (3 explicitly ratified CIN issuers: INFY REL-1, GRAUWEIL D6b, RATEGAIN D6c)",
         "generatedDate": VERIFIED_AT,
+        "sourceOverlaySha256": sha256_bytes(overlay_bytes),
         "controllingOdrSha256": EXPECTED_SHA256["odr_v1"],
         "entries": [e for e in supp_64_entries if e["isin"] in odr3_isins],
     }
     supp_odr3_bytes = dump_json(supp_odr3_doc)
+
+    # Governed IRR consumer-sector mapping supplement for IPD-IRR-IDENTITY-EXPORT-MAPPING-2.
+    # Strictly separated from NSE Indices L1-L4 industry classification (never embeds L1-L4 tiers).
+    # File-byte SHA-256 is recorded externally in manifest.json and computed by callers over raw bytes;
+    # this document intentionally carries no top-level `sha256` field to avoid source-vs-self ambiguity.
+    rel1_eligible_roster_sha256 = "f38334a45fcee8bc81bd9902afae9deda659ec9373778d4e113c20151b876065"
+    sector_entries = []
+    for r in sorted(records, key=lambda item: item["isin"]):
+        irr_map = r["irrSectorMapping"]
+        if irr_map["status"] == "OWNER_APPROVED_MAPPING":
+            sector_entries.append({
+                "isin": r["isin"],
+                "basis": "OWNER_APPROVED_MAPPING",
+                "sector": irr_map["sector"],
+                "odrGroup1Status": irr_map["status"],
+                "ownerDecisionRef": irr_map["ownerDecisionRef"],
+                "sourceRef": (
+                    f"W12-ODR-GROUP1-2026-12-06 v1.0 | {irr_map['ownerDecisionRef']} | "
+                    f"{r['nseSymbol']} | sha256:{EXPECTED_SHA256['odr_v1']}"
+                ),
+            })
+        elif irr_map["status"] == "OWNER_APPROVED_UNCLASSIFIED":
+            sector_entries.append({
+                "isin": r["isin"],
+                "basis": "OWNER_APPROVED_UNCLASSIFIED",
+                "sector": "UNCLASSIFIED",
+                "odrGroup1Status": irr_map["status"],
+                "ownerDecisionRef": irr_map["ownerDecisionRef"],
+                "sourceRef": (
+                    f"W12-ODR-GROUP1-2026-12-06 v1.0 | {irr_map['ownerDecisionRef']} | "
+                    f"{r['nseSymbol']} | sha256:{EXPECTED_SHA256['odr_v1']}"
+                ),
+            })
+        elif r["isin"] == "INE009A01021":
+            # INFY is inside the 56 holdings marked NOT_DECIDED_IN_GROUP1_ODR, while preserving
+            # its accepted prior REL-1 roster sector ("Technology") per immutable REL-1 bundle.
+            sector_entries.append({
+                "isin": r["isin"],
+                "basis": "REL1_ACCEPTED_PRESERVED",
+                "sector": "Technology",
+                "odrGroup1Status": irr_map["status"],
+                "sourceRef": (
+                    "IRR evidence/real-issuer/REL-1-INFOSYS-2026-11-06/identity/eligible-roster.json | "
+                    f"INFY | sha256:{rel1_eligible_roster_sha256}"
+                ),
+            })
+        else:
+            sector_entries.append({
+                "isin": r["isin"],
+                "basis": "UNDECIDED_NULL",
+                "sector": None,
+                "odrGroup1Status": irr_map["status"],
+                "sourceRef": (
+                    f"W12-ODR-GROUP1-2026-12-06 v1.0 | NOT_DECIDED_IN_GROUP1_ODR | "
+                    f"{r['nseSymbol']} | sha256:{EXPECTED_SHA256['odr_v1']}"
+                ),
+            })
+
+    assert sum(1 for e in sector_entries if e["basis"] == "OWNER_APPROVED_MAPPING") == 5
+    assert sum(1 for e in sector_entries if e["basis"] == "REL1_ACCEPTED_PRESERVED") == 1
+    assert sum(1 for e in sector_entries if e["basis"] == "OWNER_APPROVED_UNCLASSIFIED") == 4
+    assert sum(1 for e in sector_entries if e["basis"] == "UNDECIDED_NULL") == 55
+    assert sum(1 for e in sector_entries if e["odrGroup1Status"] == "NOT_DECIDED_IN_GROUP1_ODR") == 56
+
+    supp_sector_doc = {
+        "schemaVersion": "IPD_IRR_SECTOR_MAPPING_SUPPLEMENT_V1",
+        "vocabulary": "IRR_SECTOR_NAMES_V1",
+        "sourceLabel": (
+            "W12-OVERLAY-2026-12-06-V1 + W12-ODR-GROUP1-2026-12-06 v1.0 + REL-1-INFOSYS-2026-11-06 "
+            "(5 ODR D2 approved, 1 REL-1 INFY Technology preserved, 4 ODR D3 explicit UNCLASSIFIED, 55 undecided null)"
+        ),
+        "generatedDate": VERIFIED_AT,
+        "sourceOverlaySha256": sha256_bytes(overlay_bytes),
+        "controllingOdrSha256": EXPECTED_SHA256["odr_v1"],
+        "rel1EligibleRosterSha256": rel1_eligible_roster_sha256,
+        "classificationSeparationNote": (
+            "Consumer-side IRR SECTOR_NAMES mapping only. Strictly decoupled from NSE Indices L1-L4 "
+            "industry classification (IPD_L1_L4_CLASSIFICATION_V1) and P04 flat sector/industry fields."
+        ),
+        "summary": {
+            "total": 65,
+            "ownerApprovedMappings": 5,
+            "rel1AcceptedPreserved": 1,
+            "explicitlyUnclassified": 4,
+            "undecidedNull": 55,
+            "odrGroup1Breakdown": {
+                "ownerApprovedMappings": 5,
+                "explicitlyUnclassified": 4,
+                "notDecidedInGroup1Odr": 56,
+                "infyRel1PreservedWithinNotDecided": 1,
+                "remainingNullWithinNotDecided": 55,
+            },
+        },
+        "entries": sector_entries,
+    }
+    supp_sector_bytes = dump_json(supp_sector_doc)
 
     # Superseding PA decision supplement (additive; frozen 2026-11-08 pa_decisions.json NOT mutated)
     pa_supp_doc = {
@@ -929,6 +1025,11 @@ def build_artifacts() -> dict[Path, bytes]:
                 "sha256": sha256_bytes(supp_odr3_bytes),
                 "byteLength": len(supp_odr3_bytes),
                 "entryCount": 3,
+            },
+            "w12_irr_sector_mapping_supplement_v1.json": {
+                "sha256": sha256_bytes(supp_sector_bytes),
+                "byteLength": len(supp_sector_bytes),
+                "entryCount": len(sector_entries),
             },
             "pa_decisions_w12_supplement.json": {
                 "sha256": sha256_bytes(pa_supp_bytes),
@@ -1111,6 +1212,7 @@ def build_artifacts() -> dict[Path, bytes]:
         OUT_DIR / "w12_governed_overlay_65.json": overlay_bytes,
         OUT_DIR / "w12_irr_issuer_key_supplement_v1.json": supp_64_bytes,
         OUT_DIR / "w12_irr_issuer_key_supplement_odr3_v1.json": supp_odr3_bytes,
+        OUT_DIR / "w12_irr_sector_mapping_supplement_v1.json": supp_sector_bytes,
         OUT_DIR / "pa_decisions_w12_supplement.json": pa_supp_bytes,
         OUT_DIR / "manifest.json": manifest_bytes,
         TS_DATA_PATH: ts_content,

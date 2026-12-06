@@ -1613,3 +1613,64 @@ describe('W04 identity approval — the Windows wrapper (read as text; not execu
     assert.ok(exits.length > 10 && exits.every((value) => /^[0-3]$/.test(value ?? '')), 'every exit code is an explicit integer from 0 to 3');
   });
 });
+
+describe('W04 approval binding for IPD-IRR-IDENTITY-EXPORT-MAPPING-2 (IAP-140)', () => {
+  const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
+
+  it('IAP-140 authorizes a Mapping-2 PORTFOLIO_SUBSET (65-holding) staged export and omits ROSTER_LARGER_THAN_IID_DESIGN_DEFAULT', () => {
+    const overlayDir = join(ROOT, 'evidence', 'integration', 'w12-governed-overlay-2026-12-06');
+    const supp64Bytes = readFileSync(join(overlayDir, 'w12_irr_issuer_key_supplement_v1.json'));
+    const supp64 = JSON.parse(supp64Bytes.toString('utf8'));
+    const suppSectorBytes = readFileSync(join(overlayDir, 'w12_irr_sector_mapping_supplement_v1.json'));
+    const suppSector = JSON.parse(suppSectorBytes.toString('utf8'));
+    const isins65: string[] = suppSector.entries.map((entry: { isin: string }) => entry.isin);
+    const scopeFile = join(freshDir('scope'), 'scope-65.txt');
+    writeFileSync(scopeFile, `${isins65.join('\n')}\n`);
+
+    const stagingDir = freshDir('mapping2-staging');
+    const generated = run(
+      'generate',
+      '--staging', stagingDir,
+      '--mapping-version', 'IPD-IRR-IDENTITY-EXPORT-MAPPING-2',
+      '--delivery-scope', 'PORTFOLIO_SUBSET',
+      '--scope-isins', scopeFile,
+      '--issuer-key-supplement', join(overlayDir, 'w12_irr_issuer_key_supplement_v1.json'),
+      '--sector-mapping-supplement', join(overlayDir, 'w12_irr_sector_mapping_supplement_v1.json'),
+      '--required-isins', scopeFile,
+      '--accept-withheld', '2',
+    );
+    assert.equal(generated.status, 0, generated.stdout + generated.stderr);
+
+    const staged = readStagedExport(stagingDir);
+    assert.equal(staged.report.mappingVersion, 'IPD-IRR-IDENTITY-EXPORT-MAPPING-2');
+    assert.equal(staged.report.coverage.issuers.exported, 65);
+
+    const approval = testApprovalFor(staged, IRR_COMMIT);
+    assert.equal(approval.accepted.additionalLimitationCodes.includes('ROSTER_LARGER_THAN_IID_DESIGN_DEFAULT'), false);
+    assert.equal(approval.accepted.exportLimitationCodes.includes('SECTOR_MAPPING_PARTIAL'), true);
+    assert.equal(approval.accepted.exportLimitationCodes.includes('SECTOR_UNCLASSIFIED'), false);
+    const verdict = evaluate(approval, staged);
+    assert.equal(verdict.authorizesInstallation, true, JSON.stringify(verdict.failures));
+
+    // A Mapping-1 approval cannot authorize a Mapping-2 export
+    const crossMapping = evaluate(
+      changed(approval, (copy) => { copy.subject.generation.mappingVersion = 'IPD-IRR-IDENTITY-EXPORT-MAPPING-1'; }),
+      staged,
+    );
+    assert.equal(crossMapping.authorizesInstallation, false);
+    assert.ok(codes(crossMapping).includes('GENERATION_MISMATCH'));
+
+    // CLI refuses a supplement file carrying an ambiguous embedded top-level "sha256" field
+    const legacyDir = freshDir('legacy-supp');
+    const legacySupp = join(legacyDir, 'legacy.json');
+    writeFileSync(legacySupp, JSON.stringify({ ...supp64, sha256: '0'.repeat(64) }));
+    const rejected = run(
+      'generate',
+      '--staging', freshDir('rejected-staging'),
+      '--issuer-key-supplement', legacySupp,
+      '--accept-withheld', '2',
+    );
+    assert.equal(rejected.status, 64);
+    assert.match(rejected.stderr, /ambiguous top-level "sha256"/);
+  });
+});
