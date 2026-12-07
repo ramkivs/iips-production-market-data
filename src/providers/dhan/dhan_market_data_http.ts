@@ -16,7 +16,7 @@
  *
  * Routes (all JSON, authenticated):
  *   POST /v1/quotes             { companyId, securityId: 'ISIN:<isin>:<series>', exchangeSegment? } -> D01 envelope or error
- *   POST /v1/historical         { companyId, exchangeSegment?, isin?, interval, fromDate, toDate } -> D02 result or error
+ *   POST /v1/historical         { companyId, exchangeSegment?, isin?, interval, fromDate, toDate, forceRefresh? } -> D02 result or error
  *   GET  /v1/health             -> ServiceHealth (observational; never triggers vendor call)
  *   GET  /v1/diagnostics        -> ServiceDiagnostics (observational; D-7 §4.1 MAY list only)
  *   POST /v1/connection/verify  { mode?: 'LIVE_PROBE' | 'LOCAL_ONLY' } -> ServiceConnectionVerification (single-shot W-08 verify)
@@ -628,6 +628,18 @@ export function createMarketDataHttpServer(options: MarketDataHttpOptions): Serv
       } catch {
         sendError(res, 400, 'MALFORMED_REQUEST', 'request body is not valid JSON');
         return;
+      }
+
+      if (path === MARKET_DATA_ROUTES.historical) {
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          sendError(res, 400, 'MALFORMED_REQUEST', 'historical request body must be an object');
+          return;
+        }
+        const forceRefresh = (parsed as Record<string, unknown>).forceRefresh;
+        if (forceRefresh !== undefined && typeof forceRefresh !== 'boolean') {
+          sendError(res, 400, 'MALFORMED_REQUEST', 'forceRefresh must be a boolean when provided');
+          return;
+        }
       }
 
       if (identityRoute && options.identityService) {

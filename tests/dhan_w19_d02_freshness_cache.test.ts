@@ -333,6 +333,104 @@ describe('W19-3: cache behaviour is deterministic and verifiable', () => {
     assert.equal(d02(r).refreshOutcome, 'SKIPPED_FRESH');
   });
 
+  it('W19-R1-01: forced refresh reaches the adapter and reports UNCHANGED without losing the baseline', async () => {
+    const r = rig();
+    const first = await r.service.getHistorical(HIST_REQUEST);
+    assert.equal(first.ok, true);
+    if (!first.ok) return;
+    assert.equal(first.result.provenance?.revision.state, 'BASELINE');
+    assert.equal(first.result.provenance?.servedFromCache, false);
+    const firstDigest = first.result.provenance?.revision.contentDigest;
+    assert.ok(firstDigest);
+
+    // The exact same identity/window would ordinarily be served from retention.
+    const second = await r.service.getHistorical({ ...HIST_REQUEST, forceRefresh: true });
+    assert.equal(second.ok, true);
+    assert.equal(r.transport.calls.length, 2, 'forced refresh must reach the provider adapter');
+    if (!second.ok) return;
+    assert.equal(second.result.provenance?.servedFromCache, false);
+    assert.equal(second.result.provenance?.revision.state, 'UNCHANGED');
+    assert.equal(second.result.provenance?.revision.contentDigest, firstDigest);
+    assert.equal(second.result.provenance?.revision.priorContentDigest, null);
+    assert.equal(r.service.getHistoricalRetentionSummary().cacheHits, 0);
+  });
+
+  it('W19-R1-02: forced refresh reports REVISED with the exact prior content digest', async () => {
+    const r = rig();
+    const first = await r.service.getHistorical(HIST_REQUEST);
+    assert.equal(first.ok, true);
+    if (!first.ok) return;
+    const firstDigest = first.result.provenance?.revision.contentDigest;
+    assert.ok(firstDigest);
+
+    // Change only the returned close while keeping the synthetic OHLCV valid.
+    r.transport.body = historicalPayload(103);
+    const second = await r.service.getHistorical({ ...HIST_REQUEST, forceRefresh: true });
+    assert.equal(second.ok, true);
+    assert.equal(r.transport.calls.length, 2);
+    if (!second.ok) return;
+    assert.equal(second.result.provenance?.servedFromCache, false);
+    assert.equal(second.result.provenance?.revision.state, 'REVISED');
+    assert.notEqual(second.result.provenance?.revision.contentDigest, firstDigest);
+    assert.equal(second.result.provenance?.revision.priorContentDigest, firstDigest);
+    assert.equal(second.result.candles[0]?.close, 103);
+  });
+
+  it('W19-R1-03: a refresh in a fresh process with no baseline reports BASELINE', async () => {
+    const originalProcess = rig();
+    const first = await originalProcess.service.getHistorical(HIST_REQUEST);
+    assert.equal(first.ok, true);
+    assert.equal(originalProcess.transport.calls.length, 1);
+
+    // A new service instance has no retained cache or in-memory revision digest.
+    const freshProcess = rig();
+    const result = await freshProcess.service.getHistorical({ ...HIST_REQUEST, forceRefresh: true });
+    assert.equal(result.ok, true);
+    assert.equal(freshProcess.transport.calls.length, 1);
+    if (!result.ok) return;
+    assert.equal(result.result.provenance?.servedFromCache, false);
+    assert.equal(result.result.provenance?.revision.state, 'BASELINE');
+    assert.equal(result.result.provenance?.revision.priorContentDigest, null);
+  });
+
+  it('W19-R1-04: the existing HTTP historical route accepts forceRefresh and validates its type', async () => {
+    const r = rig();
+    const server = createMarketDataHttpServer({ service: r.service, token: 'token', env: {} });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}${MARKET_DATA_ROUTES.historical}`;
+    const headers = { authorization: 'Bearer token', 'content-type': 'application/json' };
+    try {
+      const firstResponse = await fetch(base, { method: 'POST', headers, body: JSON.stringify(HIST_REQUEST) });
+      assert.equal(firstResponse.status, 200);
+      const first = (await firstResponse.json()) as { ok: boolean; result?: { provenance?: { revision?: { contentDigest?: string; state?: string } } } };
+      assert.equal(first.ok, true);
+      assert.equal(first.result?.provenance?.revision?.state, 'BASELINE');
+
+      const refreshedResponse = await fetch(base, {
+        method: 'POST', headers, body: JSON.stringify({ ...HIST_REQUEST, forceRefresh: true }),
+      });
+      assert.equal(refreshedResponse.status, 200);
+      const refreshed = (await refreshedResponse.json()) as {
+        ok: boolean;
+        result?: { provenance?: { servedFromCache?: boolean; revision?: { contentDigest?: string; state?: string } } };
+      };
+      assert.equal(refreshed.ok, true);
+      assert.equal(r.transport.calls.length, 2);
+      assert.equal(refreshed.result?.provenance?.servedFromCache, false);
+      assert.equal(refreshed.result?.provenance?.revision?.state, 'UNCHANGED');
+      assert.equal(refreshed.result?.provenance?.revision?.contentDigest, first.result?.provenance?.revision?.contentDigest);
+
+      const malformedResponse = await fetch(base, {
+        method: 'POST', headers, body: JSON.stringify({ ...HIST_REQUEST, forceRefresh: 'yes' }),
+      });
+      assert.equal(malformedResponse.status, 400);
+      assert.equal(r.transport.calls.length, 2, 'invalid refresh control must be rejected before provider access');
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it('W19-302: different ranges never coalesce', async () => {
     const r = rig();
     await r.service.getHistorical(HIST_REQUEST);

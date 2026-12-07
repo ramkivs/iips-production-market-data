@@ -153,7 +153,14 @@ export type QuoteResponse =
   | { ok: true; envelope: CanonicalEnvelope<MarketQuotePayload>; freshness: 'CURRENT' | 'STALE' }
   | { ok: false; failure: DhanFailure };
 
-export interface HistoricalServiceRequest extends DhanHistoricalRequest {}
+export interface HistoricalServiceRequest extends DhanHistoricalRequest {
+  /**
+   * Explicitly bypass the retained historical response for this request and reach the
+   * provider again. The request's normal resolved cache identity is unchanged, and its
+   * in-memory revision digest is deliberately retained for comparison with this response.
+   */
+  forceRefresh?: boolean;
+}
 
 export type HistoricalResponse =
   | { ok: true; result: DhanHistoricalNormalizationResult }
@@ -1683,12 +1690,15 @@ export class DhanMarketDataService {
    * complete resolved request identity (security + segment + interval + range +
    * adjustment), so different intervals and ranges never coalesce. Only validated,
    * successful results are stored — failures are never cached and never overwrite a
-   * retained observation. A retained observation is reused without any provider call.
+   * retained observation. By default a retained observation is reused without a provider
+   * call; `forceRefresh: true` explicitly bypasses that reuse while preserving the digest
+   * baseline for revision comparison.
    *
    * W-24: when traceContext is supplied, records HISTORY operation events and links
    * local egress attempt (no header to Dhan).
    */
   public async getHistorical(request: HistoricalServiceRequest, traceContext?: TraceContext): Promise<HistoricalResponse> {
+    const { forceRefresh = false, ...providerRequest } = request;
     const startMs = Date.now();
     this.historicalRequests += 1;
     const operation: W24Operation = 'HISTORY';
@@ -1727,8 +1737,10 @@ export class DhanMarketDataService {
       return { ok: false, failure };
     }
 
-    const cacheKey = this.historicalIdentity(request);
-    const retained = cacheKey === null ? undefined : this.historicalCache.get(cacheKey);
+    // The refresh flag is a service-boundary control only: remove it before identity
+    // resolution and adapter invocation so it cannot change cache-key or vendor semantics.
+    const cacheKey = this.historicalIdentity(providerRequest);
+    const retained = forceRefresh || cacheKey === null ? undefined : this.historicalCache.get(cacheKey);
     if (retained) {
       this.historicalCacheHits += 1;
       this.recordHistoricalRefresh('SKIPPED_FRESH');
@@ -1803,7 +1815,7 @@ export class DhanMarketDataService {
       });
     }
     const attemptStartMs = Date.now();
-    const result = await this.historical.fetchDailyCandles(request, {
+    const result = await this.historical.fetchDailyCandles(providerRequest, {
       ...(cacheKey === null ? {} : { priorContentDigest: this.historicalDigests.get(cacheKey) ?? null }),
       // The W-24 actionId is the correlation id: it already identifies this work end to
       // end, so reusing it is what lets the raw exchange captured at the transport seam
