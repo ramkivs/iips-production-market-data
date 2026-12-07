@@ -1,5 +1,7 @@
 # W-17 R2-I — four-gate evidence update
 
+**Later status clarification:** the earlier archive label below is historical and superseded by `ARCHIVE_INTEGRITY_VERIFIED_ARTIFACT_CONTENT_MATCH_INDEPENDENCE_AND_TRANSPORT_UNVERIFIED`. See the [current review](INFY-PIT-COVERAGE-AND-INDEPENDENCE-REVIEW-2026-12-07.md); the facts and original wording below are preserved.
+
 **Evidence preparation; not a governance amendment, vendor observation, implementation or qualification.** R2-I remains **OPEN**; overall remains **NOT_VENDOR_QUALIFIED**. The [accepted W-17 decision](../../../../docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-ACCEPTANCE-2026-12-07.md), adopted proposal and [approved D02/D04 technical design](D02-D04-DIVIDEND-REMEDIATION-DESIGN-2026-12-07.md) remain unchanged. [Tracker](R2-I-OFFLINE-EVIDENCE-TRACKER-2026-12-07.md) and [deterministic audit](OFFLINE-SOURCE-AUDIT-2026-12-07.json) carry the current state; earlier transcriptions and governance records are preserved.
 
 ## A. Event components — corroborated candidate, completeness open

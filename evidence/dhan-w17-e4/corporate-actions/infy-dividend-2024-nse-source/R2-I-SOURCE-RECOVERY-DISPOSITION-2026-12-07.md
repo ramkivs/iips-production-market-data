@@ -1,5 +1,7 @@
 # R2-I source-recovery disposition — 2026-12-07
 
+**Later status clarification:** the earlier archive label below is historical and superseded by `ARCHIVE_INTEGRITY_VERIFIED_ARTIFACT_CONTENT_MATCH_INDEPENDENCE_AND_TRANSPORT_UNVERIFIED`. See the [current review](INFY-PIT-COVERAGE-AND-INDEPENDENCE-REVIEW-2026-12-07.md); the facts and original wording below are preserved.
+
 **Updated outcome:** both original D114-reported ZIPs for **2024-05-30 and 2024-05-31** were subsequently recovered and published at `6aa744488f70539c29568d6c87f410e9ab301392` under `legacy-d114-original/`. Their independently recomputed ZIP hashes match the related legacy report claims. Both complete extracted CSVs are byte-identical to the previously retained CSVs and replacements. The ZIPs themselves differ only at four bytes per date: local-header and central-directory DOS time fields. The cause and independent NSE transport provenance remain unverified. R2-I remains **OPEN** and overall **NOT_VENDOR_QUALIFIED**; no vendor request, qualification run, production or governance change was made.
 
 ## Recovery and comparison addendum

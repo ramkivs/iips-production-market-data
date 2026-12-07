@@ -24,8 +24,16 @@ The additive [four-gate record](R2-I-FOUR-GATE-EVIDENCE-2026-12-07.md), [source 
 |---|---|
 | Event completeness | **OPEN** — issuer and rendered NSE evidence corroborate distinct ₹20 final and ₹8 special components, common ex/record date 31 May 2024, and ₹28 aggregate; complete action history and original event/listing bytes are not established. |
 | Point in time | **OPEN** — 15 June 2024 is a date-only historical knowledge boundary. The 18 April recommendation is distinct from the later 26 June AGM approval, which cannot enter a 15 June decision. Meeting times are not publication times; source availability and D04 status at the cutoff remain unproven. Conflicting secondary publication-time renderings are retained, not silently resolved. |
-| NSE archive provenance | **`ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED`** — local comparisons of the recovered and separately published replacement artifacts establish full CSV equality, not independently sourced transport or independent original acquisition. Separate UDiFF reports corroborate counts only; original UDiFF bytes and INFY rows are not verified. HTTP logs, headers, retrieval instant and provenance remain missing. |
+| NSE archive provenance | **`ARCHIVE_INTEGRITY_VERIFIED_ARTIFACT_CONTENT_MATCH_INDEPENDENCE_AND_TRANSPORT_UNVERIFIED`** — local comparisons of the recovered and separately published replacement artifacts establish full CSV equality, not independent market-source origin, acquisition or transport. Separate UDiFF reports corroborate counts only; original UDiFF bytes and INFY rows are not verified. HTTP logs, headers, retrieval instant and provenance remain missing. |
 | Provider basis | **UNKNOWN / QUARANTINED** — four cases RAW, fully adjusted, partial/incompatible, and unknown/mixed are specified in the four-gate record. Full same-session OHLC and methodology confirmation are required; one close is insufficient. No residual adjustment without independent confirmation; partial/unknown remains quarantined. |
+
+## Availability, coverage and independence review — current update
+
+The [detailed review](INFY-PIT-COVERAGE-AND-INDEPENDENCE-REVIEW-2026-12-07.md) records dated 18 April reporting of proposed ₹20 and ₹8 and the 31 May record date, dated 23 May secondary reporting of the ex-date, a BSE-hosted issuer letter, and the subsequent AGM proceedings/vote. Reported article timestamps support, but do not independently prove, historical availability; signatures are not publication times. The June 27 voting report supports June 26 approval retrospectively, not June 15 knowledge. The ET Now interim/special wording conflict is unresolved.
+
+Even the conditional reference interval `(2024-05-30, 2024-05-31]` lacks a complete, versioned action set and negative attestations for additions, revisions, cancellations and duplicates; a broader endpoint is unspecified. The earlier `ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED` label is superseded by the narrower archive disposition in the table above; it never demonstrated independently sourced market observations. The additional UDiFF reports are counts, not independently verified INFY rows. See the review for exact artifact lineages, OHLCV and hashes.
+
+This update ran **22 targeted offline tests** and reproduced both the machine audit and conditional-vector JSON byte-for-byte. `git diff --check` passed. These checks are not qualification.
 
 ## Retained ZIP comparison and search boundary
 

@@ -38,14 +38,27 @@ class FourGateTests(unittest.TestCase):
     def test_archive_disposition_and_limited_udiff_corroboration(self):
         result = self.result
         self.assertEqual(result['disposition']['nse_transport_disposition'],
-                         'ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED')
-        self.assertIn('NOT_RECOVERED', result['cross_source_corroboration']['transport_log_headers_original_retrieval'])
+                         'ARCHIVE_INTEGRITY_VERIFIED_ARTIFACT_CONTENT_MATCH_INDEPENDENCE_AND_TRANSPORT_UNVERIFIED')
+        self.assertIn('NOT_RECOVERED', result['artifact_content_comparison']['transport_log_headers_original_retrieval'])
         for day, count in [('2024-05-30', 2707), ('2024-05-31', 2736)]:
-            claim = result['cross_source_corroboration']['additional_udiff_reported_counts'][day]
+            claim = result['artifact_content_comparison']['additional_udiff_reported_counts'][day]
             self.assertEqual(claim['reported_valid_rows'], count)
             self.assertTrue(claim['reported_valid_count_equals_verified_legacy_csv_count'])
             self.assertFalse(claim['archive_bytes_and_infy_row_independently_verified'])
             self.assertTrue(result['archive_comparisons'][day]['recovered_legacy']['extracted_csv_byte_equal_to_retained_csv'])
+
+    def test_pit_and_complete_action_scope_remain_open(self):
+        review = self.result['availability_and_coverage_review']
+        self.assertFalse(review['secondary_reported_times_are_independent_historical_proof'])
+        self.assertEqual(review['exchange_ex_date_publication_timestamp'], 'NOT_ESTABLISHED')
+        self.assertEqual(review['conditional_reference_interval'], '(2024-05-30, 2024-05-31]')
+        self.assertEqual(review['complete_action_set_for_conditional_interval'], 'NOT_ESTABLISHED')
+        for key in ('additional_components', 'revisions_corrections', 'cancellations_withdrawals', 'cross_feed_duplicates'):
+            self.assertEqual(review[key], 'ABSENCE_NOT_PROVEN')
+        self.assertTrue(review['aggregate_not_an_extra_event'])
+        self.assertFalse(self.result['artifact_content_comparison']['independent_acquisition_or_market_source_proven'])
+        self.assertEqual(self.result['point_in_time_screen']['board_recommendation_2024_04_18'], 'UNKNOWN_AVAILABILITY_QUARANTINE')
+        self.assertEqual(self.result['point_in_time_screen']['exchange_ex_date_2024_05_31'], 'UNKNOWN_AVAILABILITY_QUARANTINE')
 
     def test_conflicting_udiff_counts_fail_closed(self):
         original = audit.load_json

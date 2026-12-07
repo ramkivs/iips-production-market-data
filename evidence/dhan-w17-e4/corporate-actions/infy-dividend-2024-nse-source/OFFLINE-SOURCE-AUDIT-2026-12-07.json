@@ -358,7 +358,7 @@
       "zip_sha256": "485b460621f7af3733a2ea22b296fbd1597d462fdc75a08c4e4bad30a3dfaf1e"
     }
   },
-  "cross_source_corroboration": {
+  "artifact_content_comparison": {
     "additional_udiff_reported_counts": {
       "2024-05-30": {
         "archive_bytes_and_infy_row_independently_verified": false,
@@ -385,16 +385,43 @@
         "reported_valid_rows": 2736
       }
     },
-    "scope": "Independent local comparison of two separately published retained ZIP artifacts: full CSV bytes match. Independent acquisition origin is NOT established.",
+    "donor_repository_commit": "35babfcc1eea75af8625114cbab8207abbd473bd",
+    "independent_acquisition_or_market_source_proven": false,
+    "legacy_reported_publisher": "NSE_ARCHIVE_URL_AND_HTTP_200_REPORT_CLAIM_ONLY",
+    "recovered_repository_commit": "6aa744488f70539c29568d6c87f410e9ab301392",
+    "replacement_original_publisher_and_acquisition": "NOT_ESTABLISHED",
+    "scope": "Local comparison of separately published retained artifacts: full CSV bytes match; independent acquisition, exchange publisher and transport are NOT established.",
     "transport_log_headers_original_retrieval": "NOT_RECOVERED",
     "udiff_limit": "Reported counts match verified legacy CSV counts only; UDiFF archives and INFY OHLCV are not independently verified."
+  },
+  "availability_and_coverage_review": {
+    "additional_components": "ABSENCE_NOT_PROVEN",
+    "aggregate_not_an_extra_event": true,
+    "agm_approval_event_date": "2024-06-26",
+    "board_end_ist_event_not_publication": "2024-04-18 16:25",
+    "broader_requested_window_and_endpoint": "NOT_SPECIFIED",
+    "bse_issuer_letter_reported_signature_not_publication": "2024-06-03 15:06:37 +05:30",
+    "cancellations_withdrawals": "ABSENCE_NOT_PROVEN",
+    "complete_action_set_for_conditional_interval": "NOT_ESTABLISHED",
+    "conditional_reference_interval": "(2024-05-30, 2024-05-31]",
+    "cross_feed_duplicates": "ABSENCE_NOT_PROVEN",
+    "et_now_reported_updated_ist": "2024-05-23 07:31",
+    "event_conflict": "ET_NOW_INTERIM_LABEL_VS_ISSUER_SPECIAL_NOT_ADJUDICATED",
+    "exchange_ex_date_publication_timestamp": "NOT_ESTABLISHED",
+    "original_2024_publication_bytes_and_timestamp": "NOT_RETAINED_OR_INDEPENDENTLY_VERIFIED",
+    "review_document": "INFY-PIT-COVERAGE-AND-INDEPENDENCE-REVIEW-2026-12-07.md",
+    "revisions_corrections": "ABSENCE_NOT_PROVEN",
+    "secondary_reported_times_are_independent_historical_proof": false,
+    "voting_report_date_not_verified_publication": "2024-06-27",
+    "zee_reported_published_local_time_zone_unspecified": "2024-04-18 16:56",
+    "zee_reported_updated_local_time_zone_unspecified": "2024-04-18 17:28"
   },
   "disposition": {
     "api_original_response": "OPEN_ORIGINAL_BYTES_AND_HTTP_METADATA_UNAVAILABLE",
     "infy_2024_provider_basis": "UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION",
     "legacy_transport_provenance": "OPEN_REPORTED_HTTP_NOT_INDEPENDENTLY_VERIFIED",
     "legacy_zip_discrepancy": "ZIP_BYTES_DIFFER_ONLY_IN_DOS_TIME_FIELDS_CSV_BYTES_EQUAL_FOR_BOTH_SESSIONS",
-    "nse_transport_disposition": "ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED",
+    "nse_transport_disposition": "ARCHIVE_INTEGRITY_VERIFIED_ARTIFACT_CONTENT_MATCH_INDEPENDENCE_AND_TRANSPORT_UNVERIFIED",
     "overall": "NOT_VENDOR_QUALIFIED",
     "r2_i": "OPEN"
   },
