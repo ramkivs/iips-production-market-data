@@ -233,21 +233,50 @@ describe('W-17 preparation — repository hygiene', () => {
     for (const d of ['preflight/', 'observations/', 'validation/', 'selftest/']) {
       assert.ok(ignore.includes(d), `${d} must be ignored`);
     }
-    // The invariant is that nothing under them is TRACKED, not that the directories
-    // are absent: they legitimately exist on disk after a run. Assert git's view.
-    let tracked = '';
+    // The invariant concerns TRACKED files, not whether the directories exist on disk:
+    // they legitimately exist after a run. Assert git's view.
+    // One deliberate exception: the retained R3 raw-exchange artifact below is tracked
+    // by design (added with its observation in 4e22d08). It is the ONLY tracked file
+    // allowed beneath the generated-output directories — no blanket exception for
+    // observations/raw-exchanges/ — and its bytes are pinned by SHA-256.
+    const RETAINED_R3_RAW_EXCHANGE =
+      `${PKG}/observations/raw-exchanges/raw-exchange-9c561e7f-f8c9-4c67-b5ce-e31e49670efb-e2.json`;
+    const RETAINED_R3_RAW_EXCHANGE_SHA256 =
+      '65d68fbe2e05f6ffe9c464751f3cd8d579976d555a3d11503706466d9c8b8cce';
+    let tracked: string | undefined;
     try {
-      tracked = execFileSync('git', ['ls-files', PKG], { encoding: 'utf8' });
-    } catch {
-      tracked = ''; // no git available in this environment; the ignore rules above stand
+      // NUL delimiters preserve unusual filenames and avoid git's path quoting.
+      tracked = execFileSync('git', ['ls-files', '-z', '--', PKG], { encoding: 'utf8' });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      // Git is unavailable; the ignore rules and artifact digest still apply.
     }
-    for (const d of ['/preflight/', '/observations/', '/validation/', '/selftest/']) {
-      assert.equal(
-        tracked.includes(`${PKG}${d}`),
-        false,
-        `no file under ${PKG}${d} may be tracked by git`
+    if (tracked !== undefined) {
+      const trackedFiles = tracked.split('\0').filter(Boolean);
+      for (const f of trackedFiles) {
+        const underGenerated = ['/preflight/', '/observations/', '/validation/', '/selftest/'].some(
+          (d) => f.startsWith(`${PKG}${d}`)
+        );
+        if (!underGenerated) continue;
+        assert.equal(
+          f,
+          RETAINED_R3_RAW_EXCHANGE,
+          `only the retained R3 raw-exchange may be tracked under generated-output directories, found: ${f}`
+        );
+      }
+      assert.ok(
+        trackedFiles.includes(RETAINED_R3_RAW_EXCHANGE),
+        'the retained R3 raw-exchange must be tracked'
       );
     }
+    const digest = createHash('sha256')
+      .update(readFileSync(resolve(RETAINED_R3_RAW_EXCHANGE)))
+      .digest('hex');
+    assert.equal(
+      digest,
+      RETAINED_R3_RAW_EXCHANGE_SHA256,
+      'the retained R3 raw-exchange SHA-256 must match'
+    );
   });
 });
 
