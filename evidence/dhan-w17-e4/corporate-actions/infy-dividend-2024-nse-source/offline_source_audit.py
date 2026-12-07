@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Reconcile retained W-17 INFY source claims offline; never execute a request.
+
+A successful exit verifies internal checks, NOT source transport, legacy equivalence,
+a complete action history, provider basis, or a qualification gate. JSON is stable for
+identical retained inputs; the date/time of this audit is deliberately not invented.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import sys
+from decimal import Decimal
+from datetime import datetime, timedelta, timezone
+from fractions import Fraction
+from pathlib import Path
+from zipfile import ZipFile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+LEGACY = ROOT / 'evidence/d114-legacy'
+CAPTURE = ROOT / 'evidence/dhan-w17-e4/observations/raw-exchanges/raw-exchange-9c561e7f-f8c9-4c67-b5ce-e31e49670efb-e2.json'
+CORROBORATION = ROOT / 'evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json'
+IDENTITY = ROOT / 'evidence/dhan-w17-e4/target-identity.json'
+
+
+class AuditError(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise AuditError(message)
+
+
+def digest(payload):
+    return hashlib.sha256(payload).hexdigest()
+
+
+def load_json(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def unique_by_date(records, date, label):
+    matches = [record for record in records if record.get('date') == date]
+    require(len(matches) == 1, f'{label} {date}: expected one record, found {len(matches)}')
+    return matches[0]
+
+
+def inspect_archive(path, csv_path, expected_name, expected_date):
+    archive = path.read_bytes()
+    with ZipFile(io.BytesIO(archive)) as z:
+        require(z.testzip() is None, f'{path.name}: CRC failure')
+        infos = z.infolist()
+        require(len(infos) == 1 and infos[0].filename == expected_name, f'{path.name}: unexpected members')
+        info = infos[0]
+        body = z.read(info)
+        require(body == csv_path.read_bytes(), f'{path.name}: extracted CSV differs from retained CSV')
+        meta = {
+            'member': info.filename,
+            'crc32': f'{info.CRC:08x}',
+            'compression_method': info.compress_type,
+            'compressed_bytes': info.compress_size,
+            'uncompressed_bytes': info.file_size,
+            'zip_member_dos_datetime_unzoned': list(info.date_time),
+        }
+    reader = csv.DictReader(io.StringIO(body.decode('utf-8-sig'), newline=''))
+    rows = list(reader)
+    targets = [r for r in rows if r.get('SYMBOL') == 'INFY' and r.get('SERIES') == 'EQ'
+               and r.get('TIMESTAMP') == expected_date]
+    require(len(targets) == 1, f'{path.name}: expected one INFY/EQ/date row, found {len(targets)}')
+    row = targets[0]
+    require(row.get('ISIN') == 'INE009A01021', f'{path.name}: target ISIN differs')
+    return {
+        'zip_bytes': len(archive), 'zip_sha256': digest(archive),
+        'csv_bytes': len(body), 'csv_sha256': digest(body), 'zip_metadata': meta,
+        'row_count': len(rows), 'headers': reader.fieldnames,
+        'target_row': {k: row[k] for k in ('SYMBOL', 'SERIES', 'ISIN', 'TIMESTAMP', 'OPEN', 'HIGH', 'LOW', 'CLOSE', 'PREVCLOSE', 'TOTTRDQTY')},
+        # Include every CSV column, including the trailing empty header, for future comparison.
+        'complete_target_row': row,
+    }
+
+
+def audit():
+    manifests = {n: load_json(LEGACY / n) for n in (
+        'historical-acquisition-manifest.json', 'sha256-manifest.json',
+        'archive-integrity-report.json', 'schema-validation-report.json')}
+    published = {}
+    for day in ('30', '31'):
+        date = f'2024-05-{day}'
+        name = f'cm{day}MAY2024bhav.csv'
+        acquired = manifests['historical-acquisition-manifest.json']['records'][date]
+        sha = manifests['sha256-manifest.json'][date]
+        integrity = unique_by_date(manifests['archive-integrity-report.json'], date, 'integrity')
+        schema = unique_by_date(manifests['schema-validation-report.json'], date, 'schema')
+        claims = [acquired['sha256Hex'], sha['sha256'], integrity['sha256Hex']]
+        require(len(set(claims)) == 1, f'{date}: legacy reports disagree on ZIP digest')
+        require(all(r['localFilename'] == name + '.zip' for r in (acquired, integrity, schema))
+                and sha['filename'] == name + '.zip', f'{date}: legacy filename disagreement')
+        result = inspect_archive(HERE / (name + '.zip'), HERE / name, name, f'{day}-MAY-2024')
+        require(acquired['fileSizeBytes'] == sha['bytes'] == integrity['fileSizeBytes'] == result['zip_bytes'],
+                f'{date}: archive size disagreement')
+        require(acquired['recordCount'] == schema['totalRows'] == result['row_count'],
+                f'{date}: row count disagreement')
+        require(set(schema['discoveredHeaders']).issubset(set(result['headers'])),
+                f'{date}: current file lacks a legacy reported required header')
+        require(acquired['status'] == sha['status'] == 'ACQUIRED_VALID' and acquired['httpStatusCode'] == 200
+                and integrity['zipValid'] and integrity['csvExtracted'] and schema['schemaValid'],
+                f'{date}: expected legacy report claims differ')
+        result['legacy_reported_zip_sha256'] = claims[0]
+        result['legacy_reported_http_status'] = acquired['httpStatusCode']
+        result['legacy_reported_evaluated_at'] = acquired['evaluatedAt']
+        result['legacy_reported_url'] = acquired['acquisitionUrl']
+        result['legacy_evaluated_at_interpretation'] = 'RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT'
+        result['legacy_reported_http_status_interpretation'] = 'REPORT_CLAIM_NOT_RECOVERED_TRANSPORT_LOG'
+        result['legacy_reported_row_count'] = acquired['recordCount']
+        result['digest_matches_legacy_claim'] = result['zip_sha256'] == claims[0]
+        result['legacy_archive_bytes_compared_by_this_audit'] = False
+        published[date] = result
+    before = published['2024-05-30']['target_row']
+    after = published['2024-05-31']['target_row']
+    require(Decimal(after['PREVCLOSE']) == Decimal(before['CLOSE']), 'ex-date PREVCLOSE differs from cum-close')
+    events = load_json(HERE / 'nse-corporate-action-page-fetch-transcription.json')
+    require(isinstance(events, list) and len(events) == 1, 'unexpected transcribed event count')
+    event = events[0]
+    for key, value in {'symbol': 'INFY', 'series': 'EQ', 'isin': 'INE009A01021',
+                       'exDate': '31-May-2024', 'recDate': '31-May-2024'}.items():
+        require(event.get(key) == value, f'transcribed event {key} differs')
+    require('Special Dividend - Rs 8 Per Share' in event.get('subject', '') and
+            'Dividend - Rs 20 Per Share' in event.get('subject', ''), 'transcribed dividend components differ')
+    close = Fraction(before['CLOSE']); distribution = Fraction(28)
+    factor = (close - distribution) / close
+    require(factor == Fraction(27989, 28549), 'reference factor differs')
+    capture = load_json(CAPTURE)
+    request = capture['request']; response = capture['response']
+    require(digest(request['body'].encode('utf-8')) == request['bodySha256'], 'capture request text hash mismatch')
+    require(digest(response['bodyText'].encode('utf-8')) == response['bodySha256'], 'capture response text hash mismatch')
+    request_body = json.loads(request['body'])
+    require(request_body.get('fromDate') == '2026-11-26' and request_body.get('toDate') == '2026-11-28',
+            'retained provider capture window differs')
+    identity = load_json(IDENTITY)['target']
+    require(request_body.get('securityId') == identity['dhanSecurityId'] and
+            request_body.get('exchangeSegment') == identity['exchangeSegment'] == 'NSE_EQ' and
+            identity['isin'] == 'INE009A01021' and identity['series'] == 'EQ' and
+            capture['outcome'] == 'RESPONSE_RECEIVED' and response['httpStatus'] == 200,
+            'retained provider capture scope or status differs')
+    # Same-session comparison to a prior NSE ROW TRANSCRIPTION, not the unavailable full file.
+    provider = json.loads(response['bodyText'], parse_float=Decimal, parse_int=Decimal)
+    prior = load_json(CORROBORATION)
+    require(all(len(provider[k]) == 2 for k in ('timestamp', 'open', 'high', 'low', 'close', 'volume')),
+            'provider response does not contain two complete candles')
+    comparisons = []
+    for i, (date, row_date) in enumerate((('2026-11-26', '26-Nov-2026'), ('2026-11-27', '27-Nov-2026'))):
+        day = unique_by_date([dict(item, date=item['istTradingDate']) for item in prior['dates']], date, 'prior row')
+        row = next(csv.reader([day['matchedRow']], skipinitialspace=True))
+        require(len(row) > 10 and row[0] == 'INFY' and row[1] == 'EQ' and row[2] == row_date,
+                f'{date}: prior row identity differs')
+        stamp = provider['timestamp'][i]
+        require(stamp > 0 and stamp == int(stamp), f'{date}: invalid provider timestamp')
+        local_date = datetime.fromtimestamp(int(stamp), timezone.utc) + timedelta(hours=5, minutes=30)
+        require(local_date.date().isoformat() == date, f'{date}: provider session date differs')
+        indexes = {'open': 4, 'high': 5, 'low': 6, 'close': 8, 'volume': 10}
+        require(all(Decimal(provider[field][i]) == Decimal(row[index]) for field, index in indexes.items()),
+                f'{date}: provider/secondary exchange row field mismatch')
+        comparisons.append({'date': date, 'fields_equal_to_prior_row_transcription': list(indexes),
+                            'original_exchange_file_retained': False})
+    inputs = [LEGACY / n for n in manifests] + [HERE / 'nse-corporate-action-page-fetch-transcription.json',
+        HERE / 'official-source-excerpts.md', IDENTITY, CORROBORATION, CAPTURE,
+        ROOT / 'run-d114-legacy-acquisition.ps1']
+    return {
+        'record_id': 'W17-INFY-2024-OFFLINE-SOURCE-AUDIT-V1',
+        'purpose': 'Internal integrity and provenance comparison only; not qualification or source equivalence.',
+        'input_files_sha256': {str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in inputs},
+        'archive_comparisons': published,
+        'legacy_report_independence': 'The reports are related records; agreement is not independent recovery of original bytes.',
+        'action_transcription': {
+            'record_count': len(events), 'symbol': event['symbol'], 'series': event['series'],
+            'isin': event['isin'], 'ex_date': event['exDate'], 'record_date': event['recDate'],
+            'subject': event['subject'], 'broadcast_date': event.get('caBroadcastDate'),
+            'classification': 'RENDERED_SECONDARY_TRANSCRIPTION_NOT_RAW_HTTP',
+            'original_response_bytes_status_headers': 'NOT_RETAINED',
+            'action_history_completeness': 'NOT_ESTABLISHED',
+            'point_in_time_availability': 'NOT_ESTABLISHED_FOR_2024',
+        },
+        'reference_calculation': {
+            'previous_close_text': before['CLOSE'], 'combined_distribution_inr': '28.00',
+            'factor_numerator': str(factor.numerator), 'factor_denominator': str(factor.denominator),
+            'qualification': 'CONDITIONAL_REFERENCE_NOT_A_DHAN_OBSERVATION',
+        },
+        'retained_provider_capture': {
+            'requested_from': request_body['fromDate'], 'requested_to_exclusive': request_body['toDate'],
+            'http_status': response['httpStatus'], 'request_and_response_utf8_text_hashes': 'VERIFIED',
+            'wire_byte_identity': 'NOT_ESTABLISHED_BY_TEXT_HASH',
+            'same_session_secondary_row_comparisons': comparisons,
+            'comparison_limit': 'Two 2026 rows are transcriptions, not retained original exchange files; equality does not classify the 2024 basis.',
+            'supports_2024_basis': False,
+        },
+        'disposition': {
+            'legacy_zip_discrepancy': 'OPEN_OLD_BYTES_AND_NEW_TRANSPORT_EVIDENCE_UNAVAILABLE',
+            'api_original_response': 'OPEN_ORIGINAL_BYTES_AND_HTTP_METADATA_UNAVAILABLE',
+            'infy_2024_provider_basis': 'UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION',
+            'r2_i': 'OPEN', 'overall': 'NOT_VENDOR_QUALIFIED',
+        },
+    }
+
+
+def main():
+    try:
+        print(json.dumps(audit(), indent=2, sort_keys=True, ensure_ascii=False))
+    except (AuditError, OSError, ValueError, KeyError, IndexError) as exc:
+        print(f'OFFLINE AUDIT FAILED: {type(exc).__name__}: {exc}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

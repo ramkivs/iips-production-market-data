@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "workItem": "W-17",
+  "preparedOn": "2026-12-07",
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "promotion": "WITHHELD",
+  "scope": "Exchange evidence preparation only; not an acceptance or vendor qualification decision.",
+  "securityIdentityBasis": {
+    "path": "evidence/dhan-w17-e4/target-identity.json",
+    "sha256": "05649ddb90f86ee35526d2668a7c2263166d1fee46a39ede10a4ea8d2e572210",
+    "sha256Verification": "RECOMPUTED_FROM_RETAINED_FILE"
+  },
+  "calendarBaseline": {
+    "path": "calendars/ipd-equity-2026.v2026-12-03.7.json",
+    "sha256": "f8e214e48a39d5ddb366b16bacab3bb0f81ab57e67ea287b19ce846e443abb56",
+    "sha256Verification": "RECOMPUTED_FROM_RETAINED_FILE"
+  },
+  "sourceFieldMapping": {
+    "open": "OPEN_PRICE",
+    "high": "HIGH_PRICE",
+    "low": "LOW_PRICE",
+    "close": "CLOSE_PRICE",
+    "volume": "TTL_TRD_QNTY",
+    "date": "DATE1"
+  },
+  "comparisonPolicy": "Compare every returned candle by date and listing against official source OHLCV exactly at source precision; volume exact. No sampling, tolerance substitution, or rounding away differences.",
+  "accessLimitation": "NSE archives are outside this environment's outbound host allowlist. Direct TLS attempt for 2026-11-26 failed before an HTTP response; an independent page fetch returned HTTP 500. Other dates were not individually attempted. This is an access limitation, not an NSE absence or non-trading finding.",
+  "activity": {
+    "vendorAccess": false,
+    "vendorRequests": 0,
+    "capturesRun": false,
+    "governanceChanged": false
+  },
+  "r2I": "BLOCKED_PENDING_ELIGIBLE_IN_RETENTION_INFY_EVENT",
+  "recordId": "W17-C10-NSE-EVIDENCE-MANIFEST-2026-12-07",
+  "gate": "C10_BROADER_WINDOW",
+  "status": "INCOMPLETE",
+  "identity": {
+    "symbol": "INFY",
+    "series": "EQ",
+    "exchange": "NSE",
+    "segment": "NSE_EQ",
+    "isin": "INE009A01021",
+    "securityId": "1594",
+    "isinEvidence": "Existing target identity and prior vendor-master chain, not verified in the NSE source row; official listing/ISIN linkage must be independently checked."
+  },
+  "window": {
+    "fromDate": "2026-11-25",
+    "toDate": "2026-11-27",
+    "interval": "1D",
+    "expectedSessions": [
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27"
+    ]
+  },
+  "sessions": [
+    {
+      "sessionDateIst": "2026-11-25",
+      "selection": {
+        "symbol": "INFY",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_25112026.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2026-11-26",
+      "selection": {
+        "symbol": "INFY",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112026.csv",
+      "sourceAccess": "DIRECT_TLS_FAILED_AND_PAGE_FETCH_HTTP_500",
+      "exchangeRecordStatus": "PRIOR_TRANSCRIBED_ROW_ONLY_RAW_FILE_NOT_RETAINED",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": "INFY, EQ, 26-Nov-2026, 1130.00, 1151.00, 1185.00, 1148.30, 1183.00, 1183.00, 1165.78, 16676971, 194416.22, 247692, 9109014, 54.62",
+      "ohlcvSourceText": {
+        "open": "1151.00",
+        "high": "1185.00",
+        "low": "1148.30",
+        "close": "1183.00",
+        "volume": "16676971"
+      },
+      "sourcePrecision": {
+        "priceDecimalPlaces": {
+          "open": 2,
+          "high": 2,
+          "low": 2,
+          "close": 2
+        },
+        "volume": "integer shares",
+        "basis": "decimal places in previously transcribed row; raw file not independently inspected this session"
+      },
+      "validation": {
+        "sourceFileDigest": "NOT_REVERIFIED_RAW_FILE_NOT_RETAINED",
+        "symbolSeriesDate": "MATCHES_PRIOR_TRANSCRIBED_ROW",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "TRANSCRIBED_FROM_PRIOR_REPORT_NOT_INDEPENDENTLY_REVERIFIED"
+      },
+      "reconciliationStatus": "PRIOR_SAMPLE_CORROBORATION_ONLY_REVALIDATION_BLOCKED",
+      "priorRetrieval": {
+        "record": {
+          "path": "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
+          "sha256": "3023f803a70825479b1b026996c7c6a89db6563d82e106207afda33fff303f9c",
+          "sha256Verification": "RECOMPUTED_FROM_RETAINED_FILE"
+        },
+        "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112026.csv",
+        "httpStatus": 200,
+        "retrievedAtUtc": "2026-12-03T10:59:51.647Z",
+        "reportedFileBytes": 403413,
+        "reportedFileSha256": "2d3a4b9cc4bfff78e95e0a1cbb22529c58bef522fdbfd461804eefe52e387ab8",
+        "digestStatus": "REPORTED_ONLY_NOT_RECOMPUTABLE_RAW_FILE_NOT_RETAINED",
+        "hashMethodCaveat": "Prior verifier hashed UTF-8 bytes of decoded response text, not independently retained original response bytes."
+      }
+    },
+    {
+      "sessionDateIst": "2026-11-27",
+      "selection": {
+        "symbol": "INFY",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_27112026.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "PRIOR_TRANSCRIBED_ROW_ONLY_RAW_FILE_NOT_RETAINED",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": "INFY, EQ, 27-Nov-2026, 1183.00, 1179.00, 1179.00, 1151.30, 1151.30, 1151.30, 1158.19, 10015114, 115994.15, 132855, 5891906, 58.83",
+      "ohlcvSourceText": {
+        "open": "1179.00",
+        "high": "1179.00",
+        "low": "1151.30",
+        "close": "1151.30",
+        "volume": "10015114"
+      },
+      "sourcePrecision": {
+        "priceDecimalPlaces": {
+          "open": 2,
+          "high": 2,
+          "low": 2,
+          "close": 2
+        },
+        "volume": "integer shares",
+        "basis": "decimal places in previously transcribed row; raw file not independently inspected this session"
+      },
+      "validation": {
+        "sourceFileDigest": "NOT_REVERIFIED_RAW_FILE_NOT_RETAINED",
+        "symbolSeriesDate": "MATCHES_PRIOR_TRANSCRIBED_ROW",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "TRANSCRIBED_FROM_PRIOR_REPORT_NOT_INDEPENDENTLY_REVERIFIED"
+      },
+      "reconciliationStatus": "PRIOR_SAMPLE_CORROBORATION_ONLY_REVALIDATION_BLOCKED",
+      "priorRetrieval": {
+        "record": {
+          "path": "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
+          "sha256": "3023f803a70825479b1b026996c7c6a89db6563d82e106207afda33fff303f9c",
+          "sha256Verification": "RECOMPUTED_FROM_RETAINED_FILE"
+        },
+        "url": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_27112026.csv",
+        "httpStatus": 200,
+        "retrievedAtUtc": "2026-12-03T10:59:53.664Z",
+        "reportedFileBytes": 403571,
+        "reportedFileSha256": "784a7ca66cac4c398f8d9f4795f80321de98a5e954c7430e22c53c9ead024497",
+        "digestStatus": "REPORTED_ONLY_NOT_RECOMPUTABLE_RAW_FILE_NOT_RETAINED",
+        "hashMethodCaveat": "Prior verifier hashed UTF-8 bytes of decoded response text, not independently retained original response bytes."
+      }
+    }
+  ],
+  "missingCompleteVerifiableSourceDates": [
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27"
+  ],
+  "datesWithNoPriorRetainedOhlcv": [
+    "2026-11-25"
+  ],
+  "summary": "Two prior reported NSE rows are retained as sample corroboration; neither source file is retained or rehashed. All three dates still lack complete independently re-verifiable source evidence."
+}

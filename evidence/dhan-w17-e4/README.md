@@ -11,6 +11,8 @@ The Principal accepted the complete corrected W-17 / E4 qualification-governance
 
 The adopted proposal and its pre-acceptance machine twin remain preserved at their `...-PROPOSED-2026-12-07` paths. The reconciliation is **ACCEPTED / EFFECTIVE**, but vendor qualification remains **`NOT_VENDOR_QUALIFIED`** and promotion is withheld. Active evidence gates are **R1, R2-V, R2-I, and broader-window C10**. No vendor request or qualification execution is authorized by the acceptance.
 
+**R2-I offline evidence work:** [source reconciliation tracker](corporate-actions/infy-dividend-2024-nse-source/R2-I-OFFLINE-EVIDENCE-TRACKER-2026-12-07.md) and its [machine-readable audit](corporate-actions/infy-dividend-2024-nse-source/OFFLINE-SOURCE-AUDIT-2026-12-07.json) document the outstanding 30/31 May 2024 ZIP discrepancy, original API-response gap and bounded basis/action findings. These are additive evidence records, not a governance change, qualifying result, or vendor-execution authorization.
+
 > **Current state lives elsewhere.** This runbook describes how to *prepare and run* an
 > observation. The actual W-17 E4 execution outcome — attempt 1 (transport failure),
 > attempt 2 (HTTP 200, 2 candles), the revalidation result (23 checks: 19 PASS / 0 FAIL /
