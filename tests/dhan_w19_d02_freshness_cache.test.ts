@@ -376,6 +376,62 @@ describe('W19-3: cache behaviour is deterministic and verifiable', () => {
     assert.equal(second.result.candles[0]?.close, 103);
   });
 
+  it('W19-R1-02a: a failed forced refresh preserves the cached observation and revision baseline', async () => {
+    const r = rig();
+    const first = await r.service.getHistorical(HIST_REQUEST);
+    assert.equal(first.ok, true);
+    if (!first.ok) return;
+    const firstDigest = first.result.provenance?.revision.contentDigest;
+    assert.ok(firstDigest);
+    const firstCandles = first.result.candles;
+
+    r.transport.fail = true;
+    const failedRefresh = await r.service.getHistorical({ ...HIST_REQUEST, forceRefresh: true });
+    assert.equal(failedRefresh.ok, false);
+    assert.equal(r.transport.calls.length, 2, 'the forced refresh attempted a provider read');
+    assert.equal(r.service.getHistoricalRetentionSummary().retained, 1);
+
+    // A normal request still serves the prior successful observation, not the failure.
+    r.transport.fail = false;
+    const retained = await r.service.getHistorical(HIST_REQUEST);
+    assert.equal(retained.ok, true);
+    assert.equal(r.transport.calls.length, 2, 'the prior cached observation remains available');
+    if (!retained.ok) return;
+    assert.equal(retained.result.provenance?.servedFromCache, true);
+    assert.equal(retained.result.provenance?.revision.contentDigest, firstDigest);
+    assert.equal(retained.result.provenance?.revision.state, 'BASELINE');
+    assert.deepEqual(retained.result.candles, firstCandles);
+
+    // The digest map also remains intact and is still used by the next provider-reaching read.
+    r.transport.body = historicalPayload(103);
+    const revised = await r.service.getHistorical({ ...HIST_REQUEST, forceRefresh: true });
+    assert.equal(revised.ok, true);
+    assert.equal(r.transport.calls.length, 3);
+    if (!revised.ok) return;
+    assert.equal(revised.result.provenance?.revision.state, 'REVISED');
+    assert.equal(revised.result.provenance?.revision.priorContentDigest, firstDigest);
+  });
+
+  it('W19-R1-02b: service-level forceRefresh rejects non-booleans before cache or provider access', async () => {
+    const r = rig();
+    const first = await r.service.getHistorical(HIST_REQUEST);
+    assert.equal(first.ok, true);
+    assert.equal(r.transport.calls.length, 1);
+    const before = r.service.getHistoricalRetentionSummary();
+
+    const invalid = await r.service.getHistorical({
+      ...HIST_REQUEST,
+      forceRefresh: 'yes' as unknown as boolean,
+    });
+    assert.equal(invalid.ok, false);
+    if (!invalid.ok) {
+      assert.equal(invalid.failure.code, 'MALFORMED_RESPONSE');
+      assert.equal(invalid.failure.field, 'forceRefresh');
+    }
+    assert.equal(r.transport.calls.length, 1, 'invalid control must not reach the provider');
+    assert.deepEqual(r.service.getHistoricalRetentionSummary(), before, 'invalid control must not access/mutate the cache');
+  });
+
   it('W19-R1-03: a refresh in a fresh process with no baseline reports BASELINE', async () => {
     const originalProcess = rig();
     const first = await originalProcess.service.getHistorical(HIST_REQUEST);

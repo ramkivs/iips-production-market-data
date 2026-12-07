@@ -1698,6 +1698,14 @@ export class DhanMarketDataService {
    * local egress attempt (no header to Dhan).
    */
   public async getHistorical(request: HistoricalServiceRequest, traceContext?: TraceContext): Promise<HistoricalResponse> {
+    if (request.forceRefresh !== undefined && typeof request.forceRefresh !== 'boolean') {
+      return {
+        ok: false,
+        failure: dhanFailure('MALFORMED_RESPONSE', 'historical forceRefresh must be a boolean when provided', {
+          field: 'forceRefresh',
+        }).failure,
+      };
+    }
     const { forceRefresh = false, ...providerRequest } = request;
     const startMs = Date.now();
     this.historicalRequests += 1;
