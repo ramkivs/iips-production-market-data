@@ -15,6 +15,22 @@
   },
   "archive_comparisons": {
     "2024-05-30": {
+      "complete_target_row": {
+        "": "",
+        "CLOSE": "1427.45",
+        "HIGH": "1449.85",
+        "ISIN": "INE009A01021",
+        "LAST": "1434.95",
+        "LOW": "1421.55",
+        "OPEN": "1442.8",
+        "PREVCLOSE": "1450.95",
+        "SERIES": "EQ",
+        "SYMBOL": "INFY",
+        "TIMESTAMP": "30-MAY-2024",
+        "TOTALTRADES": "269401",
+        "TOTTRDQTY": "9663150",
+        "TOTTRDVAL": "13836120754"
+      },
       "csv_bytes": 253909,
       "csv_sha256": "4e5a44471ab3d9558778c162a22f6b1910e291fde5cff52973df806f70ca21b8",
       "digest_matches_legacy_claim": false,
@@ -35,8 +51,10 @@
         ""
       ],
       "legacy_archive_bytes_compared_by_this_audit": false,
+      "legacy_evaluated_at_interpretation": "RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT",
       "legacy_reported_evaluated_at": "2026-09-20T13:40:02.230Z",
       "legacy_reported_http_status": 200,
+      "legacy_reported_http_status_interpretation": "REPORT_CLAIM_NOT_RECOVERED_TRANSPORT_LOG",
       "legacy_reported_row_count": 2707,
       "legacy_reported_url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/MAY/cm30MAY2024bhav.csv.zip",
       "legacy_reported_zip_sha256": "4e479a58c50eb2777a913f9906dc2e0896c2470b2421eaa2d75ea2b208fd8694",
@@ -72,6 +90,22 @@
       "zip_sha256": "97ee6510f373236eaf2e71c251549a5f19bd8a285cfb8cd7d32ecf7537eb07ab"
     },
     "2024-05-31": {
+      "complete_target_row": {
+        "": "",
+        "CLOSE": "1406.9",
+        "HIGH": "1436.75",
+        "ISIN": "INE009A01021",
+        "LAST": "1407",
+        "LOW": "1400",
+        "OPEN": "1409.8",
+        "PREVCLOSE": "1427.45",
+        "SERIES": "EQ",
+        "SYMBOL": "INFY",
+        "TIMESTAMP": "31-MAY-2024",
+        "TOTALTRADES": "480522",
+        "TOTTRDQTY": "37113815",
+        "TOTTRDVAL": "52491266228.35"
+      },
       "csv_bytes": 256484,
       "csv_sha256": "b19886a96cbbda5f28474bd681bf21753b8ee73638bab880904f3f2ee390e0dc",
       "digest_matches_legacy_claim": false,
@@ -92,8 +126,10 @@
         ""
       ],
       "legacy_archive_bytes_compared_by_this_audit": false,
+      "legacy_evaluated_at_interpretation": "RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT",
       "legacy_reported_evaluated_at": "2026-09-20T13:40:02.648Z",
       "legacy_reported_http_status": 200,
+      "legacy_reported_http_status_interpretation": "REPORT_CLAIM_NOT_RECOVERED_TRANSPORT_LOG",
       "legacy_reported_row_count": 2736,
       "legacy_reported_url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/MAY/cm31MAY2024bhav.csv.zip",
       "legacy_reported_zip_sha256": "2cc3819eac5f1dafa13c2eeccd90167815370c41856093f7505c3a6292e2d4be",
@@ -145,7 +181,8 @@
     "evidence/dhan-w17-e4/corporate-actions/infy-dividend-2024-nse-source/official-source-excerpts.md": "64fa3b0671c587c15ba97a902ccde11b975e31e5f1d4449b2233d777e7db6a13",
     "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json": "3023f803a70825479b1b026996c7c6a89db6563d82e106207afda33fff303f9c",
     "evidence/dhan-w17-e4/observations/raw-exchanges/raw-exchange-9c561e7f-f8c9-4c67-b5ce-e31e49670efb-e2.json": "65d68fbe2e05f6ffe9c464751f3cd8d579976d555a3d11503706466d9c8b8cce",
-    "evidence/dhan-w17-e4/target-identity.json": "05649ddb90f86ee35526d2668a7c2263166d1fee46a39ede10a4ea8d2e572210"
+    "evidence/dhan-w17-e4/target-identity.json": "05649ddb90f86ee35526d2668a7c2263166d1fee46a39ede10a4ea8d2e572210",
+    "run-d114-legacy-acquisition.ps1": "448b1875b553d3c502ed3b2ac653f19f788044677ea4e7b2d1fb03d28a48f454"
   },
   "legacy_report_independence": "The reports are related records; agreement is not independent recovery of original bytes.",
   "purpose": "Internal integrity and provenance comparison only; not qualification or source equivalence.",

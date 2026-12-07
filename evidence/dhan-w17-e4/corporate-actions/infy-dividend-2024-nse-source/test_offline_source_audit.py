@@ -3,6 +3,8 @@
 import importlib.util
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -40,6 +42,27 @@ class OfflineSourceAuditTests(unittest.TestCase):
             self.assertFalse(current['legacy_archive_bytes_compared_by_this_audit'])
             self.assertEqual(current['row_count'], count)
             self.assertEqual(current['legacy_reported_row_count'], count)
+
+    def test_recovery_search_inspects_evidence_archives(self):
+        result = json.loads(subprocess.check_output([sys.executable, str(HERE / 'recovery_search.py')]))
+        self.assertGreaterEqual(result['counts']['zip_containers'], 2)
+        for day in ('30', '31'):
+            suffix = f'cm{day}MAY2024bhav.csv.zip!cm{day}MAY2024bhav.csv'
+            self.assertTrue(any(hit['location'].endswith(suffix) for hit in result['hits']))
+
+    def test_complete_target_rows_and_record_timestamp_scope(self):
+        result = audit.audit()
+        for date, expected_time, last, trades in (
+            ('2024-05-30', '2026-09-20T13:40:02.230Z', '1434.95', '269401'),
+            ('2024-05-31', '2026-09-20T13:40:02.648Z', '1407', '480522'),
+        ):
+            item = result['archive_comparisons'][date]
+            self.assertEqual(item['legacy_reported_evaluated_at'], expected_time)
+            self.assertEqual(item['legacy_evaluated_at_interpretation'], 'RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT')
+            self.assertEqual(item['complete_target_row']['LAST'], last)
+            self.assertEqual(item['complete_target_row']['TOTALTRADES'], trades)
+            self.assertIn('', item['complete_target_row'])
+        self.assertIn('run-d114-legacy-acquisition.ps1', result['input_files_sha256'])
 
     def test_recorded_machine_result_matches_recomputed_audit(self):
         recorded = json.loads((HERE / 'OFFLINE-SOURCE-AUDIT-2026-12-07.json').read_text())

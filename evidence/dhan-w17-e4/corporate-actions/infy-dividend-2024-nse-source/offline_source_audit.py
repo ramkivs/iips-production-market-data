@@ -78,6 +78,8 @@ def inspect_archive(path, csv_path, expected_name, expected_date):
         'csv_bytes': len(body), 'csv_sha256': digest(body), 'zip_metadata': meta,
         'row_count': len(rows), 'headers': reader.fieldnames,
         'target_row': {k: row[k] for k in ('SYMBOL', 'SERIES', 'ISIN', 'TIMESTAMP', 'OPEN', 'HIGH', 'LOW', 'CLOSE', 'PREVCLOSE', 'TOTTRDQTY')},
+        # Include every CSV column, including the trailing empty header, for future comparison.
+        'complete_target_row': row,
     }
 
 
@@ -111,6 +113,8 @@ def audit():
         result['legacy_reported_http_status'] = acquired['httpStatusCode']
         result['legacy_reported_evaluated_at'] = acquired['evaluatedAt']
         result['legacy_reported_url'] = acquired['acquisitionUrl']
+        result['legacy_evaluated_at_interpretation'] = 'RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT'
+        result['legacy_reported_http_status_interpretation'] = 'REPORT_CLAIM_NOT_RECOVERED_TRANSPORT_LOG'
         result['legacy_reported_row_count'] = acquired['recordCount']
         result['digest_matches_legacy_claim'] = result['zip_sha256'] == claims[0]
         result['legacy_archive_bytes_compared_by_this_audit'] = False
@@ -163,7 +167,8 @@ def audit():
         comparisons.append({'date': date, 'fields_equal_to_prior_row_transcription': list(indexes),
                             'original_exchange_file_retained': False})
     inputs = [LEGACY / n for n in manifests] + [HERE / 'nse-corporate-action-page-fetch-transcription.json',
-        HERE / 'official-source-excerpts.md', IDENTITY, CORROBORATION, CAPTURE]
+        HERE / 'official-source-excerpts.md', IDENTITY, CORROBORATION, CAPTURE,
+        ROOT / 'run-d114-legacy-acquisition.ps1']
     return {
         'record_id': 'W17-INFY-2024-OFFLINE-SOURCE-AUDIT-V1',
         'purpose': 'Internal integrity and provenance comparison only; not qualification or source equivalence.',
