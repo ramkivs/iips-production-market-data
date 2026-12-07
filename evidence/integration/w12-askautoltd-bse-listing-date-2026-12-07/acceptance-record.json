@@ -1,0 +1,495 @@
+{
+  "schemaVersion": "IPD_W12_OWNER_EVIDENCE_ACCEPTANCE_V1",
+  "documentId": "W12-ASKAUTOLTD-BSE-LISTING-DATE-ACCEPTANCE-2026-12-07",
+  "version": "1.1",
+  "status": "ACCEPTED_EVIDENCE_ROUTE_ONLY",
+  "acceptedOption": "EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION",
+  "priorAcceptedOption": "OPTION_2_ISSUER_STATUTORY_FILINGS",
+  "acceptanceDateUtc": "2026-12-07",
+  "recordedTimestampUtc": "2026-12-07T05:06:00Z",
+  "updatedDateUtc": "2026-12-07",
+  "updatedTimestampUtc": "2026-12-07T06:38:00Z",
+  "decisionAuthority": "Owner / Sole Principal (@ramkivs, single-user personal IIPS)",
+  "approvalChannel": "Direct owner session instruction (no separate cryptographic signature file supplied); Option 2 listing-date route accepted in v1.0, primary BSE Notice 20231113-37 raw custody supplied in v1.1",
+  "governanceDocPath": "docs/integration/W12-ASKAUTOLTD-BSE-LISTING-DATE-ACCEPTANCE-2026-12-07.md",
+  "revisionHistory": [
+    {
+      "version": "1.0",
+      "dateUtc": "2026-12-07",
+      "timestampUtc": "2026-12-07T05:06:00Z",
+      "acceptedOption": "OPTION_2_ISSUER_STATUTORY_FILINGS",
+      "priorAcceptanceManifestSha256": "fdec64d72393b6bd10e1edfaa7df2e1349347f6cc53562a1fe1bf5e7718ae565",
+      "priorGovernanceDocSha256": "31d4c10a8a1ce93ec11d18111b35ae6522792d339405d0b354ed7a0311fdb30c",
+      "summary": "Initial owner acceptance of Option 2 (EV-1 Q3 FY24 reviewed results PDF and EV-2 FY24 Annual Report PDF) establishing BSE listing date 2023-11-15 with 4 mandatory limitations."
+    },
+    {
+      "version": "1.1",
+      "dateUtc": "2026-12-07",
+      "timestampUtc": "2026-12-07T06:38:00Z",
+      "acceptedOption": "EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION",
+      "summary": "Deposited verbatim raw BSE Notice 20231113-37 HTML (EV-0) and official PDF attachments Annexure I (EV-0A) and Annexure II (EV-0B). Recorded Notice 20231113-37 as primary exchange-issued evidence for listing date 2023-11-15, admission-day BSE group 'B ', and BOLT Scrip ID / abbreviated name ASKAUTOLTD. Preserved EV-1 and EV-2 unchanged as corroborating statutory filings and preserved FY24 Annual Report ASK (544022) as a source discrepancy now resolved in favour of Notice 20231113-37 for BSE Security ID."
+    }
+  ],
+  "parentFrozenOdr": {
+    "documentId": "W12-ODR-GROUP1-2026-12-06",
+    "version": "1.0",
+    "path": "docs/integration/W12-ODR-GROUP1-2026-12-06.md",
+    "sha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
+    "mutated": false
+  },
+  "subject": {
+    "issuer": "ASK Automotive Limited",
+    "formerName": "ASK Automotive Private Limited",
+    "cin": "L34300DL1988PLC030342",
+    "isin": "INE491J01022",
+    "bseScripCode": "544022",
+    "bseSecurityId": "ASKAUTOLTD",
+    "bseAbbreviatedNameOnBolt": "ASKAUTOLTD",
+    "bseAdmissionDayGroupRaw": "B ",
+    "bseAdmissionDayGroupTrimmed": "B",
+    "bseSecurityIdDiscrepancyPreserved": {
+      "pinnedBseMasterSecurityId": "ASKAUTOLTD",
+      "bseNoticeBoltScripId": "ASKAUTOLTD",
+      "bseNoticeAbbreviatedName": "ASKAUTOLTD",
+      "annualReportFy24BseStockCodeLabel": "ASK (544022)",
+      "annualReportPdfPage": 71,
+      "annualReportPrintedPage": 68,
+      "resolved": true,
+      "resolvedForAttribute": "bseSecurityId",
+      "resolvedValue": "ASKAUTOLTD",
+      "resolvedByEvidenceId": "EV-0",
+      "resolvedByNoticeNo": "20231113-37",
+      "resolutionNote": "The FY 2023-24 Annual Report label 'ASK (544022)' (PDF p. 71 / printed p. 68, item g. Stock Code) is preserved explicitly as an issuer-filing source discrepancy, now resolved in favour of primary BSE Listing Notice 20231113-37 (EV-0: Scrip ID and Abbreviated Name on BOLT System = 'ASKAUTOLTD'), matching the pinned November 2026 BSE master row 4175. 'ASK' is NOT aliased. Cross-repo IRR BSE symbol convention (ASKAUTOLTD vs numeric 544022) remains an unapproved D5-A decision."
+    }
+  },
+  "acceptedDecision": {
+    "attribute": "bseListingDate",
+    "additionalVerifiedAttributes": [
+      "bseAdmissionDayGroup",
+      "bseBoltScripId",
+      "bseBoltAbbreviatedName"
+    ],
+    "acceptedDate": "2023-11-15",
+    "acceptedDateDisplay": "15 November 2023",
+    "corroboratedBseApprovalDate": "2023-11-13",
+    "bseNoticeNo": "20231113-37",
+    "bseNoticeDate": "2023-11-13",
+    "admissionDayBseGroupRaw": "B ",
+    "admissionDayBseGroupTrimmed": "B",
+    "admissionDayBseGroupVerified": true,
+    "bseBoltScripId": "ASKAUTOLTD",
+    "bseBoltAbbreviatedName": "ASKAUTOLTD",
+    "nseDateSubstituted": false,
+    "distinctNseListingMasterRef": {
+      "path": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/NSE/EQUITY_L(1).csv",
+      "sha256": "da7eb83cf21156cca3a8bcc5b94ea55f825ff7348e02c89abc51658788361fa5",
+      "row": 226,
+      "dateOfListing": "15-NOV-2023"
+    },
+    "evidenceRoute": "EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION",
+    "priorAcceptedEvidenceRoute": "ISSUER_ORIGINATED_STATUTORY_FILINGS_EXCHANGE_HOSTED"
+  },
+  "primaryExchangeNotice": {
+    "evidenceId": "EV-0",
+    "noticeNo": "20231113-37",
+    "noticeDate": "2023-11-13",
+    "noticeDateHeader": "13 Nov 2023",
+    "noticeDateFooter": "Monday, November 13, 2023",
+    "category": "Company related",
+    "segment": "Equity",
+    "subject": "Listing of Equity Shares of ASK Automotive Limited",
+    "sourceUrl": "https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20231113-37",
+    "formAction": "./DispNewNoticesCirculars.aspx?page=20231113-37",
+    "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/20231113-37.html",
+    "sha256": "d713f03248af3e3f5534accb887af2d0f627e71a08a7d9d0710110112cabb040",
+    "byteLength": 68795,
+    "signatory": {
+      "name": "Rupal Khandelwal",
+      "title": "Deputy General Manager"
+    },
+    "exchangeContact": {
+      "name": "Mr. Raghavendra Bhat",
+      "title": "Associate Manager",
+      "tel": "(91) 022 2272 8915"
+    },
+    "companyContact": {
+      "name": "Rajani Sharma",
+      "title": "Company Secretary and Compliance Officer",
+      "address": "Plot No. 13, 14, Sector 5 IMT Manesar, Gurugram 122 050 Haryana, India",
+      "tel": "+91 124 439 6907",
+      "email": "compliance@askbrake.com"
+    },
+    "registrar": {
+      "name": "Link Intime India Private Limited",
+      "sebiRegistrationNo": "INR000004058",
+      "contactPerson": "Shanti Gopalkrishnan",
+      "email": "askauto.ipo@linkintime.co.in"
+    },
+    "verbatimOperativeSentence": "Trading Members of the Exchange are hereby informed that effective from Wednesday, November 15, 2023, the equity shares of ASK Automotive Limited shall be listed and admitted to dealings on the Exchange in the list of 'B ' Group of Securities.",
+    "sposClauseSummary": "Included in Special Pre-open Session (SPOS) on Wednesday, November 15, 2023 per BSE Notice No. 20120216-29 dated February 16, 2012.",
+    "extractedTableFields": {
+      "nameOfTheCompany": "ASK Automotive Limited",
+      "registeredOffice": "Flat No. 104, 929/1 Naiwala, Faiz Road Karol Bagh, New Delhi 110 005 Delhi, India",
+      "corporateOffice": "Plot No. 13, 14, Sector 5 IMT Manesar, Gurugram 122 050 Haryana, India",
+      "noOfSecurities": "197,142,600 Equity Shares of Rs.2/- each fully paid up",
+      "totalEquityShares": 197142600,
+      "distinctiveNumberRange": "1 To 197142600",
+      "scripIdOnBoltSystem": "ASKAUTOLTD",
+      "abbreviatedNameOnBoltSystem": "ASKAUTOLTD",
+      "scripCode": "544022",
+      "isinNo": "INE491J01022",
+      "groupRaw": "B ",
+      "groupTrimmed": "B",
+      "marketLot": 1,
+      "faceValueRs": 2,
+      "issuePriceRs": 282,
+      "sharePremiumRs": 280,
+      "dateOfAllotment": "2023-11-10",
+      "dateOfAllotmentDisplay": "November 10, 2023",
+      "pariPasu": "Yes",
+      "financialYear": "Mar-31",
+      "cinPrinted": false
+    },
+    "attachments": [
+      {
+        "evidenceId": "EV-0A",
+        "noticeLabel": "Annexure I.pdf",
+        "description": "Lock in detail",
+        "attachedId": "739997ff-9d7d-42e8-815e-2190024d4bb1",
+        "downloadUrl": "https://www.bseindia.com/markets/MarketInfo/DownloadAttach.aspx?id=20231113-37&attachedId=739997ff-9d7d-42e8-815e-2190024d4bb1",
+        "filename": "20231113-37-Annexure-I.pdf",
+        "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/20231113-37-Annexure-I.pdf",
+        "sha256": "6bd5d3afc275e6138846fdfd892af4d654a88c0a265cd37ccdd78a7ced1094e2",
+        "byteLength": 194351
+      },
+      {
+        "evidenceId": "EV-0B",
+        "noticeLabel": "Annexure II.pdf",
+        "description": "Shareholding Pattern",
+        "attachedId": "ea7a4b2e-d7aa-4ca9-8b5d-0dbb0f673a9c",
+        "downloadUrl": "https://www.bseindia.com/markets/MarketInfo/DownloadAttach.aspx?id=20231113-37&attachedId=ea7a4b2e-d7aa-4ca9-8b5d-0dbb0f673a9c",
+        "filename": "20231113-37-Annexure-II.pdf",
+        "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/20231113-37-Annexure-II.pdf",
+        "sha256": "da98be8615fa115493582abde3c871399a58db8a0c27a10af4ceb8ff8ca180bb",
+        "byteLength": 1079616
+      }
+    ],
+    "minorSourceAnomalies": [
+      "Notice body paragraph numbering omits letter 'd)' (sequences a), b), c), e), f)).",
+      "Annexure I.pdf footnote #i) contains a digit transposition ('44,35,174') versus table row 2 ('44,35,714'); table row 2 sums cleanly (44,35,702 + 44,35,714 = 88,71,416) matching Annexure II.pdf public locked-in shares (8,871,416)."
+    ]
+  },
+  "acceptedEvidence": [
+    {
+      "id": "EV-0",
+      "role": "PRIMARY_EXCHANGE_NOTICE",
+      "label": "BSE Listing & Admission Notice No. 20231113-37 (Listing of Equity Shares of ASK Automotive Limited)",
+      "filename": "20231113-37.html",
+      "mediaType": "text/html",
+      "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/20231113-37.html",
+      "originalExchangeArchiveUrl": "https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20231113-37",
+      "origin": "EXCHANGE_ISSUED_NOTICE",
+      "noticeNo": "20231113-37",
+      "sha256": "d713f03248af3e3f5534accb887af2d0f627e71a08a7d9d0710110112cabb040",
+      "sha256Upper": "D713F03248AF3E3F5534ACCB887AF2D0F627E71A08A7D9D0710110112CABB040",
+      "byteLength": 68795,
+      "encoding": "utf-8",
+      "doctype": "XHTML 1.0 Transitional",
+      "documentDate": "2023-11-13",
+      "aspNetViewStateLength": 37016,
+      "aspNetViewStateGenerator": "3FE2EBF5",
+      "digitalSignaturePresent": false,
+      "establishesBseListingDate": true,
+      "establishesBseGroupB": true,
+      "establishesBseBoltScripId": true,
+      "locallySuppliedHashMatched": true
+    },
+    {
+      "id": "EV-0A",
+      "role": "PRIMARY_EXCHANGE_NOTICE_ATTACHMENT",
+      "label": "BSE Notice 20231113-37 Annexure I — Lock-in Details (19,71,42,600 Equity Shares)",
+      "filename": "20231113-37-Annexure-I.pdf",
+      "mediaType": "application/pdf",
+      "noticeAttachmentLabel": "Annexure I.pdf",
+      "attachedId": "739997ff-9d7d-42e8-815e-2190024d4bb1",
+      "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/20231113-37-Annexure-I.pdf",
+      "originalExchangeArchiveUrl": "https://www.bseindia.com/markets/MarketInfo/DownloadAttach.aspx?id=20231113-37&attachedId=739997ff-9d7d-42e8-815e-2190024d4bb1",
+      "origin": "ISSUER_SUBMITTED_NOTICE_ATTACHMENT",
+      "sha256": "6bd5d3afc275e6138846fdfd892af4d654a88c0a265cd37ccdd78a7ced1094e2",
+      "sha256Upper": "6BD5D3AFC275E6138846FDFD892AF4D654A88C0A265CD37CCDD78A7CED1094E2",
+      "byteLength": 194351,
+      "pageCount": 1,
+      "pdfVersion": "1.7",
+      "pdfLinearized": false,
+      "pdfEncrypted": false,
+      "pdfProducer": "Microsoft: Print To PDF",
+      "pdfTitle": "Company Lock in.xls",
+      "documentDate": "2023-11-13",
+      "pdfCreationTimestamp": "2023-11-13T17:22:03+05:30",
+      "digitalSignaturePresent": false,
+      "supportingPdfPages": [
+        {
+          "pdfPage": 1,
+          "section": "Lock-in schedule signed by CS Rajani Sharma (A14391), dated 13.11.2023",
+          "establishes": ["totalShares:197142600", "allotmentLockInStart:2023-11-10", "distinctiveRange:1-197142600"]
+        }
+      ],
+      "establishesBseListingDate": false,
+      "establishesBseGroupB": false,
+      "establishesBseBoltScripId": false,
+      "locallySuppliedHashMatched": true
+    },
+    {
+      "id": "EV-0B",
+      "role": "PRIMARY_EXCHANGE_NOTICE_ATTACHMENT",
+      "label": "BSE Notice 20231113-37 Annexure II — Post-Issue Shareholding Pattern (Reg. 31(1)(a) as on 10.11.2023)",
+      "filename": "20231113-37-Annexure-II.pdf",
+      "mediaType": "application/pdf",
+      "noticeAttachmentLabel": "Annexure II.pdf",
+      "attachedId": "ea7a4b2e-d7aa-4ca9-8b5d-0dbb0f673a9c",
+      "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/20231113-37-Annexure-II.pdf",
+      "originalExchangeArchiveUrl": "https://www.bseindia.com/markets/MarketInfo/DownloadAttach.aspx?id=20231113-37&attachedId=ea7a4b2e-d7aa-4ca9-8b5d-0dbb0f673a9c",
+      "origin": "ISSUER_SUBMITTED_NOTICE_ATTACHMENT",
+      "sha256": "da98be8615fa115493582abde3c871399a58db8a0c27a10af4ceb8ff8ca180bb",
+      "sha256Upper": "DA98BE8615FA115493582ABDE3C871399A58DB8A0C27A10AF4CEB8FF8CA180BB",
+      "byteLength": 1079616,
+      "pageCount": 7,
+      "pdfVersion": "1.7",
+      "pdfLinearized": true,
+      "pdfEncrypted": false,
+      "pdfProducer": "iLovePDF",
+      "documentDate": "2023-11-11",
+      "asOnDate": "2023-11-10",
+      "pdfCreationTimestamp": "2023-11-11T15:51:26+05:30",
+      "digitalSignaturePresent": true,
+      "digitalSignatureInfo": {
+        "filter": "Adobe.PPKLite",
+        "subFilter": "adbe.pkcs7.detached",
+        "incrementalSignatureCount": 7,
+        "signerName": "RAJANI SHARMA",
+        "issuerCn": "e-Mudhra Sub CA for Class 3 Individual 2022",
+        "embeddedRootCn": "CCA India 2022",
+        "firstTimestamp": "2023-11-11T15:51:26+05:30",
+        "finalTimestamp": "2023-11-11T15:53:12+05:30",
+        "finalByteRange": [0, 1048596, 1076940, 2676],
+        "coversFullFileLength": true,
+        "cmsDigestVerifiedNoTrustStore": true,
+        "certificateChainAndRevocationVerifiedOffline": false
+      },
+      "supportingPdfPages": [
+        {
+          "pdfPage": 1,
+          "section": "Reg. 31(1)(a) Table I Summary Statement (post-issue as on 10.11.2023)",
+          "establishes": ["totalShares:197142600", "promoterShares:167571210", "publicShares:29571390", "publicLockedIn:8871416"]
+        }
+      ],
+      "establishesBseListingDate": false,
+      "establishesBseGroupB": false,
+      "establishesBseBoltScripId": false,
+      "locallySuppliedHashMatched": true
+    },
+    {
+      "id": "EV-1",
+      "role": "CORROBORATING_STATUTORY_FILING",
+      "label": "Q3 & 9M FY24 Reviewed Financial Results (SEBI LODR Reg 33 / Reg 30 Board Meeting Outcome)",
+      "filename": "ASKAUTOLTD_12032024153007_SKM_C226i24031215200.pdf",
+      "mediaType": "application/pdf",
+      "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/ASKAUTOLTD_12032024153007_SKM_C226i24031215200.pdf",
+      "originalExchangeArchiveUrl": "https://nsearchives.nseindia.com/corporate/ASKAUTOLTD_12032024153007_SKM_C226i24031215200.pdf",
+      "origin": "ISSUER_ORIGINATED_STATUTORY_FILING",
+      "sha256": "96c7aa79b10d95779644b5d8bae683d115b7537295747899563667cf9258f86b",
+      "sha256Upper": "96C7AA79B10D95779644B5D8BAE683D115B7537295747899563667CF9258F86B",
+      "byteLength": 2878547,
+      "pageCount": 9,
+      "pdfVersion": "1.6",
+      "documentDate": "2024-02-05",
+      "pdfCreationTimestamp": "2024-03-12T15:20:06+05:30",
+      "digitalSignaturePresent": false,
+      "assuranceRefs": {
+        "auditor": "Walker Chandiok & Co LLP (FRN: 001076N/N500013)",
+        "partner": "Ashish Gera (Membership No. 508685)",
+        "standaloneReviewUdin": "24508685BKEUCQ4356",
+        "consolidatedReviewUdin": "24508685BKEUCP4732"
+      },
+      "supportingPdfPages": [
+        {
+          "pdfPage": 1,
+          "section": "Cover Letter",
+          "establishes": ["issuer", "bseScripCode:544022", "nseSymbol:ASKAUTOLTD", "isin:INE491J01022", "cin:L34300DL1988PLC030342"]
+        },
+        {
+          "pdfPage": 4,
+          "section": "Unaudited Standalone Financial Results - Note 3",
+          "establishes": ["bseListingDate:2023-11-15", "nseListingDate:2023-11-15"]
+        },
+        {
+          "pdfPage": 8,
+          "section": "Unaudited Consolidated Financial Results - Note 3",
+          "establishes": ["bseListingDate:2023-11-15", "nseListingDate:2023-11-15"]
+        }
+      ],
+      "establishesBseListingDate": true,
+      "establishesBseGroupB": false,
+      "establishesBseBoltScripId": false
+    },
+    {
+      "id": "EV-2",
+      "role": "CORROBORATING_STATUTORY_FILING",
+      "label": "FY 2023-24 Annual Report & 36th AGM Notice (SEBI LODR Reg 34(1)(a))",
+      "filename": "932affa9-64bd-41e6-857d-f161ba4e3026.pdf",
+      "mediaType": "application/pdf",
+      "custodyPath": "evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/932affa9-64bd-41e6-857d-f161ba4e3026.pdf",
+      "originalExchangeArchiveUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachHis/932affa9-64bd-41e6-857d-f161ba4e3026.pdf",
+      "origin": "ISSUER_ORIGINATED_STATUTORY_FILING",
+      "sha256": "7b1b0ab16de3f3ae30934a8a64401b98db65d0493d6246db4d9af48a85419cd9",
+      "sha256Upper": "7B1B0AB16DE3F3AE30934A8A64401B98DB65D0493D6246DB4D9AF48A85419CD9",
+      "byteLength": 5780175,
+      "pageCount": 273,
+      "pdfVersion": "1.7",
+      "coverLetterDate": "2024-07-27",
+      "statutoryReportsDate": "2024-05-18",
+      "pdfCreationTimestamp": "2024-07-27T12:35:00+05:30",
+      "digitalSignaturePresent": true,
+      "digitalSignatureInfo": {
+        "filter": "Adobe.PPKLite",
+        "signerName": "RAJANI SHARMA",
+        "timestamp": "2024-07-27T12:39:38+05:30",
+        "byteRange": [0, 82419, 115737, 5664438],
+        "coversFullFileLength": true,
+        "certificateChainVerifiedOffline": false
+      },
+      "assuranceRefs": {
+        "statutoryAuditor": "Walker Chandiok & Co LLP (FRN: 001076N/N500013)",
+        "partner": "Ashish Gera (Membership No. 508685)",
+        "standaloneAuditUdin": "24508685BKEUEG5396",
+        "consolidatedAuditUdin": "24508685BKEUEH6457",
+        "secretarialAuditor": "Vinod Kumar & Co., Company Secretaries",
+        "mr3Udin": "F005740F000397331"
+      },
+      "supportingPdfPages": [
+        { "pdfPage": 1, "printedPage": null, "section": "Cover Letter" },
+        { "pdfPage": 37, "printedPage": 34, "section": "Directors' Report - Initial Public Offer (IPO) (13 Nov 2023 approval; 15 Nov 2023 listing)" },
+        { "pdfPage": 47, "printedPage": 44, "section": "Form MR-3 Secretarial Audit Report (w.e.f. 15.11.2023)" },
+        { "pdfPage": 48, "printedPage": 45, "section": "Form MR-3 Secretarial Audit Report" },
+        { "pdfPage": 58, "printedPage": 55, "section": "Corporate Governance Report" },
+        { "pdfPage": 69, "printedPage": 66, "section": "Corporate Governance Report" },
+        { "pdfPage": 71, "printedPage": 68, "section": "Shareholders' Information (items a, f, g [ASK (544022)], h [Nov-23 BSE prices])" },
+        { "pdfPage": 128, "printedPage": 125, "section": "Audited Standalone Financial Statements - Note 1" },
+        { "pdfPage": 147, "printedPage": 144, "section": "Audited Standalone Financial Statements - Note 13(x)" },
+        { "pdfPage": 200, "printedPage": 197, "section": "Audited Consolidated Financial Statements - Note 1" },
+        { "pdfPage": 220, "printedPage": 217, "section": "Audited Consolidated Financial Statements - Note 13(x)" }
+      ],
+      "establishesBseListingDate": true,
+      "establishesBseGroupB": false,
+      "establishesBseBoltScripId": false
+    }
+  ],
+  "pinnedD05Reference": {
+    "wave3BundlePath": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip",
+    "wave3BundleSha256": "6332b050132a160e89e5906d131e12535ac1105d4b781330fa63f0e0af1d41f4",
+    "bseCleanedCsvMember": "01_source_material/BSE/BSE_ACTIVE_EQUITY_CLEANED.csv",
+    "bseCleanedCsvSha256": "66362fc392c820656ebfb0ab960da8d920a643e980bd3895c93418ae6c9a9947",
+    "bseCleanedCsvRow": 4175,
+    "snapshotDateLabel": "November 2026 (bundle dated 2026-11-07)",
+    "recordedFields": {
+      "securityCode": "544022",
+      "issuerName": "ASK Automotive Limited",
+      "securityId": "ASKAUTOLTD",
+      "status": "Active",
+      "groupRaw": "B ",
+      "faceValue": "2.00",
+      "isinNo": "INE491J01022",
+      "instrument": "Equity",
+      "listingDateColumnPresent": false
+    },
+    "depositBridgedCsvPath": "evidence/D05-Wave3/deposit-2026-11-08/arena_bse_identity_bridged.deposit.csv",
+    "depositBridgedCsvSha256": "307cf96d3afb2568f4c10091b6bc8c2a5a195ab476fd862c82ede46615530c99",
+    "depositBridgedCsvRow": 198,
+    "d05UniverseJsonPath": "evidence/operator_drop/d05_security_master_authenticated_universe_2026-11-08.json",
+    "d05UniverseJsonSha256": "b555fd28589a03ea5cbb11c92f880468bcc4b63f449b853a18542aca5817d4c4"
+  },
+  "resolvedPriorLimitations": [
+    {
+      "code": "ISSUER_ORIGINATED_STATUTORY_FILINGS",
+      "priorStatus": "ACTIVE_IN_V1_0",
+      "newStatus": "SUPERSEDED_AS_SOLE_BASIS",
+      "resolvedByEvidenceId": "EV-0",
+      "note": "Primary exchange-issued BSE Notice 20231113-37 (EV-0) is now custodied; EV-1 and EV-2 remain retained as corroborating issuer statutory filings."
+    },
+    {
+      "code": "BSE_LISTING_NOTICE_NOT_RETRIEVED",
+      "priorStatus": "ACTIVE_IN_V1_0",
+      "newStatus": "RESOLVED",
+      "resolvedByEvidenceId": "EV-0",
+      "note": "Original BSE Notice 20231113-37 (HTML) and official attachments Annexure I.pdf (EV-0A) and Annexure II.pdf (EV-0B) are now preserved byte-for-byte with verified SHA-256 checksums."
+    },
+    {
+      "code": "HISTORICAL_BSE_GROUP_B_UNVERIFIED",
+      "priorStatus": "ACTIVE_IN_V1_0",
+      "newStatus": "RESOLVED_FOR_ADMISSION_DAY_ONLY",
+      "resolvedByEvidenceId": "EV-0",
+      "note": "Notice 20231113-37 explicitly establishes admission-day (2023-11-15) BSE Group exact source value 'B '. Interim group history between 2023-11-16 and 2026-11-06 remains unverified under INTERIM_BSE_GROUP_HISTORY_UNVERIFIED."
+    },
+    {
+      "code": "BSE_STOCK_CODE_SYMBOL_CONFLICT_PRESERVED",
+      "priorStatus": "ACTIVE_IN_V1_0",
+      "newStatus": "RESOLVED_FOR_BSE_SECURITY_ID_SOURCE_DISCREPANCY_PRESERVED",
+      "resolvedByEvidenceId": "EV-0",
+      "note": "Notice 20231113-37 establishes BSE BOLT Scrip ID and abbreviated name 'ASKAUTOLTD', matching the November 2026 BSE master. The conflicting label 'ASK (544022)' in FY24 Annual Report (EV-2, PDF p. 71 / printed p. 68) remains documented under FY24_AR_SYMBOL_DISCREPANCY_PRESERVED_IN_FILING."
+    }
+  ],
+  "mandatoryProvenanceLimitations": [
+    {
+      "code": "INTERIM_BSE_GROUP_HISTORY_UNVERIFIED",
+      "statement": "BSE Notice 20231113-37 establishes admission-day BSE Group 'B ' on 2023-11-15 and the pinned Wave-3 BSE master establishes 'B ' in November 2026 (bundle dated 2026-11-07). Continuous interim daily history (2023-11-16 through 2026-11-06) was not audited to rule out temporary group transitions."
+    },
+    {
+      "code": "BSE_NOTICE_DYNAMIC_HTML_FORMAT",
+      "statement": "BSE serves pre-14/03/2026 notice 20231113-37 as an ASP.NET WebForms HTML page (with a 37,016-char __VIEWSTATE field and no embedded cryptographic exchange signature), not a static PDF under /downloads/UploadDocs/Notices/. Future re-downloads may differ in raw bytes if dynamic page state varies; this custody record pins the raw captured bytes by SHA-256 d713f03248af3e3f5534accb887af2d0f627e71a08a7d9d0710110112cabb040."
+    },
+    {
+      "code": "BSE_NOTICE_LATER_CORRIGENDA_NOT_EXHAUSTIVELY_AUDITED",
+      "statement": "Same-day notices 20231113-38 through 20231113-58 (plus blank -59/-60 and Diwali Balipratipada holiday 20231114-1) showed no corrigendum to 20231113-37, and targeted web searches surfaced none; however, earlier notices 20231113-2..34 and subsequent dates (20231115-* onward) were not exhaustively enumerated."
+    },
+    {
+      "code": "BSE_NOTICE_OMITS_CIN_AND_MINOR_SOURCE_ANOMALIES",
+      "statement": "BSE Notice 20231113-37 does not print MCA CIN (L34300DL1988PLC030342 remains evidenced by EV-1/EV-2 and W12 overlay, separate from the legacy D05 JSON L96396MH1989PLC942269 defect). Notice numbering skips paragraph 'd)', and Annexure I.pdf footnote #i) transposes '44,35,174' vs table row 2 '44,35,714' (table sums to 88,71,416 matching Annexure II.pdf)."
+    },
+    {
+      "code": "ANNEXURE_PDF_SIGNATURE_CHAIN_NOT_VALIDATED_OFFLINE",
+      "statement": "Annexure I.pdf carries no embedded digital signature. Annexure II.pdf carries 7 incremental Adobe.PPKLite (adbe.pkcs7.detached) signatures by RAJANI SHARMA (all 7 CMS binary digests verified via openssl -noverify; final ByteRange covers all 1,079,616 bytes), and EV-2 carries 1 Adobe.PPKLite signature; however, X.509 trust-store chain and live CRL/OCSP revocation validation were not performed offline."
+    },
+    {
+      "code": "FY24_AR_SYMBOL_DISCREPANCY_PRESERVED_IN_FILING",
+      "statement": "The FY 2023-24 Annual Report (EV-2, PDF p. 71 / printed p. 68, item g. Stock Code) prints 'ASK (544022)'. Although factually resolved in favour of BSE Notice 20231113-37 ('ASKAUTOLTD') for BSE Security ID, the source discrepancy is retained verbatim and 'ASK' is not aliased."
+    },
+    {
+      "code": "NO_BSE_BHAVCOPY_OR_BSE_MASTER_LISTING_DATE_COLUMN",
+      "statement": "No 2023-11-15 BSE equity bhavcopy and no BSE scrip master carrying a Listing Date column are held locally."
+    }
+  ],
+  "additionalCustodyNotes": [
+    "EV-0 (20231113-37.html, 68,795 bytes), EV-0A (20231113-37-Annexure-I.pdf, 194,351 bytes), and EV-0B (20231113-37-Annexure-II.pdf, 1,079,616 bytes) were supplied verbatim after local PowerShell retrieval from www.bseindia.com and verified byte-for-byte against all three owner-supplied SHA-256 digests.",
+    "EV-0A is a 1-page unencrypted PDF 1.7 (Microsoft: Print To PDF, created 2023-11-13T17:22:03+05:30, title 'Company Lock in.xls', 3/3 FlateDecode streams valid, xref at offset 193809).",
+    "EV-0B is a 7-page unencrypted linearized PDF 1.7 (iLovePDF, created 2023-11-11T15:51:26+05:30, 62/62 FlateDecode streams valid, 8 %%EOF markers corresponding to linearization + 7 incremental Adobe.PPKLite signatures by RAJANI SHARMA under e-Mudhra Sub CA for Class 3 Individual 2022 / CCA India 2022, final ByteRange [0, 1048596, 1076940, 2676] covering all 1,079,616 bytes).",
+    "EV-1 is a scanned copy (KM_C226i) created on 2024-03-12 (36 days after the 2024-02-05 Board meeting) with wet-ink signatures, stamps, and ICAI UDINs, and no embedded cryptographic signature. Minor OCR layer noise exists; key passages on PDF pp. 1, 4, and 8 were visually verified.",
+    "EV-2 carries an intact /Adobe.PPKLite digital signature covering all 5,780,175 bytes, but the X.509 certificate chain and revocation status were not cryptographically validated offline in this sandbox. It is the initial 2024-07-27 Reg 34 filing rather than the separate same-day revised filing noted externally for a non-statutory typo.",
+    "All five raw evidence files are deposited verbatim under evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/ with checksums pinned in SHA256SUMS.txt."
+  ],
+  "scopeGuard": {
+    "frozenOdrV1Unchanged": true,
+    "w12GovernedOverlayUnchanged": true,
+    "order8StagedHandoffUnchanged": true,
+    "d05DepositsUnchanged": true,
+    "nseSeriesVariantsUnchanged": true,
+    "irrContractsUnchanged": true,
+    "installedLocalIdentityUnchanged": true,
+    "unapprovedResidualDecisions": [
+      "W04 D4-c: cross-repo IPD/IRR BSE series representation and closed LISTING_SERIES handling for BSE group 'B' (currently ['EQ','BE','BZ','N1','W1','SM','IT','MT'] in IRR ids.ts:205)",
+      "BSE_SYMBOL_CONVENTION_UNDECIDED: cross-repo canonical BSE listing symbol convention in IRR listing-map.json (BOLT Scrip ID 'ASKAUTOLTD' vs numeric scrip code '544022')",
+      "D5-A: adding a governed BSE listing row for INE491J01022 (e.g., proposed IN:BSE:ASKAUTOLTD:B:EQUITY) and retiring seriesVariants [\"B\"] on NSE listing IN:NSE:ASKAUTOLTD:EQ:EQUITY",
+      "Rev-5 capture BSE scope confirmation across remaining 63 dual-listed holdings in scope-65",
+      "Re-provisioning or local installation of any updated 65-holding identity handoff bundle"
+    ]
+  }
+}

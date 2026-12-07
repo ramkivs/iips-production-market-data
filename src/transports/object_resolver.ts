@@ -34,6 +34,7 @@
 import { SecurityMaster, GovernedSourceRevision } from '../identity/security_master.js';
 import type {
   CinGovernanceRecordV1,
+  ExchangeListingDateGovernanceV1,
   IndustryClassificationHierarchyV1,
   IrrConsumerSectorMappingV1,
   SpecialIssuerTreatmentV1,
@@ -101,6 +102,10 @@ export interface ResolvedSecurityObject {
     status: string;
     lotSize: number;
     tickSize: number;
+    /** Optional governed per-listing effectiveFrom date (`YYYY-MM-DD`), present only when evidenced for that exchange. */
+    effectiveFrom?: string;
+    /** Optional listing-date governance provenance and preserved limitations, present only when attached. */
+    listingDateGovernance?: ExchangeListingDateGovernanceV1;
   }>;
   /** Source-provided face value, or null when missing/invalid in the source (never defaulted). */
   faceValue: number | null;
@@ -223,6 +228,8 @@ export class ObjectResolverService {
         status: l.status,
         lotSize: l.lotSize,
         tickSize: l.tickSize,
+        ...(l.effectiveFrom !== undefined ? { effectiveFrom: l.effectiveFrom } : {}),
+        ...(l.listingDateGovernance !== undefined ? { listingDateGovernance: l.listingDateGovernance } : {}),
       })),
       faceValue: faceValue.value,
       currency: currency.value,
