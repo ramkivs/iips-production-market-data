@@ -1,0 +1,1308 @@
+{
+  "schemaVersion": "IIPS_INVESTMENT_IDENTITY_V1",
+  "rosterLabel": "IPD P04 security master export, NSE CM series EQ; batch BATCH-D05-REPLACEMENT-AUTHENTICATED-UNIVERSE-2026-11-08-001; master sha256 b555fd28589a03ea5cbb11c92f880468bcc4b63f449b853a18542aca5817d4c4; mapping IPD-IRR-IDENTITY-EXPORT-MAPPING-2; scope PORTFOLIO_SUBSET(65, list sha256 0f9dd16cb545eba862b10dd7c9e28008b0d5e049664af7e7649f0e99411b80c1); issuer-key supplement sha256 8546bd8fd8cd4b916b38eaae4893315cb630b74a683d901bc8bf39af429b70bb; sector-mapping supplement sha256 e01f297433c7c740251a8a20bad0dc14ceeb0e366a8a330fb5cc8c155e714f76; listing-variant supplement sha256 2845f552dce8e3289fada463434cf73dc3f681038896e599b874f7da91c2d6a3",
+  "issuers": [
+    {
+      "issuerId": "IN:CIN:L10101JH1972GOI000918",
+      "legalName": "Bharat Coking Coal Limited",
+      "cin": "L10101JH1972GOI000918",
+      "equityIsin": "INE05XR01022",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L15421UP1971PLC003492",
+      "legalName": "K.M.Sugar Mills Limited",
+      "cin": "L15421UP1971PLC003492",
+      "equityIsin": "INE157H01023",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L17116MH1978PLC020451",
+      "legalName": "Siyaram Silk Mills Limited",
+      "cin": "L17116MH1978PLC020451",
+      "equityIsin": "INE076B01028",
+      "issuerKeyBasis": "CIN",
+      "sector": "Consumer",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L18101MH1999PLC119669",
+      "legalName": "Credo Brands Marketing Limited",
+      "cin": "L18101MH1999PLC119669",
+      "equityIsin": "INE220Q01020",
+      "issuerKeyBasis": "CIN",
+      "sector": "Consumer",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L20122OR1981PLC001020",
+      "legalName": "Paradeep Phosphates Limited",
+      "cin": "L20122OR1981PLC001020",
+      "equityIsin": "INE088F01024",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L21010MH1992PLC069281",
+      "legalName": "Arrow Greentech Limited",
+      "cin": "L21010MH1992PLC069281",
+      "equityIsin": "INE570D01018",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L21098PN2015PLC153717",
+      "legalName": "Pudumjee Paper Products Limited",
+      "cin": "L21098PN2015PLC153717",
+      "equityIsin": "INE865T01018",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L21300WB1973PLC028854",
+      "legalName": "International Conveyors Limited",
+      "cin": "L21300WB1973PLC028854",
+      "equityIsin": "INE575C01027",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L23201UP2001PLC209751",
+      "legalName": "Salasar Techno Engineering Limited",
+      "cin": "L23201UP2001PLC209751",
+      "equityIsin": "INE170V01027",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L23209GJ1982PLC005062",
+      "legalName": "Panama Petrochem Limited",
+      "cin": "L23209GJ1982PLC005062",
+      "equityIsin": "INE305C01029",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L24100GJ1983PLC006513",
+      "legalName": "GHCL Limited",
+      "cin": "L24100GJ1983PLC006513",
+      "equityIsin": "INE539A01019",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L24100MH2004PLC144295",
+      "legalName": "Fineotex Chemical Limited",
+      "cin": "L24100MH2004PLC144295",
+      "equityIsin": "INE045J01034",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L24232DL1988PLC030958",
+      "legalName": "Indraprastha Medical Corporation Limited",
+      "cin": "L24232DL1988PLC030958",
+      "equityIsin": "INE681B01017",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L27100GJ1986PLC009212",
+      "legalName": "Rajoo Engineers Limited",
+      "cin": "L27100GJ1986PLC009212",
+      "equityIsin": "INE535F01024",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L27100PB2010PLC033930",
+      "legalName": "Vardhman Special Steels Limited",
+      "cin": "L27100PB2010PLC033930",
+      "equityIsin": "INE050M01012",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L27102WB1999PLC089755",
+      "legalName": "Jai Balaji Industries Limited",
+      "cin": "L27102WB1999PLC089755",
+      "equityIsin": "INE091G01026",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L27106WB1987PLC042756",
+      "legalName": "Himadri Speciality Chemical Limited",
+      "cin": "L27106WB1987PLC042756",
+      "equityIsin": "INE019C01026",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L27310GJ1972PLC002033",
+      "legalName": "Steelcast Limited",
+      "cin": "L27310GJ1972PLC002033",
+      "equityIsin": "INE124E01038",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L27320MH1989PLC054356",
+      "legalName": "Precision Wires India Limited",
+      "cin": "L27320MH1989PLC054356",
+      "equityIsin": "INE372C01037",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L27320WB1997PLC084819",
+      "legalName": "TITAGARH RAIL SYSTEMS LIMITED",
+      "cin": "L27320WB1997PLC084819",
+      "equityIsin": "INE615H01020",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L28245KA1992PLC013306",
+      "legalName": "Ajax Engineering Limited",
+      "cin": "L28245KA1992PLC013306",
+      "equityIsin": "INE274Y01021",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L29100GJ1960PLC001082",
+      "legalName": "Elecon Engineering Company Limited",
+      "cin": "L29100GJ1960PLC001082",
+      "equityIsin": "INE205B01031",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L29100JH1991PLC004465",
+      "legalName": "Kross Limited",
+      "cin": "L29100JH1991PLC004465",
+      "equityIsin": "INE0O6601022",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L29120MP1995PLC009327",
+      "legalName": "Shakti Pumps (India) Limited",
+      "cin": "L29120MP1995PLC009327",
+      "equityIsin": "INE908D01010",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L29307WB1990PLC048350",
+      "legalName": "Websol Energy System Limited",
+      "cin": "L29307WB1990PLC048350",
+      "equityIsin": "INE855C01023",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L34300DL1988PLC030342",
+      "legalName": "ASK Automotive Limited",
+      "cin": "L34300DL1988PLC030342",
+      "equityIsin": "INE491J01022",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L35911HR1965PLC004485",
+      "legalName": "Jamna Auto Industries Limited",
+      "cin": "L35911HR1965PLC004485",
+      "equityIsin": "INE039C01032",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L40100GJ1995PLC025447",
+      "legalName": "Suzlon Energy Limited",
+      "cin": "L40100GJ1995PLC025447",
+      "equityIsin": "INE040H01021",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L40100GJ2010PLC059169",
+      "legalName": "K.P. Energy Limited",
+      "cin": "L40100GJ2010PLC059169",
+      "equityIsin": "INE127T01021",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L45200MH1993PLC071970",
+      "legalName": "Ashoka Buildcon Limited",
+      "cin": "L45200MH1993PLC071970",
+      "equityIsin": "INE442H01029",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L45205DL2010PLC211609",
+      "legalName": "EMS Limited",
+      "cin": "L45205DL2010PLC211609",
+      "equityIsin": "INE0OV601013",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L45400HR2019PLC125712",
+      "legalName": "GMR Power and Urban Infra Limited",
+      "cin": "L45400HR2019PLC125712",
+      "equityIsin": "INE0CU601026",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L46591MH1999PLC118476",
+      "legalName": "International Gemological Institute Limited",
+      "cin": "L46591MH1999PLC118476",
+      "equityIsin": "INE0Q9301021",
+      "issuerKeyBasis": "CIN",
+      "sector": "UNCLASSIFIED",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L50100GJ2006PLC058553",
+      "legalName": "Landmark Cars Limited",
+      "cin": "L50100GJ2006PLC058553",
+      "equityIsin": "INE559R01029",
+      "issuerKeyBasis": "CIN",
+      "sector": "Auto",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L51433WB1960PLC024539",
+      "legalName": "AGI Greenpac Limited",
+      "cin": "L51433WB1960PLC024539",
+      "equityIsin": "INE415A01038",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L51909HR2018PLC073282",
+      "legalName": "Vishal Mega Mart Limited",
+      "cin": "L51909HR2018PLC073282",
+      "equityIsin": "INE01EA01019",
+      "issuerKeyBasis": "CIN",
+      "sector": "Consumer",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L51909UP1992PLC051997",
+      "legalName": "Genus Power Infrastructures Limited",
+      "cin": "L51909UP1992PLC051997",
+      "equityIsin": "INE955D01029",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L52109DL1992PLC049590",
+      "legalName": "Premier Polyfilm Limited",
+      "cin": "L52109DL1992PLC049590",
+      "equityIsin": "INE309M01020",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L60231MH2005PLC344764",
+      "legalName": "Gateway Distriparks Limited",
+      "cin": "L60231MH2005PLC344764",
+      "equityIsin": "INE079J01017",
+      "issuerKeyBasis": "CIN",
+      "sector": "UNCLASSIFIED",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L63000TG1989PLC010271",
+      "legalName": "Geekay Wires Limited",
+      "cin": "L63000TG1989PLC010271",
+      "equityIsin": "INE669X01032",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L63010GJ1992PLC018106",
+      "legalName": "Gujarat Pipavav Port Limited",
+      "cin": "L63010GJ1992PLC018106",
+      "equityIsin": "INE517F01014",
+      "issuerKeyBasis": "CIN",
+      "sector": "UNCLASSIFIED",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L63090TN2001PLC047432",
+      "legalName": "Matrimony.Com Limited",
+      "cin": "L63090TN2001PLC047432",
+      "equityIsin": "INE866R01028",
+      "issuerKeyBasis": "CIN",
+      "sector": "Consumer",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L63993WB1983PLC036030",
+      "legalName": "Emami Limited",
+      "cin": "L63993WB1983PLC036030",
+      "equityIsin": "INE548C01032",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L64990GJ1993PLC120014",
+      "legalName": "Monarch Networth Capital Limited",
+      "cin": "L64990GJ1993PLC120014",
+      "equityIsin": "INE903D01011",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L65110TN2014PLC097792",
+      "legalName": "IDFC First Bank Limited",
+      "cin": "L65110TN2014PLC097792",
+      "equityIsin": "INE092T01019",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L65990MH1993PLC071003",
+      "legalName": "Canara Robeco Asset Management Company Limited",
+      "cin": "L65990MH1993PLC071003",
+      "equityIsin": "INE218I01013",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L66120MP1992PLC007182",
+      "legalName": "Arihant Capital Markets Limited",
+      "cin": "L66120MP1992PLC007182",
+      "equityIsin": "INE420B01036",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L72200GJ2010PLC060478",
+      "legalName": "Sigma Solve Limited",
+      "cin": "L72200GJ2010PLC060478",
+      "equityIsin": "INE0A0S01028",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L72900DL2012PLC244966",
+      "legalName": "Rategain Travel Technologies Limited",
+      "cin": "L72900DL2012PLC244966",
+      "equityIsin": "INE0CLI01024",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L74210MH1999PLC122886",
+      "legalName": "J.Kumar Infraprojects Limited",
+      "cin": "L74210MH1999PLC122886",
+      "equityIsin": "INE576I01022",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L74899DL1965GOI004352",
+      "legalName": "Engineers India Limited",
+      "cin": "L74899DL1965GOI004352",
+      "equityIsin": "INE510A01028",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L74899DL1986PLC023202",
+      "legalName": "Sharda Motor Industries Limited",
+      "cin": "L74899DL1986PLC023202",
+      "equityIsin": "INE597I01028",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L74999DL1996PLC076375",
+      "legalName": "Ecos (India) Mobility & Hospitality Limited",
+      "cin": "L74999DL1996PLC076375",
+      "equityIsin": "INE06HJ01020",
+      "issuerKeyBasis": "CIN",
+      "sector": "UNCLASSIFIED",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L74999HR2003PLC124254",
+      "legalName": "Oswal Pumps Limited",
+      "cin": "L74999HR2003PLC124254",
+      "equityIsin": "INE0BYP01024",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L74999MH1957PLC010975",
+      "legalName": "Grauer & Weil India Limited",
+      "cin": "L74999MH1957PLC010975",
+      "equityIsin": "INE266D01021",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L74999UP1999PLC116066",
+      "legalName": "EPack Prefab Technologies Limited",
+      "cin": "L74999UP1999PLC116066",
+      "equityIsin": "INE0MLS01022",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L85110KA1981PLC013115",
+      "legalName": "Infosys Limited",
+      "cin": "L85110KA1981PLC013115",
+      "equityIsin": "INE009A01021",
+      "issuerKeyBasis": "CIN",
+      "sector": "Technology",
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L85200TG1993PLC046359",
+      "legalName": "Vishnu Chemicals Limited",
+      "cin": "L85200TG1993PLC046359",
+      "equityIsin": "INE270I01022",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L86905MH2000PLC123882",
+      "legalName": "Thyrocare Technologies Limited",
+      "cin": "L86905MH2000PLC123882",
+      "equityIsin": "INE594H01019",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L93000MH1999PLC120470",
+      "legalName": "Waaree Renewable Technologies Limited",
+      "cin": "L93000MH1999PLC120470",
+      "equityIsin": "INE299N01021",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L99999MH1968PLC014154",
+      "legalName": "Blue Jet Healthcare Limited",
+      "cin": "L99999MH1968PLC014154",
+      "equityIsin": "INE0KBH01020",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L99999MH1993PLC071865",
+      "legalName": "Dam Capital Advisors Limited",
+      "cin": "L99999MH1993PLC071865",
+      "equityIsin": "INE284H01025",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:L99999MH1996PLC132983",
+      "legalName": "IIFL Capital Services Limited",
+      "cin": "L99999MH1996PLC132983",
+      "equityIsin": "INE489L01022",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:CIN:U72900GJ2019PLC110816",
+      "legalName": "Jio Platforms Limited",
+      "cin": "U72900GJ2019PLC110816",
+      "equityIsin": "INE0BJO01010",
+      "issuerKeyBasis": "CIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    },
+    {
+      "issuerId": "IN:EQISIN:INE028A01039",
+      "legalName": "Bank of Baroda",
+      "cin": null,
+      "equityIsin": "INE028A01039",
+      "issuerKeyBasis": "EQUITY_ISIN",
+      "sector": null,
+      "subSegment": null,
+      "status": "ELIGIBLE",
+      "statusReason": null,
+      "foreignIssuer": false
+    }
+  ],
+  "securities": [
+    {
+      "securityId": "IN:ISIN:INE009A01021",
+      "issuerId": "IN:CIN:L85110KA1981PLC013115",
+      "isin": "INE009A01021",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE019C01026",
+      "issuerId": "IN:CIN:L27106WB1987PLC042756",
+      "isin": "INE019C01026",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE01EA01019",
+      "issuerId": "IN:CIN:L51909HR2018PLC073282",
+      "isin": "INE01EA01019",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE028A01039",
+      "issuerId": "IN:EQISIN:INE028A01039",
+      "isin": "INE028A01039",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE039C01032",
+      "issuerId": "IN:CIN:L35911HR1965PLC004485",
+      "isin": "INE039C01032",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE040H01021",
+      "issuerId": "IN:CIN:L40100GJ1995PLC025447",
+      "isin": "INE040H01021",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE045J01034",
+      "issuerId": "IN:CIN:L24100MH2004PLC144295",
+      "isin": "INE045J01034",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE050M01012",
+      "issuerId": "IN:CIN:L27100PB2010PLC033930",
+      "isin": "INE050M01012",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE05XR01022",
+      "issuerId": "IN:CIN:L10101JH1972GOI000918",
+      "isin": "INE05XR01022",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE06HJ01020",
+      "issuerId": "IN:CIN:L74999DL1996PLC076375",
+      "isin": "INE06HJ01020",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE076B01028",
+      "issuerId": "IN:CIN:L17116MH1978PLC020451",
+      "isin": "INE076B01028",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE079J01017",
+      "issuerId": "IN:CIN:L60231MH2005PLC344764",
+      "isin": "INE079J01017",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE088F01024",
+      "issuerId": "IN:CIN:L20122OR1981PLC001020",
+      "isin": "INE088F01024",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE091G01026",
+      "issuerId": "IN:CIN:L27102WB1999PLC089755",
+      "isin": "INE091G01026",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE092T01019",
+      "issuerId": "IN:CIN:L65110TN2014PLC097792",
+      "isin": "INE092T01019",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0A0S01028",
+      "issuerId": "IN:CIN:L72200GJ2010PLC060478",
+      "isin": "INE0A0S01028",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0BJO01010",
+      "issuerId": "IN:CIN:U72900GJ2019PLC110816",
+      "isin": "INE0BJO01010",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0BYP01024",
+      "issuerId": "IN:CIN:L74999HR2003PLC124254",
+      "isin": "INE0BYP01024",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0CLI01024",
+      "issuerId": "IN:CIN:L72900DL2012PLC244966",
+      "isin": "INE0CLI01024",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0CU601026",
+      "issuerId": "IN:CIN:L45400HR2019PLC125712",
+      "isin": "INE0CU601026",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0KBH01020",
+      "issuerId": "IN:CIN:L99999MH1968PLC014154",
+      "isin": "INE0KBH01020",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0MLS01022",
+      "issuerId": "IN:CIN:L74999UP1999PLC116066",
+      "isin": "INE0MLS01022",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0O6601022",
+      "issuerId": "IN:CIN:L29100JH1991PLC004465",
+      "isin": "INE0O6601022",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0OV601013",
+      "issuerId": "IN:CIN:L45205DL2010PLC211609",
+      "isin": "INE0OV601013",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE0Q9301021",
+      "issuerId": "IN:CIN:L46591MH1999PLC118476",
+      "isin": "INE0Q9301021",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE124E01038",
+      "issuerId": "IN:CIN:L27310GJ1972PLC002033",
+      "isin": "INE124E01038",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE127T01021",
+      "issuerId": "IN:CIN:L40100GJ2010PLC059169",
+      "isin": "INE127T01021",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE157H01023",
+      "issuerId": "IN:CIN:L15421UP1971PLC003492",
+      "isin": "INE157H01023",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE170V01027",
+      "issuerId": "IN:CIN:L23201UP2001PLC209751",
+      "isin": "INE170V01027",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE205B01031",
+      "issuerId": "IN:CIN:L29100GJ1960PLC001082",
+      "isin": "INE205B01031",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE218I01013",
+      "issuerId": "IN:CIN:L65990MH1993PLC071003",
+      "isin": "INE218I01013",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE220Q01020",
+      "issuerId": "IN:CIN:L18101MH1999PLC119669",
+      "isin": "INE220Q01020",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE266D01021",
+      "issuerId": "IN:CIN:L74999MH1957PLC010975",
+      "isin": "INE266D01021",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE270I01022",
+      "issuerId": "IN:CIN:L85200TG1993PLC046359",
+      "isin": "INE270I01022",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE274Y01021",
+      "issuerId": "IN:CIN:L28245KA1992PLC013306",
+      "isin": "INE274Y01021",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE284H01025",
+      "issuerId": "IN:CIN:L99999MH1993PLC071865",
+      "isin": "INE284H01025",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE299N01021",
+      "issuerId": "IN:CIN:L93000MH1999PLC120470",
+      "isin": "INE299N01021",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE305C01029",
+      "issuerId": "IN:CIN:L23209GJ1982PLC005062",
+      "isin": "INE305C01029",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE309M01020",
+      "issuerId": "IN:CIN:L52109DL1992PLC049590",
+      "isin": "INE309M01020",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE372C01037",
+      "issuerId": "IN:CIN:L27320MH1989PLC054356",
+      "isin": "INE372C01037",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE415A01038",
+      "issuerId": "IN:CIN:L51433WB1960PLC024539",
+      "isin": "INE415A01038",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE420B01036",
+      "issuerId": "IN:CIN:L66120MP1992PLC007182",
+      "isin": "INE420B01036",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE442H01029",
+      "issuerId": "IN:CIN:L45200MH1993PLC071970",
+      "isin": "INE442H01029",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE489L01022",
+      "issuerId": "IN:CIN:L99999MH1996PLC132983",
+      "isin": "INE489L01022",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE491J01022",
+      "issuerId": "IN:CIN:L34300DL1988PLC030342",
+      "isin": "INE491J01022",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE510A01028",
+      "issuerId": "IN:CIN:L74899DL1965GOI004352",
+      "isin": "INE510A01028",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE517F01014",
+      "issuerId": "IN:CIN:L63010GJ1992PLC018106",
+      "isin": "INE517F01014",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE535F01024",
+      "issuerId": "IN:CIN:L27100GJ1986PLC009212",
+      "isin": "INE535F01024",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE539A01019",
+      "issuerId": "IN:CIN:L24100GJ1983PLC006513",
+      "isin": "INE539A01019",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE548C01032",
+      "issuerId": "IN:CIN:L63993WB1983PLC036030",
+      "isin": "INE548C01032",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE559R01029",
+      "issuerId": "IN:CIN:L50100GJ2006PLC058553",
+      "isin": "INE559R01029",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE570D01018",
+      "issuerId": "IN:CIN:L21010MH1992PLC069281",
+      "isin": "INE570D01018",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE575C01027",
+      "issuerId": "IN:CIN:L21300WB1973PLC028854",
+      "isin": "INE575C01027",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE576I01022",
+      "issuerId": "IN:CIN:L74210MH1999PLC122886",
+      "isin": "INE576I01022",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE594H01019",
+      "issuerId": "IN:CIN:L86905MH2000PLC123882",
+      "isin": "INE594H01019",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE597I01028",
+      "issuerId": "IN:CIN:L74899DL1986PLC023202",
+      "isin": "INE597I01028",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE615H01020",
+      "issuerId": "IN:CIN:L27320WB1997PLC084819",
+      "isin": "INE615H01020",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE669X01032",
+      "issuerId": "IN:CIN:L63000TG1989PLC010271",
+      "isin": "INE669X01032",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE681B01017",
+      "issuerId": "IN:CIN:L24232DL1988PLC030958",
+      "isin": "INE681B01017",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE855C01023",
+      "issuerId": "IN:CIN:L29307WB1990PLC048350",
+      "isin": "INE855C01023",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE865T01018",
+      "issuerId": "IN:CIN:L21098PN2015PLC153717",
+      "isin": "INE865T01018",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE866R01028",
+      "issuerId": "IN:CIN:L63090TN2001PLC047432",
+      "isin": "INE866R01028",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE903D01011",
+      "issuerId": "IN:CIN:L64990GJ1993PLC120014",
+      "isin": "INE903D01011",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE908D01010",
+      "issuerId": "IN:CIN:L29120MP1995PLC009327",
+      "isin": "INE908D01010",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    },
+    {
+      "securityId": "IN:ISIN:INE955D01029",
+      "issuerId": "IN:CIN:L51909UP1992PLC051997",
+      "isin": "INE955D01029",
+      "instrumentType": "EQUITY",
+      "status": "ASSESSABLE",
+      "statusReason": null
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "IPD_IRR_LISTING_VARIANT_SUPPLEMENT_V1",
+  "sourceLabel": "W12-OVERLAY-2026-12-06-V1 + W12-ODR-GROUP1-2026-12-06 v1.0 D5 (owner-declared broker-observation seriesVariants and canonical D114 broker lineage; no inference; authoritative listing remains NSE EQ)",
+  "generatedDate": "2026-12-06",
+  "sourceOverlaySha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+  "paSupplementSha256": "b4de7ca2824f954057d2bf556a4faa49cbbc41780b6318bb95653cb2abd55431",
+  "controllingOdrSha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
+  "governanceNote": "Standalone additive supplement derived strictly from existing immutable D5 / W12 overlay authority. Upstream files (w12_governed_overlay_65.json, pa_decisions_w12_supplement.json, manifest.json, and W12-ODR-GROUP1-2026-12-06.md) are preserved byte-identical.",
+  "entries": [
+    {
+      "isin": "INE491J01022",
+      "listingId": "IN:NSE:ASKAUTOLTD:EQ:EQUITY",
+      "seriesVariants": [
+        "B"
+      ],
+      "rawBrokerSecurityIds": [
+        "ISIN:INE491J01022:B"
+      ],
+      "ownerDecisionRef": "W12-ODR-GROUP1-2026-12-06 D5",
+      "discrepancyCode": "BROKER_SERIES_B_VS_GOVERNED_EQ",
+      "treatmentCode": "D5_ASKAUTOLTD_SERIES_DISCREPANCY",
+      "sourceRef": "docs/integration/W12-ODR-GROUP1-2026-12-06.md#d5 | w12_governed_overlay_65.json specialIssuerTreatment.D5_ASKAUTOLTD_SERIES_DISCREPANCY | odr sha256:aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f"
+    }
+  ]
+}

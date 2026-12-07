@@ -3,7 +3,10 @@
  * W04 — provision the IRR identity sources from the governed P04 security master.
  *
  *   node scripts/provision-irr-identity-sources.mjs generate --staging <dir>
- *        [--p7 <manifest.json> | --no-p7] [--issuer-key-supplement <file.json>]
+ *        [--mapping-version <MAPPING-1|MAPPING-2>] [--delivery-scope <FULL_UNIVERSE|PORTFOLIO_SUBSET>]
+ *        [--scope-isins <file.txt>] [--p7 <manifest.json> | --no-p7]
+ *        [--issuer-key-supplement <file.json>] [--sector-mapping-supplement <file.json>]
+ *        [--listing-variant-supplement <file.json>]
  *        [--required-isins <file.txt>] [--accept-withheld <n>] [--accept-uncovered <n>]
  *        [--list-uncovered]
  *   node scripts/provision-irr-identity-sources.mjs validate --staging <dir> --irr-root <IRR checkout>
@@ -143,8 +146,41 @@ function readJsonFile(path, what) {
 
 /* ------------------------------------------------------------------------------ generate */
 
-const GENERATE_VALUED = ['--staging', '--p7', '--issuer-key-supplement', '--required-isins', '--accept-withheld', '--accept-uncovered'];
+const GENERATE_VALUED = [
+  '--staging',
+  '--mapping-version',
+  '--delivery-scope',
+  '--scope-isins',
+  '--p7',
+  '--issuer-key-supplement',
+  '--sector-mapping-supplement',
+  '--listing-variant-supplement',
+  '--required-isins',
+  '--accept-withheld',
+  '--accept-uncovered',
+];
 const GENERATE_FLAGS = ['--no-p7', '--list-uncovered'];
+
+function readIsinListFile(filePath, label) {
+  const resolved = resolve(filePath);
+  if (!existsSync(resolved)) usage(`${label} was not found`);
+  return readFileSync(resolved, 'utf8')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/#.*$/, '').trim().toUpperCase())
+    .filter((line) => line.length > 0);
+}
+
+function readSupplementFile(filePath, label) {
+  const { bytes, json } = readJsonFile(resolve(filePath), label);
+  if (json !== null && typeof json === 'object' && !Array.isArray(json) && Object.prototype.hasOwnProperty.call(json, 'sha256')) {
+    usage(
+      `${label} must not embed an ambiguous top-level "sha256" field; ` +
+      'name upstream digests explicitly (e.g. sourceOverlaySha256, controllingOdrSha256) so the tool computes the file-byte SHA-256 directly',
+    );
+  }
+  return { ...json, sha256: sha256OfBytes(bytes) };
+}
 
 async function generate(argv) {
   return runGenerate(parseOptions(argv, GENERATE_VALUED, GENERATE_FLAGS));
@@ -171,26 +207,39 @@ async function runGenerate(options) {
 
   let issuerKeySupplement = null;
   if (options['issuer-key-supplement'] !== undefined) {
-    const { bytes, json } = readJsonFile(resolve(options['issuer-key-supplement']), 'the issuer-key supplement');
-    issuerKeySupplement = { ...json, sha256: sha256OfBytes(bytes) };
+    issuerKeySupplement = readSupplementFile(options['issuer-key-supplement'], 'the issuer-key supplement');
+  }
+
+  let sectorMappingSupplement = null;
+  if (options['sector-mapping-supplement'] !== undefined) {
+    sectorMappingSupplement = readSupplementFile(options['sector-mapping-supplement'], 'the sector-mapping supplement');
+  }
+
+  let listingVariantSupplement = null;
+  if (options['listing-variant-supplement'] !== undefined) {
+    listingVariantSupplement = readSupplementFile(options['listing-variant-supplement'], 'the listing-variant supplement');
+  }
+
+  let scopeIsins = null;
+  if (options['scope-isins'] !== undefined) {
+    scopeIsins = readIsinListFile(options['scope-isins'], 'the scope-ISIN list');
   }
 
   let requiredIsins = null;
   if (options['required-isins'] !== undefined) {
-    const path = resolve(options['required-isins']);
-    if (!existsSync(path)) usage('the required-ISIN list was not found');
-    requiredIsins = readFileSync(path, 'utf8')
-      .replace(/^\uFEFF/, '')
-      .split(/\r?\n/)
-      .map((line) => line.replace(/#.*$/, '').trim().toUpperCase())
-      .filter((line) => line.length > 0);
+    requiredIsins = readIsinListFile(options['required-isins'], 'the required-ISIN list');
   }
 
   const result = exporter.buildIrrIdentitySources({
     masterEntities: master.D05_AUTHENTICATED_UNIVERSE_ENTITIES,
     masterRevision: master.D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+    mappingVersion: options['mapping-version'],
+    deliveryScope: options['delivery-scope'],
+    scopeIsins,
     p7,
     issuerKeySupplement,
+    sectorMappingSupplement,
+    listingVariantSupplement,
     requiredIsins,
     acceptedWithheld: nonNegativeInteger(options['accept-withheld'], 'accept-withheld'),
     acceptedUncovered: nonNegativeInteger(options['accept-uncovered'], 'accept-uncovered'),
@@ -200,10 +249,20 @@ async function runGenerate(options) {
 
   say(`RESULT: ${report.result}`);
   say(`mapping: ${report.mappingVersion}`);
+  if (report.inputs.deliveryScope !== undefined) {
+    const scope = report.inputs.deliveryScope;
+    say(`delivery scope: ${scope.mode === 'PORTFOLIO_SUBSET' ? `PORTFOLIO_SUBSET (${scope.count} ISINs, list sha256 ${scope.listSha256})` : 'FULL_UNIVERSE'}`);
+  }
   say(`P04 master: batch ${report.inputs.p04SecurityMaster.batchId}`);
   say(`P04 master: ${report.inputs.p04SecurityMaster.observedRecordCount} records, checksum verified: ${report.inputs.p04SecurityMaster.checksumVerified}`);
   say(`P7 manifest: ${report.inputs.p7QualificationManifest.supplied ? 'used for corroboration only' : 'not used'}`);
   say(`issuer-key supplement: ${report.inputs.issuerKeySupplement.supplied ? `${report.inputs.issuerKeySupplement.entries} entries` : 'none'}`);
+  if (report.inputs.sectorMappingSupplement !== undefined) {
+    say(`sector-mapping supplement: ${report.inputs.sectorMappingSupplement.supplied ? `${report.inputs.sectorMappingSupplement.entries} entries` : 'none'}`);
+  }
+  if (report.inputs.listingVariantSupplement !== undefined) {
+    say(`listing-variant supplement: ${report.inputs.listingVariantSupplement.entries} entries (sha256 ${report.inputs.listingVariantSupplement.sha256})`);
+  }
   if (report.result === 'PASS') {
     say(`master records: ${report.coverage.master.records}; exported: ${report.coverage.master.exported}; withheld: ${report.coverage.master.withheld}`);
   } else {
@@ -213,7 +272,17 @@ async function runGenerate(options) {
   for (const [reason, count] of Object.entries(report.coverage.master.withheldByReason)) say(`  withheld, ${reason}: ${count}`);
   if (report.result === 'PASS') {
     say(`issuers: ${report.coverage.issuers.exported} (keyed by CIN ${report.coverage.issuers.keyedByCin}, by equity ISIN ${report.coverage.issuers.keyedByEquityIsin})`);
-    say(`listings: NSE ${report.coverage.listings.nse.exported} of ${report.coverage.listings.nse.inMaster}; BSE 0 of ${report.coverage.listings.bse.inMaster}`);
+    if (report.coverage.sectors !== undefined) {
+      const s = report.coverage.sectors;
+      say(`sectors: owner-approved ${s.ownerApprovedMappings}, REL-1 preserved ${s.rel1AcceptedPreserved}, explicit UNCLASSIFIED ${s.explicitlyUnclassified}, undecided null ${s.undecidedNull}`);
+    }
+    const bseInScope = report.coverage.listings.bse.inScope;
+    const bseNote = bseInScope === undefined ? `${report.coverage.listings.bse.inMaster}` : `${bseInScope} in scope (${report.coverage.listings.bse.inMaster} in master, ${report.coverage.listings.bse.nseOnlyInScope} NSE-only)`;
+    const variantNote =
+      report.coverage.listings.nse.withSeriesVariants === undefined
+        ? ''
+        : ` (${report.coverage.listings.nse.withSeriesVariants} with declared seriesVariants)`;
+    say(`listings: NSE ${report.coverage.listings.nse.exported} of ${report.coverage.listings.nse.inMaster}${variantNote}; BSE 0 of ${bseNote}`);
     say(`corporate actions: ${report.coverage.corporateActions.exported}`);
   }
   if (report.coverage.requiredIsins !== null) {

@@ -28,10 +28,14 @@ import {
 } from '../src/identity/index.js';
 import {
   EXPORT_LIMITATIONS,
+  EXPORT_LIMITATIONS_MAPPING_2,
+  IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
   IRR_IDENTITY_EXPORT_MAPPING_VERSION,
   IRR_IDENTITY_FILE_NAMES,
   IRR_IDENTITY_SCHEMA,
+  LISTING_VARIANT_SUPPLEMENT_SCHEMA,
   ISSUER_KEY_SUPPLEMENT_SCHEMA,
+  SECTOR_MAPPING_SUPPLEMENT_SCHEMA,
   SERIES_EQ_UNIVERSE_BATCHES,
   buildIrrIdentitySources,
   checkIrrIdentityFiles,
@@ -680,4 +684,549 @@ describe('W04 IRR identity export — check of produced files', () => {
       assert.ok(checkIrrIdentityFiles(make() as typeof good).length > 0);
     });
   }
+
+  it('IIX-62 enforces Mapping-1 UNCLASSIFIED sector and rejects non-canonical Mapping-2 sectors', () => {
+    const m1WithConsumer = alter('roster', (root) => {
+      root.issuers[0].sector = 'Consumer';
+    });
+    assert.ok(checkIrrIdentityFiles(m1WithConsumer as typeof good).length > 0);
+
+    const m2Base = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      acceptedWithheld: 2,
+    });
+    assert.equal(m2Base.report.result, 'PASS');
+    assert.deepEqual(checkIrrIdentityFiles(m2Base.artifacts!.files), []);
+
+    const alterM2 = (sectorValue: unknown) => {
+      const root = JSON.parse(m2Base.artifacts!.files[IRR_IDENTITY_FILE_NAMES.roster]);
+      root.issuers[0].sector = sectorValue;
+      return { ...m2Base.artifacts!.files, [IRR_IDENTITY_FILE_NAMES.roster]: `${JSON.stringify(root, null, 2)}\n` };
+    };
+    assert.deepEqual(checkIrrIdentityFiles(alterM2(null)), []);
+    assert.deepEqual(checkIrrIdentityFiles(alterM2('UNCLASSIFIED')), []);
+    assert.deepEqual(checkIrrIdentityFiles(alterM2('Technology')), []);
+    assert.ok(checkIrrIdentityFiles(alterM2('Textiles')).length > 0);
+    assert.ok(checkIrrIdentityFiles(alterM2('Consumer Discretionary')).length > 0);
+    assert.ok(checkIrrIdentityFiles(alterM2('consumer')).length > 0);
+    assert.ok(checkIrrIdentityFiles(alterM2('')).length > 0);
+  });
+});
+
+describe('W04 mapping 2 (IPD-IRR-IDENTITY-EXPORT-MAPPING-2) & delivery scope', () => {
+  const ROOT = process.cwd();
+  const OVERLAY_DIR = join(ROOT, 'evidence', 'integration', 'w12-governed-overlay-2026-12-06');
+  const sha = (buf: Buffer | string) => createHash('sha256').update(buf).digest('hex');
+
+  const supp64Bytes = readFileSync(join(OVERLAY_DIR, 'w12_irr_issuer_key_supplement_v1.json'));
+  const supp64Json = JSON.parse(supp64Bytes.toString('utf8')) as {
+    schemaVersion: string;
+    sourceLabel: string;
+    entries: Array<{ isin: string; cin: string; sourceRef: string }>;
+  };
+  const suppSectorBytes = readFileSync(join(OVERLAY_DIR, 'w12_irr_sector_mapping_supplement_v1.json'));
+  const suppSectorJson = JSON.parse(suppSectorBytes.toString('utf8')) as {
+    schemaVersion: string;
+    vocabulary: string;
+    sourceLabel: string;
+    entries: Array<{ isin: string; basis: string; sector: string | null; odrGroup1Status: string; sourceRef: string }>;
+  };
+  const isins65 = suppSectorJson.entries.map((entry) => entry.isin);
+
+  it('IIX-70 preserves Mapping-1 byte-identical output and refuses Mapping-2 inputs under Mapping 1', () => {
+    const m1 = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      acceptedWithheld: 2,
+    });
+    assert.equal(m1.report.result, 'PASS');
+    assert.equal(m1.report.mappingVersion, IRR_IDENTITY_EXPORT_MAPPING_VERSION);
+    assert.equal(m1.report.limitations, EXPORT_LIMITATIONS);
+    assert.equal('sectorMappingSupplement' in m1.report.inputs, false);
+    assert.equal('deliveryScope' in m1.report.inputs, false);
+    assert.equal('sectors' in m1.report.coverage, false);
+
+    const refusedSector = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      sectorMappingSupplement: { ...suppSectorJson, sha256: sha(suppSectorBytes) },
+      acceptedWithheld: 2,
+    });
+    assert.equal(refusedSector.report.result, 'REFUSED');
+    assert.ok(refusedSector.report.refusals.some((r) => r.code === 'MAPPING_2_REQUIRED'));
+
+    const refusedScope = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      acceptedWithheld: 2,
+    });
+    assert.equal(refusedScope.report.result, 'REFUSED');
+    assert.ok(refusedScope.report.refusals.some((r) => r.code === 'MAPPING_2_REQUIRED'));
+
+    const refusedVersion = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: 'IPD-IRR-IDENTITY-EXPORT-MAPPING-99' as unknown as typeof IRR_IDENTITY_EXPORT_MAPPING_VERSION,
+      acceptedWithheld: 2,
+    });
+    assert.equal(refusedVersion.report.result, 'REFUSED');
+    assert.ok(refusedVersion.report.refusals.some((r) => r.code === 'MAPPING_VERSION_UNSUPPORTED'));
+  });
+
+  it('IIX-71 exports Mapping-2 PORTFOLIO_SUBSET (65 holdings) with exact 5 approved, 1 REL-1 INFY Technology, 4 UNCLASSIFIED, and 55 null (56 ODR-undecided)', () => {
+    const run = () =>
+      buildIrrIdentitySources({
+        masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+        masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+        mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+        deliveryScope: 'PORTFOLIO_SUBSET',
+        scopeIsins: isins65,
+        issuerKeySupplement: { ...supp64Json, sha256: sha(supp64Bytes) },
+        sectorMappingSupplement: { ...suppSectorJson, sha256: sha(suppSectorBytes) },
+        requiredIsins: isins65,
+        acceptedWithheld: 2,
+      });
+
+    const first = run();
+    const second = run();
+    assert.equal(first.report.result, 'PASS', JSON.stringify(first.report.refusals));
+    assert.equal(first.report.mappingVersion, IRR_IDENTITY_EXPORT_MAPPING_2_VERSION);
+    assert.equal(first.report.limitations, EXPORT_LIMITATIONS_MAPPING_2);
+    assert.ok(first.report.limitations.some((l) => l.code === 'SECTOR_MAPPING_PARTIAL'));
+    assert.ok(!first.report.limitations.some((l) => l.code === 'SECTOR_UNCLASSIFIED'));
+    // Determinism across repeated runs
+    assert.deepEqual(first.artifacts!.files, second.artifacts!.files);
+    assert.equal(serialiseExportReport(first.report), serialiseExportReport(second.report));
+
+    assert.deepEqual(first.report.coverage.deliveryScope, {
+      mode: 'PORTFOLIO_SUBSET',
+      exportableInMaster: 2388,
+      exported: 65,
+      excludedByScope: 2323,
+    });
+    assert.deepEqual(first.report.coverage.issuers, { exported: 65, keyedByCin: 64, keyedByEquityIsin: 1 });
+    assert.deepEqual(first.report.coverage.sectors, {
+      ownerApprovedMappings: 5,
+      rel1AcceptedPreserved: 1,
+      explicitlyUnclassified: 4,
+      undecidedNull: 55,
+      bySectorValue: { Auto: 1, Consumer: 4, Technology: 1, UNCLASSIFIED: 4, null: 55 },
+    });
+    assert.deepEqual(first.report.coverage.listings.nse, { inMaster: 2390, inScope: 65, exported: 65 });
+    assert.deepEqual(first.report.coverage.listings.bse, { inMaster: 2290, inScope: 64, nseOnlyInScope: 1, exported: 0 });
+    assert.deepEqual(first.report.coverage.requiredIsins, { requested: 65, covered: 65, uncovered: 0 });
+    // Host-local privacy: portfolio ISINs never appear in serialized report
+    const reportText = serialiseExportReport(first.report);
+    for (const isin of isins65) assert.equal(reportText.includes(isin), false, `report leaked ${isin}`);
+
+    const roster = JSON.parse(first.artifacts!.files[IRR_IDENTITY_FILE_NAMES.roster]) as {
+      rosterLabel: string;
+      issuers: Array<Record<string, unknown>>;
+      securities: Array<Record<string, unknown>>;
+    };
+    assert.equal(roster.issuers.length, 65);
+    assert.equal(roster.securities.length, 65);
+    assert.equal(/synthetic/i.test(roster.rosterLabel), false);
+    assert.match(roster.rosterLabel, /mapping IPD-IRR-IDENTITY-EXPORT-MAPPING-2;/);
+    assert.match(roster.rosterLabel, /scope PORTFOLIO_SUBSET\(65, list sha256 [0-9a-f]{64}\);/);
+
+    const byIsin = new Map(roster.issuers.map((issuer) => [issuer.equityIsin as string, issuer]));
+    // 5 ODR D2a-D2e approved consumer-sector mappings (distinct from NSE L1-L4)
+    assert.equal(byIsin.get('INE076B01028')!.sector, 'Consumer'); // SIYSIL (NSE L2 Textiles)
+    assert.equal(byIsin.get('INE866R01028')!.sector, 'Consumer'); // MATRIMONY
+    assert.equal(byIsin.get('INE220Q01020')!.sector, 'Consumer'); // MUFTI (Speciality Retail)
+    assert.equal(byIsin.get('INE01EA01019')!.sector, 'Consumer'); // VMM
+    assert.equal(byIsin.get('INE559R01029')!.sector, 'Auto');     // LANDMARK
+    // 4 ODR D3 explicit UNCLASSIFIED holdings (eligible)
+    for (const isin of ['INE06HJ01020', 'INE079J01017', 'INE517F01014', 'INE0Q9301021']) {
+      assert.equal(byIsin.get(isin)!.sector, 'UNCLASSIFIED', `${isin} must be explicit UNCLASSIFIED`);
+      assert.equal(byIsin.get(isin)!.status, 'ELIGIBLE');
+    }
+    // INFY matches immutable REL-1-INFOSYS-2026-11-06 eligible-roster.json issuer fields verbatim
+    assert.deepEqual(byIsin.get('INE009A01021'), {
+      issuerId: 'IN:CIN:L85110KA1981PLC013115',
+      legalName: 'Infosys Limited',
+      cin: 'L85110KA1981PLC013115',
+      equityIsin: 'INE009A01021',
+      issuerKeyBasis: 'CIN',
+      sector: 'Technology',
+      subSegment: null,
+      status: 'ELIGIBLE',
+      statusReason: null,
+      foreignIssuer: false,
+    });
+    // Remaining 55 holdings carry explicit JSON null (not string "UNCLASSIFIED"), and pure schema keys
+    const expectedKeys = [
+      'cin', 'equityIsin', 'foreignIssuer', 'issuerId', 'issuerKeyBasis',
+      'legalName', 'sector', 'status', 'statusReason', 'subSegment',
+    ];
+    let nullCount = 0;
+    for (const issuer of roster.issuers) {
+      assert.deepEqual(Object.keys(issuer).sort(), expectedKeys);
+      if (issuer.sector === null) nullCount += 1;
+    }
+    assert.equal(nullCount, 55);
+
+    // Pure IRR loader readString(record, 'sector') ?? 'UNCLASSIFIED' compatibility check:
+    // raw JSON distinguishes null (55) vs 'UNCLASSIFIED' (4), while IRR loader yields 59 in-memory UNCLASSIFIED.
+    const rawReadString = (val: unknown) => (typeof val === 'string' && val.trim() !== '' ? val.trim() : null);
+    const inMemoryUnclassified = roster.issuers.filter((i) => (rawReadString(i.sector) ?? 'UNCLASSIFIED') === 'UNCLASSIFIED').length;
+    assert.equal(inMemoryUnclassified, 59);
+  });
+
+  it('IIX-72 exports ODR Group-1 view (5 approved, 4 UNCLASSIFIED, 56 null) when REL-1 override is omitted, and FULL_UNIVERSE (2,388) with 2,378 null', () => {
+    const odrOnlyEntries = suppSectorJson.entries.map((entry) =>
+      entry.isin === 'INE009A01021'
+        ? { ...entry, basis: 'UNDECIDED_NULL', sector: null }
+        : entry,
+    );
+    const odrOnly = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      sectorMappingSupplement: {
+        schemaVersion: SECTOR_MAPPING_SUPPLEMENT_SCHEMA,
+        vocabulary: 'IRR_SECTOR_NAMES_V1',
+        sourceLabel: 'ODR Group-1 only without REL-1 override',
+        sha256: sha(JSON.stringify(odrOnlyEntries)),
+        entries: odrOnlyEntries,
+      },
+      acceptedWithheld: 2,
+    });
+    assert.equal(odrOnly.report.result, 'PASS');
+    assert.deepEqual(odrOnly.report.coverage.sectors, {
+      ownerApprovedMappings: 5,
+      rel1AcceptedPreserved: 0,
+      explicitlyUnclassified: 4,
+      undecidedNull: 56,
+      bySectorValue: { Auto: 1, Consumer: 4, UNCLASSIFIED: 4, null: 56 },
+    });
+
+    const full = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'FULL_UNIVERSE',
+      issuerKeySupplement: { ...supp64Json, sha256: sha(supp64Bytes) },
+      sectorMappingSupplement: { ...suppSectorJson, sha256: sha(suppSectorBytes) },
+      acceptedWithheld: 2,
+    });
+    assert.equal(full.report.result, 'PASS');
+    assert.deepEqual(full.report.coverage.deliveryScope, {
+      mode: 'FULL_UNIVERSE',
+      exportableInMaster: 2388,
+      exported: 2388,
+      excludedByScope: 0,
+    });
+    assert.deepEqual(full.report.coverage.issuers, { exported: 2388, keyedByCin: 64, keyedByEquityIsin: 2324 });
+    // 5 D2 + 1 REL-1 INFY + 4 D3 UNCLASSIFIED + (55 + 2,323 = 2,378) null = 2,388
+    assert.deepEqual(full.report.coverage.sectors, {
+      ownerApprovedMappings: 5,
+      rel1AcceptedPreserved: 1,
+      explicitlyUnclassified: 4,
+      undecidedNull: 2378,
+      bySectorValue: { Auto: 1, Consumer: 4, Technology: 1, UNCLASSIFIED: 4, null: 2378 },
+    });
+    assert.deepEqual(full.report.coverage.listings.bse, { inMaster: 2290, inScope: 2288, nseOnlyInScope: 100, exported: 0 });
+  });
+
+  it('IIX-73 refuses malformed sector-mapping supplements and invalid delivery scopes fail-closed', () => {
+    const baseSector = (entries: unknown, overrides: Record<string, unknown> = {}) => ({
+      schemaVersion: SECTOR_MAPPING_SUPPLEMENT_SCHEMA,
+      vocabulary: 'IRR_SECTOR_NAMES_V1',
+      sourceLabel: 'test',
+      sha256: 'a'.repeat(64),
+      entries,
+      ...overrides,
+    });
+    const cases: Array<[string, Record<string, unknown>, string]> = [
+      ['wrong schema', { sectorMappingSupplement: baseSector([], { schemaVersion: 'OTHER' }) }, 'SECTOR_SUPPLEMENT_MALFORMED'],
+      ['wrong vocabulary', { sectorMappingSupplement: baseSector([], { vocabulary: 'NSE_L2' }) }, 'SECTOR_SUPPLEMENT_MALFORMED'],
+      ['bad sha256', { sectorMappingSupplement: baseSector([], { sha256: 'not-hex' }) }, 'SECTOR_SUPPLEMENT_MALFORMED'],
+      ['NSE L2 label instead of IRR sector', { sectorMappingSupplement: baseSector([{ isin: 'INE076B01028', basis: 'OWNER_APPROVED_MAPPING', sector: 'Textiles', sourceRef: 'x' }]) }, 'SECTOR_SUPPLEMENT_ENTRY_INVALID'],
+      ['lowercase IRR sector', { sectorMappingSupplement: baseSector([{ isin: 'INE076B01028', basis: 'OWNER_APPROVED_MAPPING', sector: 'consumer', sourceRef: 'x' }]) }, 'SECTOR_SUPPLEMENT_ENTRY_INVALID'],
+      ['UNCLASSIFIED under OWNER_APPROVED_MAPPING', { sectorMappingSupplement: baseSector([{ isin: 'INE076B01028', basis: 'OWNER_APPROVED_MAPPING', sector: 'UNCLASSIFIED', sourceRef: 'x' }]) }, 'SECTOR_SUPPLEMENT_ENTRY_INVALID'],
+      ['non-null under UNDECIDED_NULL', { sectorMappingSupplement: baseSector([{ isin: 'INE076B01028', basis: 'UNDECIDED_NULL', sector: 'UNCLASSIFIED', sourceRef: 'x' }]) }, 'SECTOR_SUPPLEMENT_ENTRY_INVALID'],
+      ['null under OWNER_APPROVED_UNCLASSIFIED', { sectorMappingSupplement: baseSector([{ isin: 'INE06HJ01020', basis: 'OWNER_APPROVED_UNCLASSIFIED', sector: null, sourceRef: 'x' }]) }, 'SECTOR_SUPPLEMENT_ENTRY_INVALID'],
+      ['duplicate ISIN', { sectorMappingSupplement: baseSector([{ isin: 'INE076B01028', basis: 'OWNER_APPROVED_MAPPING', sector: 'Consumer', sourceRef: 'x' }, { isin: 'INE076B01028', basis: 'OWNER_APPROVED_MAPPING', sector: 'Consumer', sourceRef: 'y' }]) }, 'SECTOR_SUPPLEMENT_DUPLICATE_ISIN'],
+      ['ISIN outside scope', { deliveryScope: 'PORTFOLIO_SUBSET', scopeIsins: ['INE009A01021'], sectorMappingSupplement: baseSector([{ isin: 'INE076B01028', basis: 'OWNER_APPROVED_MAPPING', sector: 'Consumer', sourceRef: 'x' }]) }, 'SECTOR_SUPPLEMENT_ISIN_NOT_EXPORTED'],
+      ['PORTFOLIO_SUBSET without scopeIsins', { deliveryScope: 'PORTFOLIO_SUBSET' }, 'DELIVERY_SCOPE_INVALID'],
+      ['FULL_UNIVERSE with scopeIsins', { deliveryScope: 'FULL_UNIVERSE', scopeIsins: ['INE009A01021'] }, 'DELIVERY_SCOPE_INVALID'],
+      ['duplicate ISIN in scopeIsins', { deliveryScope: 'PORTFOLIO_SUBSET', scopeIsins: ['INE009A01021', 'INE009A01021'] }, 'DELIVERY_SCOPE_INVALID'],
+      ['withheld JISLJALEQS in scopeIsins', { deliveryScope: 'PORTFOLIO_SUBSET', scopeIsins: ['INE175A01038'] }, 'DELIVERY_SCOPE_INVALID'],
+      ['unknown ISIN in scopeIsins', { deliveryScope: 'PORTFOLIO_SUBSET', scopeIsins: ['US0378331005'] }, 'DELIVERY_SCOPE_INVALID'],
+    ];
+    for (const [label, extra, expectedCode] of cases) {
+      const res = buildIrrIdentitySources({
+        masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+        masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+        mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+        acceptedWithheld: 2,
+        ...extra,
+      });
+      assert.equal(res.report.result, 'REFUSED', label);
+      assert.ok(res.report.refusals.some((r) => r.code === expectedCode), `${label}: expected ${expectedCode}, got ${JSON.stringify(res.report.refusals)}`);
+    }
+  });
+
+  it('IIX-74: Order 7 enforces excludedStatutoryIsins (BANKBARODA) and preListingUPrefixIsins (JPL) fail-closed', () => {
+    const fakeSha = 'b'.repeat(64);
+    const baseEntries = [
+      { isin: 'INE009A01021', cin: 'L85110KA1981PLC013115', sourceRef: 'REL-1' },
+      { isin: 'INE0BJO01010', cin: 'U72900GJ2019PLC110816', sourceRef: 'JPL post-IPO Q2 FY27' },
+    ];
+
+    // Valid: BANKBARODA excluded from entries, JPL carries verbatim U-prefix CIN
+    const ok = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: ['INE009A01021', 'INE028A01039', 'INE0BJO01010'],
+      issuerKeySupplement: {
+        sha256: fakeSha,
+        schemaVersion: 'IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1',
+        sourceLabel: 'order7-check',
+        entries: baseEntries,
+        excludedStatutoryIsins: ['INE028A01039'],
+        preListingUPrefixIsins: ['INE0BJO01010'],
+      },
+      acceptedWithheld: 2,
+    });
+    assert.equal(ok.report.result, 'PASS', JSON.stringify(ok.report.refusals));
+    const roster = JSON.parse(ok.artifacts!.files['eligible-roster.json']!) as {
+      issuers: Array<{ equityIsin: string; issuerId: string; cin: string | null; issuerKeyBasis: string }>;
+    };
+    const byIsin = new Map(roster.issuers.map((i) => [i.equityIsin, i]));
+    assert.deepEqual(byIsin.get('INE028A01039')?.issuerId, 'IN:EQISIN:INE028A01039');
+    assert.equal(byIsin.get('INE028A01039')?.cin, null);
+    assert.equal(byIsin.get('INE028A01039')?.issuerKeyBasis, 'EQUITY_ISIN');
+    assert.equal(byIsin.get('INE0BJO01010')?.issuerId, 'IN:CIN:U72900GJ2019PLC110816');
+    assert.equal(byIsin.get('INE0BJO01010')?.cin, 'U72900GJ2019PLC110816');
+
+    const refusedCases: Array<[string, Record<string, unknown>, string]> = [
+      [
+        'statutory BANKBARODA assigned synthetic CIN',
+        {
+          entries: [...baseEntries, { isin: 'INE028A01039', cin: 'L98097MH2016PLC861113', sourceRef: 'err' }],
+          excludedStatutoryIsins: ['INE028A01039'],
+        },
+        'SUPPLEMENT_ENTRY_INVALID',
+      ],
+      [
+        'pre-listing JPL mutated to fabricated L-prefix CIN',
+        {
+          entries: [
+            baseEntries[0],
+            { isin: 'INE0BJO01010', cin: 'L72900GJ2019PLC110816', sourceRef: 'inferred-L' },
+          ],
+          preListingUPrefixIsins: ['INE0BJO01010'],
+        },
+        'SUPPLEMENT_ENTRY_INVALID',
+      ],
+      [
+        'preListingUPrefixIsins entry missing from entries',
+        {
+          entries: [baseEntries[0]],
+          preListingUPrefixIsins: ['INE0BJO01010'],
+        },
+        'SUPPLEMENT_ENTRY_INVALID',
+      ],
+      [
+        'overlap between excludedStatutoryIsins and preListingUPrefixIsins',
+        {
+          entries: [baseEntries[0]],
+          excludedStatutoryIsins: ['INE028A01039'],
+          preListingUPrefixIsins: ['INE028A01039'],
+        },
+        'SUPPLEMENT_MALFORMED',
+      ],
+      [
+        'non-array excludedStatutoryIsins',
+        {
+          entries: baseEntries,
+          excludedStatutoryIsins: 'INE028A01039',
+        },
+        'SUPPLEMENT_MALFORMED',
+      ],
+      [
+        'duplicate ISIN in preListingUPrefixIsins',
+        {
+          entries: baseEntries,
+          preListingUPrefixIsins: ['INE0BJO01010', 'INE0BJO01010'],
+        },
+        'SUPPLEMENT_MALFORMED',
+      ],
+    ];
+    for (const [label, suppOverrides, expectedCode] of refusedCases) {
+      const res = buildIrrIdentitySources({
+        masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+        masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+        mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+        deliveryScope: 'PORTFOLIO_SUBSET',
+        scopeIsins: ['INE009A01021', 'INE028A01039', 'INE0BJO01010'],
+        issuerKeySupplement: {
+          sha256: fakeSha,
+          schemaVersion: 'IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1',
+          sourceLabel: 'order7-check',
+          ...suppOverrides,
+        },
+        acceptedWithheld: 2,
+      });
+      assert.equal(res.report.result, 'REFUSED', label);
+      assert.ok(
+        res.report.refusals.some((r) => r.code === expectedCode),
+        `${label}: expected ${expectedCode}, got ${JSON.stringify(res.report.refusals)}`,
+      );
+    }
+  });
+
+  it('IIX-75: Order 8 supports additive fail-closed listingVariantSupplement under Mapping-2 while preserving Mapping-1 & omitted-supplement byte parity', () => {
+    const overlayDir = join(process.cwd(), 'evidence', 'integration', 'w12-governed-overlay-2026-12-06');
+    const sha = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
+    const s64Raw = readFileSync(join(overlayDir, 'w12_irr_issuer_key_supplement_v1.json'));
+    const s64 = JSON.parse(s64Raw.toString('utf8'));
+    const sSecRaw = readFileSync(join(overlayDir, 'w12_irr_sector_mapping_supplement_v1.json'));
+    const sSec = JSON.parse(sSecRaw.toString('utf8'));
+    const sVarRaw = readFileSync(join(overlayDir, 'w12_irr_listing_variant_supplement_v1.json'));
+    const sVar = JSON.parse(sVarRaw.toString('utf8'));
+    const sVarSha = sha(sVarRaw);
+    const isins65: string[] = sSec.entries.map((e: { isin: string }) => e.isin);
+
+    // 1. Mapping-1 refuses listingVariantSupplement with MAPPING_2_REQUIRED
+    const m1Refused = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_VERSION,
+      listingVariantSupplement: { ...sVar, sha256: sVarSha },
+      acceptedWithheld: 2,
+    });
+    assert.equal(m1Refused.report.result, 'REFUSED');
+    assert.ok(m1Refused.report.refusals.some((r) => r.code === 'MAPPING_2_REQUIRED'));
+
+    // 2. Mapping-2 WITHOUT listingVariantSupplement preserves exact legacy digests & omits inputs.listingVariantSupplement
+    const withoutVar = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      issuerKeySupplement: { ...s64, sha256: sha(s64Raw) },
+      sectorMappingSupplement: { ...sSec, sha256: sha(sSecRaw) },
+      acceptedWithheld: 2,
+    });
+    assert.equal(withoutVar.report.result, 'PASS');
+    assert.equal(withoutVar.report.inputs.listingVariantSupplement, undefined);
+    assert.equal(withoutVar.report.coverage.listings.nse.withSeriesVariants, undefined);
+    assert.equal(
+      withoutVar.report.outputs?.files['eligible-roster.json'].sha256,
+      '497af8c0f14930388e41a74582751a63afd1a36550a9ea6b743dcbabea85b80e',
+    );
+    assert.equal(
+      withoutVar.report.outputs?.files['listing-map.json'].sha256,
+      'beb6bf1a67916ff85694e5420544230dd78ca03aa2d04117cb2e01ff2c25de63',
+    );
+    assert.equal(
+      withoutVar.report.outputs?.files['corporate-actions.json'].sha256,
+      'd6bc14d1b676260bb0f1c2280e62956d3f6a7e07b9b9265a73b49f821185ffcd',
+    );
+
+    // 3. Mapping-2 WITH real W12 listing-variant supplement emits seriesVariants + lineage on ASKAUTOLTD only
+    const withVar = buildIrrIdentitySources({
+      masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+      masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+      mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+      deliveryScope: 'PORTFOLIO_SUBSET',
+      scopeIsins: isins65,
+      issuerKeySupplement: { ...s64, sha256: sha(s64Raw) },
+      sectorMappingSupplement: { ...sSec, sha256: sha(sSecRaw) },
+      listingVariantSupplement: { ...sVar, sha256: sVarSha },
+      acceptedWithheld: 2,
+    });
+    assert.equal(withVar.report.result, 'PASS', JSON.stringify(withVar.report.refusals));
+    assert.equal(withVar.report.inputs.listingVariantSupplement?.supplied, true);
+    assert.equal(withVar.report.inputs.listingVariantSupplement?.sha256, sVarSha);
+    assert.equal(withVar.report.inputs.listingVariantSupplement?.entries, 1);
+    assert.equal(withVar.report.coverage.listings.nse.withSeriesVariants, 1);
+    assert.ok(withVar.report.outputs?.rosterLabel.includes(`; listing-variant supplement sha256 ${sVarSha}`));
+
+    const lmap = JSON.parse(withVar.artifacts!.files['listing-map.json']!) as {
+      entries: Array<{ listingId: string; sourceRef: string; seriesVariants?: string[] }>;
+    };
+    const lmapNoVar = JSON.parse(withoutVar.artifacts!.files['listing-map.json']!) as {
+      entries: Array<{ listingId: string; sourceRef: string; seriesVariants?: string[] }>;
+    };
+    const noVarById = new Map(lmapNoVar.entries.map((e) => [e.listingId, e]));
+    const declared = lmap.entries.filter((e) => e.seriesVariants !== undefined);
+    assert.equal(declared.length, 1);
+    assert.equal(declared[0]!.listingId, 'IN:NSE:ASKAUTOLTD:EQ:EQUITY');
+    assert.deepEqual(declared[0]!.seriesVariants, ['B']);
+    assert.ok(declared[0]!.sourceRef.includes('ISIN:INE491J01022:B'));
+    assert.ok(declared[0]!.sourceRef.includes('W12-ODR-GROUP1-2026-12-06 D5'));
+    assert.ok(declared[0]!.sourceRef.includes('BROKER_SERIES_B_VS_GOVERNED_EQ'));
+    // Other 64 listings are strictly unchanged
+    for (const entry of lmap.entries) {
+      if (entry.listingId === 'IN:NSE:ASKAUTOLTD:EQ:EQUITY') continue;
+      assert.deepEqual(entry, noVarById.get(entry.listingId));
+    }
+
+    // 4. Fail-closed refusal matrix
+    const fakeSha = 'c'.repeat(64);
+    const validEntry = {
+      isin: 'INE491J01022',
+      listingId: 'IN:NSE:ASKAUTOLTD:EQ:EQUITY',
+      seriesVariants: ['B'],
+      rawBrokerSecurityIds: ['ISIN:INE491J01022:B'],
+      ownerDecisionRef: 'W12-ODR-GROUP1-2026-12-06 D5',
+      discrepancyCode: 'BROKER_SERIES_B_VS_GOVERNED_EQ',
+      sourceRef: 'ODR D5',
+    };
+    const mk = (entries: unknown, over: Record<string, unknown> = {}) => ({
+      sha256: fakeSha,
+      schemaVersion: LISTING_VARIANT_SUPPLEMENT_SCHEMA,
+      sourceLabel: 'test',
+      entries,
+      ...over,
+    });
+    const refusedCases: Array<[string, { sha256: string; [k: string]: unknown }, string]> = [
+      ['wrong schema', mk([validEntry], { schemaVersion: 'OTHER' }), 'LISTING_VARIANT_SUPPLEMENT_MALFORMED'],
+      ['bad sha256', mk([validEntry], { sha256: 'bad' }), 'LISTING_VARIANT_SUPPLEMENT_MALFORMED'],
+      ['non-array entries', mk('nope'), 'LISTING_VARIANT_SUPPLEMENT_MALFORMED'],
+      ['empty seriesVariants', mk([{ ...validEntry, seriesVariants: [] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['lowercase variant', mk([{ ...validEntry, seriesVariants: ['b'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['too-long variant', mk([{ ...validEntry, seriesVariants: ['ABCDE'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['variant equals own series EQ', mk([{ ...validEntry, seriesVariants: ['EQ'], rawBrokerSecurityIds: ['ISIN:INE491J01022:EQ'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['duplicate variant', mk([{ ...validEntry, seriesVariants: ['B', 'B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['missing ISIN: prefix in lineage', mk([{ ...validEntry, rawBrokerSecurityIds: ['INE491J01022:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['wrong ISIN in lineage', mk([{ ...validEntry, rawBrokerSecurityIds: ['ISIN:INE009A01021:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['variant missing corresponding lineage', mk([{ ...validEntry, seriesVariants: ['B', 'T'], rawBrokerSecurityIds: ['ISIN:INE491J01022:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['missing ownerDecisionRef', mk([{ ...validEntry, ownerDecisionRef: '  ' }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['invalid discrepancyCode', mk([{ ...validEntry, discrepancyCode: 'bad code!' }]), 'LISTING_VARIANT_SUPPLEMENT_ENTRY_INVALID'],
+      ['duplicate ISIN entry', mk([validEntry, validEntry]), 'LISTING_VARIANT_SUPPLEMENT_DUPLICATE_ISIN'],
+      ['ISIN outside scope', mk([{ ...validEntry, isin: 'INE009A01021', listingId: 'IN:NSE:INFY:EQ:EQUITY', rawBrokerSecurityIds: ['ISIN:INE009A01021:B'] }]), 'LISTING_VARIANT_SUPPLEMENT_ISIN_NOT_EXPORTED'],
+      ['listingId symbol mismatch', mk([{ ...validEntry, listingId: 'IN:NSE:INFY:EQ:EQUITY' }]), 'LISTING_VARIANT_SUPPLEMENT_LISTING_MISMATCH'],
+    ];
+    for (const [label, supp, expectedCode] of refusedCases) {
+      const res = buildIrrIdentitySources({
+        masterEntities: D05_AUTHENTICATED_UNIVERSE_ENTITIES,
+        masterRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
+        mappingVersion: IRR_IDENTITY_EXPORT_MAPPING_2_VERSION,
+        deliveryScope: 'PORTFOLIO_SUBSET',
+        scopeIsins: ['INE491J01022'],
+        listingVariantSupplement: supp,
+        acceptedWithheld: 2,
+      });
+      assert.equal(res.report.result, 'REFUSED', label);
+      assert.ok(
+        res.report.refusals.some((r) => r.code === expectedCode),
+        `${label}: expected ${expectedCode}, got ${JSON.stringify(res.report.refusals)}`,
+      );
+    }
+  });
 });
