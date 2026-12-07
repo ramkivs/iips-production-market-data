@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-QUALIFICATION-GOVERNANCE-RECONCILIATION-PROPOSED",
+  "revision": "2026-12-07.proposed.2",
+  "workItem": "W-17",
+  "gate": "E4",
+  "recordedOn": "2026-12-07",
+  "status": "PROPOSED_NOT_EFFECTIVE_PENDING_AUTHORITY_ACCEPTANCE",
+  "humanReadableTwin": "docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-PROPOSED-2026-12-07.md",
+  "authorityRequired": "Sole Principal / Product Owner / Program Authority named by the 2026-12-05 W-17 scope decision",
+  "acceptedBy": null,
+  "effectiveOn": null,
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "promotion": "WITHHELD",
+  "vendorRequestsByThisRecord": 0,
+  "quotaConsumed": 0,
+  "historicalEvidenceModified": false,
+  "purpose": "Additive proposal reconciling C9, C10/C10a/C10b, C12, the 2026-12-05 scope decision/correction, and the planning manifest without rewriting historical records.",
+  "governingArtifacts": [
+    {
+      "path": "docs/integration/DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md",
+      "authority": "authoritative historical attempt-3 assessment and disposition; supersedes Dec. 2 disposition, not history"
+    },
+    {
+      "path": "evidence/dhan-w17-e4/attempt3-acceptance-2026-12-03.json",
+      "authority": "machine-readable historical C1-C12 assessment; preserved unchanged"
+    },
+    {
+      "path": "evidence/dhan-w17-e4-diagnostic-attempt3-r3/validation/validation-revalidated-2026-12-04T20-53-21-016Z.json",
+      "authority": "Dec. 4 INFY execution evidence: overall PASS; 23 pass, 0 fail, 0 blocked; not a vendor qualification decision"
+    },
+    {
+      "path": "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
+      "authority": "independent NSE traded-session and five-field value reconciliation for INFY on Nov. 26 and 27, 2026"
+    },
+    {
+      "path": "docs/integration/DHAN-W17-E4-C9-C10-DAILY-FRESHNESS-AND-COVERAGE-2026-12-03.md",
+      "authority": "technical findings and recommended C9/C10 acceptance basis"
+    },
+    {
+      "path": "docs/integration/DHAN-W17-C12-SCOPE-WITHDRAWAL-2026-12-05.md",
+      "authority": "Principal scope decision withdrawing intraday qualification for the stated daily-only deployment; does not promote C12"
+    },
+    {
+      "path": "docs/integration/DHAN-W17-C12-SCOPE-WITHDRAWAL-CORRECTION-2026-12-05.md",
+      "authority": "additive correction preserving all C10 historical fields; marks C10a accepted, C10b open, C9 assigned to D01"
+    },
+    {
+      "path": "evidence/dhan-w17-e4/request-manifest.json",
+      "authority": "planning-only record; no live authorization; broad evidenceClosure criteria require reconciliation with later scope decisions"
+    },
+    {
+      "path": "docs/integration/DHAN-W17-HISTORICAL-WIRE-QUALIFICATION-EXECUTION-PLAN-2026-12-02.md",
+      "authority": "planning record that describes effective request-window limit as W-18/depth work"
+    },
+    {
+      "path": "evidence/dhan-w17-e4/schemas/w17-observation-envelope.schema.json",
+      "authority": "existing observation envelope schema; defines where observation-level correlation, request/response, capture, and validation fields are recorded"
+    },
+    {
+      "path": "src/providers/dhan/dhan_historical_provenance.ts",
+      "authority": "existing IPD implementation for revision state/digests; revision is computed by IPD, not supplied as a Dhan revision marker"
+    },
+    {
+      "path": "src/providers/dhan/dhan_market_data_service.ts",
+      "authority": "existing in-memory historicalDigests comparison keyed by resolved request identity; reset on process restart"
+    },
+    {
+      "path": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json",
+      "authority": "pre-request candidate expectations only; not final governance approval or vendor evidence"
+    },
+    {
+      "path": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-execution-outcome.json",
+      "authority": "records the THYROCARE O3 attempt as not executed; no vendor evidence"
+    }
+  ],
+  "proposedResolutions": {
+    "C10a": {
+      "status": "ACCEPTED_PROVIDER_LIMITATION",
+      "limitation": "providerResponseTimestamp is NOT_DECLARED by the observed Dhan historical response shape; vendor-side publication latency is not measurable from IPD retrieval timestamps",
+      "repeatRequestCanClose": false,
+      "qualificationEffect": "not an evidence blocker after authority accepts this limitation; no vendor-side latency claim permitted",
+      "conflict": "The Dec. 5 correction §4.1 and JSON mark accepted, while the predecessor scope record §6 says formal acceptance is outstanding",
+      "proposedPrecedence": "Treat the explicit C10a accepted-limitation classification as operative and supersede the stale §6 sentence for C10a only, after Principal acceptance"
+    },
+    "C10b": {
+      "status": "OPEN",
+      "requirements": [
+        {
+          "id": "R1_REPEAT_READ_REVISION",
+          "status": "NOT_MEASURED_OPEN",
+          "implementationFields": [
+            "response.body.result.provenance.observationScope",
+            "response.body.result.provenance.revision.state",
+            "response.body.result.provenance.revision.contentDigest",
+            "response.body.result.provenance.revision.priorContentDigest",
+            "response.body.result.provenance.servedFromCache",
+            "response.body.result.provenance.retrievalTimestamp",
+            "response.body.result.provenance.providerResponseTimestamp",
+            "observation.correlationId",
+            "rawCapture.requestBodySha256",
+            "rawCapture.responseBodySha256",
+            "observation.response.bodySha256"
+          ],
+          "digestAlgorithm": "dhanHistoricalContentDigest over canonical D02 candle fields companyId, symbol, interval, candleStart, candleEnd, open, high, low, close, volume, nullable vwap/tradeCount, isAdjusted marker, and nullable securityIdentity.securityId; timestamps/transport metadata excluded",
+          "evidenceRequired": [
+            "Two successful later-separated vendor-reaching reads for same resolved identity/listing, interval, and exact window",
+            "Same running service process and resolved historicalDigests cache key to exercise implemented comparison",
+            "servedFromCache=false for both, distinct correlation IDs, successful vendor HTTP statuses, separate raw exchange captures and independently verified request/response digests",
+            "Retain both observation envelopes and complete request/response bodies, retrieval timestamps, identity lineage, calendar attribution, and offline validation",
+            "Independently recompute each D02 candle digest and match each reported revision.contentDigest"
+          ],
+          "acceptanceOutcomes": {
+            "UNCHANGED": "Second revision.state=UNCHANGED; second contentDigest exactly equals first; priorContentDigest=null as implemented",
+            "REVISED": "Second revision.state=REVISED; second priorContentDigest equals first contentDigest; second contentDigest differs; field-level candle/field diff complete and each change independently resolved",
+            "INCONCLUSIVE": "Second BASELINE, cache hit, service restart/process-reset baseline, pre-egress failure, missing raw capture, correlation/hash mismatch, or content digest mismatch"
+          },
+          "notSatisfiedBy": [
+            "Dec. 4 BASELINE with priorContentDigest null",
+            "local cache hit",
+            "pre-egress failure",
+            "success without matching raw capture",
+            "vendor FAQ or unsupported vendor revision claim"
+          ],
+          "currentObservationAssessment": {
+            "path": "evidence/dhan-w17-e4-diagnostic-attempt3-r3/observations/observation-1D-2026-12-04T20-52-45-547Z.json",
+            "revisionState": "BASELINE",
+            "contentDigest": "sha256:cb8eb6dcadba77ad22c29c4884e64adc4f47cdc666544cb3ca29d368785b3b29",
+            "priorContentDigest": null,
+            "servedFromCache": false,
+            "correlationId": "9c561e7f-f8c9-4c67-b5ce-e31e49670efb",
+            "assessment": "One BASELINE observation, even with a raw capture, does not establish repeat-read/revision behavior."
+          }
+        },
+        {
+          "id": "R2_V_VENDOR_ADJUSTMENT_MECHANISM",
+          "status": "NOT_MEASURED_OPEN",
+          "scope": "Observed Dhan historical daily endpoint/product path, API version, canonical interval, and tested corporate-action type only",
+          "evidenceRequired": [
+            "Principal-approved governed identity/listing and independently validated corporate action before execution: action type, ex-date, applicable record date, ratio, D04 factor convention and source lineage",
+            "Frozen calendar-complete pre/post event window, expected sessions, raw-versus-adjusted discriminator and tolerances before vendor access",
+            "Successful vendor-reaching response and correlation-matched raw request/response with verified hashes; complete pre/post event window and every returned event-window candle independently reconciled to official exchange identity/date/OHLCV at source precision.",
+            "Observed prices decide raw versus adjusted using the frozen ratio test; independent event facts, calendar attribution, and complete value reconciliation support the result.",
+            "Record outcome and its limits by endpoint/product route, API version, interval, instrument, and event type; no universal all-instrument or all-action claim"
+          ],
+          "notSatisfiedBy": [
+            "adapter isAdjusted=false alone",
+            "vendor FAQ alone",
+            "synthetic or code-only test",
+            "pre-egress failure",
+            "candidate expectations without successful vendor evidence"
+          ],
+          "crossInstrumentUse": "A different instrument may support only the bounded vendor mechanism finding for the identical observed route/version/interval and tested event type; it does not establish INFY identity, values, adjustment basis, completeness, or safety."
+        },
+        {
+          "id": "R2_I_INFY_SPECIFIC_ADJUSTMENT_APPLICATION",
+          "status": "NOT_MEASURED_OPEN",
+          "evidenceRequired": [
+            "Governed INFY listing/identity and evidence for adjustment basis of the INFY history within the proposed qualification claim",
+            "Observed correctly adjusted INFY values OR governed INFY-specific D04 factor bound safely into D02 with explicit basis labels, independent value/return checks, and double-adjustment prevention",
+            "INFY-specific evidence; no result from THYROCARE or another instrument may substitute"
+          ],
+          "knownConstraint": "The INFY 2018 bonus lies outside the documented retention boundary; no suitable in-retention INFY corporate-action event is established in this review.",
+          "effect": "If no eligible INFY event/evidence can be established, INFY adjustment applicability stays OPEN and long-horizon return qualification is withheld."
+        }
+      ],
+      "candidate": {
+        "instrument": "THYROCARE",
+        "event": "2025 2:1 bonus, ex-date 2025-11-28",
+        "status": "CANDIDATE_ONLY_PENDING_GOVERNED_IDENTITY_EVENT_VALIDATION_AND_SUCCESSFUL_VENDOR_EVIDENCE",
+        "preRequestExpectations": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json is frozen; this alone is not identity/event approval or vendor evidence",
+        "execution": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-execution-outcome.json records NOT_EXECUTED; Dec. 4 attempts stopped before vendor egress",
+        "possibleUse": "If all proposed gates pass, support only R2-V for the exact Dhan path/version/1D interval/bonus mechanism tested; never automatically qualify INFY."
+      }
+    },
+    "C10_COVERAGE_BEYOND_TWO_SESSIONS": {
+      "status": "OPEN_UNDER_THIS_PROPOSAL",
+      "evidenceRequired": "One complete, calendar-attributed daily window longer than two sessions, with no missing, duplicate, unexpected, or unresolved bars; retain raw capture and scoped identity lineage",
+      "note": "C10.notMetFor includes windows beyond 2 sessions; Dec. 5 correction does not withdraw this item. Current INFY evidence spans two sessions only.",
+      "acceptanceCriteria": [
+        "Successful non-cache-served vendor-reaching Dhan historical daily request for the claimed canonical identity/listing and route covering more than two expected sessions; retain raw exchange, correlation join, verified request/response digests and offline validation.",
+        "Calendar covers the full inclusive window; every expected session is attributed and independently confirmed as traded; returned count equals expected session count.",
+        "dailyCompleteness.complete=true; missingDates, duplicateDates, unexpectedDates, unresolvedDates, malformedTimestamps all empty; exactly one valid D02 candle per expected local session date; no out-of-window bars; identity, interval and daily boundaries correct.",
+        "Independently reconcile every returned candle against an official exchange daily artifact for correct identity/date, exact OPEN/HIGH/LOW/CLOSE/VOLUME at source precision; preserve artifact digest, row-selection key and identity chain for each date.",
+        "A representative sample is insufficient to close full-window C10; a sampled result may be reported as limited corroboration only and leaves gate OPEN."
+      ],
+      "independentExchangeReconciliation": "EVERY_RETURNED_CANDLE_REQUIRED; representative sample alone is not acceptable for full-window C10 closure"
+    },
+    "C12_HISTORICAL_VS_ACTIVE": {
+      "historicalStatus": "NOT_MET_AS_RECORDED_ON_2026-12-03",
+      "activeStatus": "NOT_MET_PENDING_R1_R2V_R2I_AND_C10_BROADER_WINDOW_GATES",
+      "withdrawnFromCurrentObligation": [
+        "intraday intervals for the declared daily-only deployment"
+      ],
+      "preservedHistoricalFindings": [
+        "C12.whyStillNotMet",
+        "C10.notMetFor",
+        "all prior execution and acceptance results"
+      ],
+      "qualificationEffect": "scope withdrawal is not attainment and does not automatically close C12"
+    },
+    "HISTORICAL_REQUEST_WINDOW_LIMIT": {
+      "status": "PROPOSED_RECLASSIFICATION_TO_W18_PENDING_AUTHORITY_ACCEPTANCE",
+      "basis": [
+        "DHAN_MAX_HISTORICAL_WINDOW_DAYS=1825 is an IPD span guard, not an observed vendor limit or data-age limit",
+        "the W-17 execution plan describes the effective vendor limit as W-18/depth work",
+        "request-manifest evidenceClosure nevertheless lists observing the effective limit"
+      ],
+      "proposedDisposition": "Not a W-17 E4 qualification gate; preserve as unmeasured W-18/depth work; if accepted, additively supersede only the manifest closure criterion without changing its planning values"
+    },
+    "QUALIFICATION_SCOPE": {
+      "status": "PROPOSED_INSTRUMENT_SPECIFIC_NOT_PROVIDER_WIDE",
+      "provider": "Dhan historical API",
+      "route": "historical daily OHLCV",
+      "interval": "1D only",
+      "instrumentEvidenceScope": {
+        "companyId": "EQ_INFY_IN",
+        "isin": "INE009A01021",
+        "exchangeSegment": "NSE_EQ",
+        "securityId": "1594"
+      },
+      "testedWindow": {
+        "from": "2026-11-26",
+        "through": "2026-11-27",
+        "expectedSessions": 2,
+        "currentlyEstablished": true
+      },
+      "doesNotClaim": [
+        "provider-wide qualification",
+        "all instruments",
+        "all exchanges",
+        "all intervals",
+        "all historical windows",
+        "quote endpoint qualification"
+      ],
+      "crossInstrumentAdjustmentRule": "Evidence on another instrument can support only a bounded vendor-mechanism finding for the exact observed endpoint/product path, API version, interval, and event type; instrument-specific qualification remains separate.",
+      "infyAdjustmentRequirement": "R2-I remains open until INFY-specific adjustment-basis and safe D02 application are evidenced for the claimed INFY history; THYROCARE cannot close it."
+    },
+    "C9": {
+      "historicalCriterion": "CRITERION_SUPERSEDED",
+      "historicalQuestion": "dailyFreshness must report GOOD for a completed historical candle",
+      "replacement": "C9-REVISED: expected daily-bar presence/completeness, latest completed session derived from the calendar, no OVERDUE_ABSENT, explicit declared derivation and no claim of vendor publication time",
+      "implementation": "src/quality/daily_bar_freshness.ts",
+      "owner": "D01 for live quote freshness/clock-skew acceptance; not a W-17 historical qualification gate",
+      "sixHourTolerance": "declared operational tolerance, not a measured Dhan publication SLA"
+    }
+  },
+  "currentRequirementStatus": [
+    {
+      "requirement": "Contract-conforming response, raw capture, and independent session/value check",
+      "status": "PASS_FOR_INFY_NSE_EQ_1D_NOV26_27_ONLY",
+      "evidence": [
+        "evidence/dhan-w17-e4-diagnostic-attempt3-r3/observations/observation-1D-2026-12-04T20-52-45-547Z.json",
+        "evidence/dhan-w17-e4/observations/raw-exchanges/raw-exchange-9c561e7f-f8c9-4c67-b5ce-e31e49670efb-e2.json",
+        "evidence/dhan-w17-e4-diagnostic-attempt3-r3/validation/validation-revalidated-2026-12-04T20-53-21-016Z.json",
+        "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json"
+      ]
+    },
+    {
+      "requirement": "C10a provider timestamp",
+      "status": "ACCEPTED_LIMITATION_PENDING_AUTHORITY_ACCEPTANCE_OF_THIS_RECONCILIATION"
+    },
+    {
+      "requirement": "C10b repeat-read revision / retention",
+      "status": "NOT_MEASURED_OPEN"
+    },
+    {
+      "requirement": "C10b R2-V vendor-level adjustment mechanism",
+      "status": "NOT_MEASURED_OPEN"
+    },
+    {
+      "requirement": "C10 window beyond two sessions",
+      "status": "NOT_MEASURED_OPEN_EVERY_RETURNED_CANDLE_EXCHANGE_RECONCILIATION_REQUIRED"
+    },
+    {
+      "requirement": "Intraday intervals",
+      "status": "WITHDRAWN_FROM_CURRENT_QUALIFICATION_SCOPE"
+    },
+    {
+      "requirement": "Effective historical request-span limit",
+      "status": "UNMEASURED_PROPOSED_W18_NOT_W17"
+    },
+    {
+      "requirement": "Provider-wide instrument coverage",
+      "status": "NOT_ESTABLISHED_NOT_CLAIMED"
+    },
+    {
+      "requirement": "C9 historical freshness criterion",
+      "status": "SUPERSEDED_D01_OWNS_LIVE_FRESHNESS"
+    },
+    {
+      "requirement": "C10b R2-I INFY-specific adjustment applicability",
+      "status": "NOT_MEASURED_OPEN; OTHER_INSTRUMENT_EVIDENCE_DOES_NOT_CLOSE",
+      "evidenceRequired": "INFY-specific identity, adjustment-basis evidence and safe D02 handling for the claimed history"
+    }
+  ],
+  "proposedQualificationGate": {
+    "mustPass": [
+      "contract-conforming observed response for the scoped route/instrument/interval/window",
+      "independently digest-verified raw vendor evidence joined by correlation ID",
+      "independent traded-session/value evidence sufficient for the claimed window",
+      "C10 completeness and identity acceptance for a window longer than two sessions, including independent exchange reconciliation for every returned candle",
+      "C10b R1 repeat-read/revision evidence using the existing same-process revision fields and two verified vendor exchanges",
+      "C10b R2-V vendor-level corporate-action adjustment-mechanism evidence for the exact route/version/interval/event type tested",
+      "C10b R2-I instrument-specific adjustment applicability for the named qualification claim; THYROCARE evidence cannot qualify INFY"
+    ],
+    "mustBeAcceptedLimitations": [
+      "C10a providerResponseTimestamp not declared"
+    ],
+    "notGatesUnderDeclaredScope": [
+      "intraday interval observations",
+      "C9 historical age-based dailyFreshness",
+      "live D01 freshness observation",
+      "effective request-span limit if reclassified to W-18"
+    ],
+    "decisionAuthority": "Sole Principal / Product Owner / Program Authority",
+    "qualificationStatusUntilNewAcceptance": "NOT_VENDOR_QUALIFIED",
+    "independentReconciliationSampling": "Representative sample is not sufficient to close full-window C10."
+  },
+  "governanceConflicts": [
+    {
+      "id": "C10A_ACCEPTANCE_SENTENCE",
+      "conflict": "Dec. 5 §4.1/machine twin marks C10a accepted; Dec. 5 §6 says formal acceptance remains outstanding",
+      "proposedResolution": "Accept explicit limitation and supersede stale closure sentence after authority approval"
+    },
+    {
+      "id": "MANIFEST_WINDOW_LIMIT",
+      "conflict": "Planning manifest includes effective limit in W-17 evidenceClosure; W-17 execution plan and Dec. 5 scope record place depth in W-18/out of scope",
+      "proposedResolution": "Move effective vendor span qualification to W-18/depth work, pending authority approval"
+    },
+    {
+      "id": "VENDOR_MECHANISM_VS_INSTRUMENT_SCOPE",
+      "conflict": "A corporate-action mechanism result on a different instrument can be mistaken for target-instrument qualification.",
+      "proposedResolution": "Separate R2-V vendor-path/event-type finding from R2-I INFY-specific evidence; THYROCARE may support only R2-V and cannot close R2-I."
+    }
+  ],
+  "approvalChecklist": {
+    "C10aAccepted": null,
+    "C10bRequirementsAccepted": null,
+    "C10LongerWindowGateAccepted": null,
+    "IntradayWithdrawalReaffirmed": null,
+    "InstrumentSpecificScopeAccepted": null,
+    "EffectiveLimitReclassifiedToW18": null,
+    "C9OwnershipAndSupersessionAccepted": null,
+    "DispositionRemainsNotVendorQualified": null,
+    "VendorMechanismSeparatedFromInstrumentQualification": null,
+    "ThyrocareCandidateOnlyPendingIdentityEventAndVendorEvidence": null,
+    "R1ExistingFieldsAndTwoVendorExchangesAccepted": null,
+    "C10EveryReturnedCandleIndependentlyReconciled": null,
+    "R2IInfySpecificEvidenceRequired": null
+  },
+  "preservation": {
+    "historicalExecutionsModified": false,
+    "attempt3AcceptanceModified": false,
+    "tradedSessionEvidenceModified": false,
+    "scopeDecisionModified": false,
+    "scopeCorrectionModified": false,
+    "planningManifestModified": false,
+    "vendorRequestIssued": false,
+    "quotaConsumed": 0
+  },
+  "references": [
+    "docs/integration/DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md",
+    "docs/integration/DHAN-W17-E4-C9-C10-DAILY-FRESHNESS-AND-COVERAGE-2026-12-03.md",
+    "docs/integration/DHAN-W17-C12-SCOPE-WITHDRAWAL-2026-12-05.md",
+    "docs/integration/DHAN-W17-C12-SCOPE-WITHDRAWAL-CORRECTION-2026-12-05.md",
+    "docs/integration/DHAN-W17-HISTORICAL-WIRE-QUALIFICATION-EXECUTION-PLAN-2026-12-02.md",
+    "evidence/dhan-w17-e4/request-manifest.json",
+    "evidence/dhan-w17-e4/attempt3-acceptance-2026-12-03.json",
+    "evidence/dhan-w17-e4/c12-scope-withdrawal-2026-12-05.json",
+    "evidence/dhan-w17-e4/c12-scope-withdrawal-correction-2026-12-05.json",
+    "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json",
+    "evidence/dhan-w17-e4-diagnostic-attempt3-r3/validation/validation-revalidated-2026-12-04T20-53-21-016Z.json",
+    "evidence/dhan-w17-e4/schemas/w17-observation-envelope.schema.json",
+    "src/providers/dhan/dhan_historical_provenance.ts",
+    "src/providers/dhan/dhan_historical_adapter.ts",
+    "src/providers/dhan/dhan_market_data_service.ts",
+    "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json",
+    "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-execution-outcome.json"
+  ]
+}

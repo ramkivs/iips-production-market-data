@@ -2,6 +2,15 @@
 
 **Status: OBSERVED, PARTIALLY VERIFIED. W-17 remains NOT VENDOR-QUALIFIED.**
 
+## Current governance status — accepted and effective 2026-12-07
+
+The Principal accepted the complete corrected W-17 / E4 qualification-governance reconciliation, including all eight decisions in its §7. The accepted, effective governance record is:
+
+- `docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-ACCEPTANCE-2026-12-07.md`
+- `evidence/dhan-w17-e4/qualification-governance-reconciliation-2026-12-07.json`
+
+The adopted proposal and its pre-acceptance machine twin remain preserved at their `...-PROPOSED-2026-12-07` paths. The reconciliation is **ACCEPTED / EFFECTIVE**, but vendor qualification remains **`NOT_VENDOR_QUALIFIED`** and promotion is withheld. Active evidence gates are **R1, R2-V, R2-I, and broader-window C10**. No vendor request or qualification execution is authorized by the acceptance.
+
 > **Current state lives elsewhere.** This runbook describes how to *prepare and run* an
 > observation. The actual W-17 E4 execution outcome — attempt 1 (transport failure),
 > attempt 2 (HTTP 200, 2 candles), the revalidation result (23 checks: 19 PASS / 0 FAIL /
@@ -53,6 +62,7 @@ Two records govern W-17 E4 and they answer different questions. Do not read one 
 |---|---|
 | What was **planned** for `w17-execute.mjs`, and what window is that tool gated on? | `request-manifest.json` — `recordStatus: PLANNING_ONLY_NOT_EXECUTED` |
 | What was **executed** on 2026-12-03, and was it accepted? | `attempt3-acceptance-2026-12-03.json` + `docs/integration/DHAN-W17-E4-ATTEMPT3-ACCEPTANCE-AND-DISPOSITION-2026-12-03.md` |
+| What is the **current accepted W-17 governance basis** and active evidence gates? | `docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-ACCEPTANCE-2026-12-07.md` + `qualification-governance-reconciliation-2026-12-07.json` |
 
 The manifest's `candidateWindow` (`2026-12-02..2026-12-04` → vendor-exclusive `2026-12-05`) is
 **correct for its own tool** and is hard-asserted by `EX-GATE-04` (`w17-execute.mjs:138-142`).

@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-QUALIFICATION-GOVERNANCE-RECONCILIATION",
+  "revision": "2026-12-07.accepted.1",
+  "workItem": "W-17",
+  "gate": "E4",
+  "recordedOn": "2026-12-07",
+  "effectiveOn": "2026-12-07",
+  "status": "ACCEPTED_EFFECTIVE",
+  "title": "Qualification Governance Reconciliation — Principal Acceptance and Effective Record",
+  "humanReadableTwin": "docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-ACCEPTANCE-2026-12-07.md",
+  "authority": "Sole Principal / Product Owner / Program Authority — @ramkivs",
+  "acceptedBy": "Sole Principal / Product Owner / Program Authority — @ramkivs",
+  "acceptanceTimeUtc": null,
+  "acceptanceTimeNote": "Exact time of acceptance was not supplied and is not inferred.",
+  "acceptanceEvidence": "The Principal has explicitly accepted the complete corrected document, docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-PROPOSED-2026-12-07.md, including all eight decisions in §7.",
+  "adoptedProposal": {
+    "humanReadable": "docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-PROPOSED-2026-12-07.md",
+    "sha256": "5accda3f48b08559f2368dd7fff9ad5cf431df83d981081dfc700a5550d4cdc8",
+    "machineReadable": "evidence/dhan-w17-e4/qualification-governance-reconciliation-proposed-2026-12-07.json",
+    "machineReadableSha256": "cbbaeedb6e6d4a18890f1b5e17021762416861403085bcea29e91ed68b4edcf7",
+    "revision": "2026-12-07.proposed.2",
+    "adoption": "Adopted in full, including all substantive wording, evidence criteria, scope and preservation provisions; this effective record adds the Principal's acceptance and does not amend the adopted proposal file."
+  },
+  "acceptedDecisions": [
+    {
+      "id": "C10A_PROVIDER_TIMESTAMP_LIMITATION",
+      "text": "C10a is accepted as a standing provider limitation: `providerResponseTimestamp` is not declared, and no vendor-side publication latency is claimed.",
+      "accepted": true
+    },
+    {
+      "id": "C10B_R1_R2V_R2I_EVIDENCE_GATES",
+      "text": "C10b remains open until R1 repeat-read/revision, R2-V vendor-level adjustment-mechanism evidence, and R2-I instrument-specific adjustment applicability for the named claim pass.",
+      "accepted": true
+    },
+    {
+      "id": "C10_BROADER_WINDOW_AND_FULL_RECONCILIATION",
+      "text": "A complete window longer than two sessions remains a C10 gate, with independent official exchange OHLCV reconciliation for every returned candle; a representative sample alone is insufficient.",
+      "accepted": true
+    },
+    {
+      "id": "INTRADAY_WITHDRAWAL_DAILY_ONLY_SCOPE",
+      "text": "Intraday intervals remain withdrawn from qualification for the declared daily-only deployment, without deleting historical C10/C12 findings.",
+      "accepted": true
+    },
+    {
+      "id": "INSTRUMENT_ROUTE_INTERVAL_WINDOW_SPECIFIC_CLAIMS",
+      "text": "Qualification claims are instrument-/listing-/route-/interval-/window-specific, not provider-wide.",
+      "accepted": true
+    },
+    {
+      "id": "REQUEST_WINDOW_LIMIT_W18",
+      "text": "Effective vendor request-window limit is W-18/depth work, not a W-17 E4 qualification gate; the planning-manifest closure wording is superseded only to that extent.",
+      "accepted": true
+    },
+    {
+      "id": "C9_SUPERSESSION_AND_D01_OWNERSHIP",
+      "text": "C9 historical age criterion remains superseded; live freshness remains assigned to D01.",
+      "accepted": true
+    },
+    {
+      "id": "QUALIFICATION_STATUS_AND_FUTURE_ACCEPTANCE",
+      "text": "Overall status remains `NOT_VENDOR_QUALIFIED` until R1, R2-V, R2-I and the agreed C10 coverage gates pass and a later authoritative acceptance is issued.",
+      "accepted": true
+    }
+  ],
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "promotion": "WITHHELD",
+  "currentDisposition": "ACCEPTED governance reconciliation; vendor qualification remains NOT_VENDOR_QUALIFIED",
+  "activeEvidenceGates": [
+    {
+      "id": "R1_REPEAT_READ_REVISION",
+      "status": "OPEN_NOT_MEASURED",
+      "definitionReference": "Adopted proposal §§3.2 and 5"
+    },
+    {
+      "id": "R2_V_VENDOR_ADJUSTMENT_MECHANISM",
+      "status": "OPEN_NOT_MEASURED",
+      "definitionReference": "Adopted proposal §§3.2 and 5"
+    },
+    {
+      "id": "R2_I_INSTRUMENT_SPECIFIC_ADJUSTMENT_APPLICATION",
+      "instrumentScope": "INFY / EQ_INFY_IN / INE009A01021 / NSE_EQ / security 1594",
+      "status": "OPEN_NOT_MEASURED",
+      "definitionReference": "Adopted proposal §§3.2, 3.5 and 5; a different instrument cannot satisfy INFY-specific application"
+    },
+    {
+      "id": "C10_BROADER_WINDOW",
+      "status": "OPEN_NOT_MEASURED",
+      "minimumWindow": "More than two expected daily sessions",
+      "independentExchangeReconciliation": "EVERY_RETURNED_CANDLE_REQUIRED",
+      "representativeSampleSufficient": false,
+      "definitionReference": "Adopted proposal §§3.2, 4 and 5"
+    }
+  ],
+  "otherEffectiveDispositions": {
+    "C10a": "ACCEPTED_PROVIDER_LIMITATION",
+    "intradayIntervals": "WITHDRAWN_FROM_CURRENT_DECLARED_DAILY_ONLY_QUALIFICATION_OBLIGATION; HISTORICAL_FINDINGS_PRESERVED",
+    "effectiveVendorRequestWindowLimit": "W-18_DEPTH_WORK_NOT_W-17_E4_GATE",
+    "C9HistoricalAgeCriterion": "SUPERSEDED",
+    "liveFreshness": "D01_OWNED",
+    "thyrocare2025Bonus": "CANDIDATE_ONLY_PENDING_GOVERNED_IDENTITY_EVENT_VALIDATION_AND_SUCCESSFUL_VENDOR_EVIDENCE",
+    "C12": "NOT_MET_PENDING_R1_R2V_R2I_AND_C10_BROADER_WINDOW_GATES"
+  },
+  "requestAuthorization": {
+    "vendorRequestAuthorizedByThisRecord": false,
+    "vendorRequestsIssued": 0,
+    "quotaConsumed": 0,
+    "qualificationExecutionAuthorized": false
+  },
+  "preservation": {
+    "proposalModified": false,
+    "proposalMachineTwinModified": false,
+    "historicalExecutionsModified": false,
+    "attempt3AcceptanceModified": false,
+    "scopeDecisionModified": false,
+    "scopeCorrectionModified": false,
+    "planningManifestModified": false,
+    "historicalC10C12FindingsModified": false,
+    "applicationCodeModified": false,
+    "validatorsOrTestsModified": false
+  },
+  "statusReferences": [
+    "docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-ACCEPTANCE-2026-12-07.md",
+    "evidence/dhan-w17-e4/qualification-governance-reconciliation-2026-12-07.json",
+    "evidence/dhan-w17-e4/README.md"
+  ]
+}
