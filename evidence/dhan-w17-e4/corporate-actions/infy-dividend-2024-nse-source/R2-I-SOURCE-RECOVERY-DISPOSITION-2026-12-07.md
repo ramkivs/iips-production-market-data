@@ -4,6 +4,8 @@
 
 ## Recovery and comparison addendum
 
+Current bounded disposition: **`ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED`**. The [four-gate evidence record](R2-I-FOUR-GATE-EVIDENCE-2026-12-07.md) defines corroboration as an independently performed comparison of separately published retained artifacts, not proof of independent acquisition or NSE transport. The separate UDiFF reports corroborate row counts only; their bytes and INFY rows have not been independently verified.
+
 | Date | Recovered ZIP SHA-256 (recomputed) | Replacement ZIP SHA-256 (recomputed) | Recovered / replacement member DOS time (unzoned) | Differing byte offsets (zero-based) |
 |---|---|---|---|---|
 | 2024-05-30 | `4e479a58c50eb2777a913f9906dc2e0896c2470b2421eaa2d75ea2b208fd8694` | `97ee6510f373236eaf2e71c251549a5f19bd8a285cfb8cd7d32ecf7537eb07ab` | 17:31:50 / 17:32:22 | 10, 11, 102427, 102428 |

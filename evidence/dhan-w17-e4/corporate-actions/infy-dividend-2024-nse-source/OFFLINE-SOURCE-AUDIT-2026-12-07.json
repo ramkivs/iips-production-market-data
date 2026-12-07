@@ -1,10 +1,27 @@
 {
   "action_transcription": {
     "action_history_completeness": "NOT_ESTABLISHED",
+    "aggregate_inr_per_share": "28.00",
     "broadcast_date": null,
     "classification": "RENDERED_SECONDARY_TRANSCRIPTION_NOT_RAW_HTTP",
+    "components": [
+      {
+        "ex_date": "2024-05-31",
+        "inr_per_share": "20.00",
+        "kind": "FINAL",
+        "record_date": "2024-05-31"
+      },
+      {
+        "ex_date": "2024-05-31",
+        "inr_per_share": "8.00",
+        "kind": "SPECIAL",
+        "record_date": "2024-05-31"
+      }
+    ],
     "ex_date": "31-May-2024",
+    "exchange_basis": "NSE_RENDERED_API_TRANSCRIPTION_NOT_RAW_HTTP",
     "isin": "INE009A01021",
+    "issuer_basis": "BOARD_OUTCOME_RECOMMENDATION_AND_RECORD_DATE_RETAINED_AS_EXCERPT",
     "original_response_bytes_status_headers": "NOT_RETAINED",
     "point_in_time_availability": "NOT_ESTABLISHED_FOR_2024",
     "record_count": 1,
@@ -341,11 +358,43 @@
       "zip_sha256": "485b460621f7af3733a2ea22b296fbd1597d462fdc75a08c4e4bad30a3dfaf1e"
     }
   },
+  "cross_source_corroboration": {
+    "additional_udiff_reported_counts": {
+      "2024-05-30": {
+        "archive_bytes_and_infy_row_independently_verified": false,
+        "reported_bytes": 155528,
+        "reported_evaluated_at": "2026-09-20T11:21:40.728Z",
+        "reported_filename": "BhavCopy_NSE_CM_0_0_0_20240530_F_0000.csv.zip",
+        "reported_http_status": 200,
+        "reported_invalid_rows": 0,
+        "reported_sha256": "19572889e92ed81bc05c7d6e7e6a8bbe227fb07416a078095120126711d4f740",
+        "reported_url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20240530_F_0000.csv.zip",
+        "reported_valid_count_equals_verified_legacy_csv_count": true,
+        "reported_valid_rows": 2707
+      },
+      "2024-05-31": {
+        "archive_bytes_and_infy_row_independently_verified": false,
+        "reported_bytes": 157298,
+        "reported_evaluated_at": "2026-09-20T11:21:41.412Z",
+        "reported_filename": "BhavCopy_NSE_CM_0_0_0_20240531_F_0000.csv.zip",
+        "reported_http_status": 200,
+        "reported_invalid_rows": 0,
+        "reported_sha256": "031fcbecd2f4d029264b51dca50f0e330505e5c30e4da005c13eb55c72bf0cdb",
+        "reported_url": "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20240531_F_0000.csv.zip",
+        "reported_valid_count_equals_verified_legacy_csv_count": true,
+        "reported_valid_rows": 2736
+      }
+    },
+    "scope": "Independent local comparison of two separately published retained ZIP artifacts: full CSV bytes match. Independent acquisition origin is NOT established.",
+    "transport_log_headers_original_retrieval": "NOT_RECOVERED",
+    "udiff_limit": "Reported counts match verified legacy CSV counts only; UDiFF archives and INFY OHLCV are not independently verified."
+  },
   "disposition": {
     "api_original_response": "OPEN_ORIGINAL_BYTES_AND_HTTP_METADATA_UNAVAILABLE",
     "infy_2024_provider_basis": "UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION",
     "legacy_transport_provenance": "OPEN_REPORTED_HTTP_NOT_INDEPENDENTLY_VERIFIED",
     "legacy_zip_discrepancy": "ZIP_BYTES_DIFFER_ONLY_IN_DOS_TIME_FIELDS_CSV_BYTES_EQUAL_FOR_BOTH_SESSIONS",
+    "nse_transport_disposition": "ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED",
     "overall": "NOT_VENDOR_QUALIFIED",
     "r2_i": "OPEN"
   },
@@ -354,6 +403,11 @@
     "evidence/d114-legacy/historical-acquisition-manifest.json": "ba8450f6231045bf2b99eb528b2e29615ef9c808543ad3e10e18914fa7acf964",
     "evidence/d114-legacy/schema-validation-report.json": "c3da53f58232e120e6b1cbfc4eb8c10e9302552f1dae093b277f0aebe0fde1d6",
     "evidence/d114-legacy/sha256-manifest.json": "2853df931ab2a3bdb742817dda7e2221c4b00f891215dc2f60c729f9573c2b5b",
+    "evidence/d114/archive-integrity-report.json": "5bb3462e937586abb51e6568287aefb8dbd8db336fcf30ff5145457cd87a9d49",
+    "evidence/d114/historical-acquisition-manifest.json": "ed9d0aa10aa903ff5cf01dfa66080e6be2271587992116dfdd649dd5b469ef21",
+    "evidence/d114/schema-validation-report.json": "00f623d154f07a29821d7a6467fda3a8f8b633c69aac80c4a0dd0590b3d85d51",
+    "evidence/d114/sha256-manifest.json": "06cd2c8066f06bbb79c6b78bb69bfd3f6e92427706fec411d8949e27e187834a",
+    "evidence/dhan-w17-e4/corporate-actions/infy-dividend-2024-nse-source/EVENT-SOURCE-RECHECK-2026-12-07.md": "298039efc610a5d3da18e2153cec40d60cf0dd9113634ffe0fdc52592519ab85",
     "evidence/dhan-w17-e4/corporate-actions/infy-dividend-2024-nse-source/nse-corporate-action-page-fetch-transcription.json": "ea24f185f0a3428fa2d89dd2361bc1e7fa8e5ca682fd77ad1b614afcb55dc70c",
     "evidence/dhan-w17-e4/corporate-actions/infy-dividend-2024-nse-source/official-source-excerpts.md": "64fa3b0671c587c15ba97a902ccde11b975e31e5f1d4449b2233d777e7db6a13",
     "evidence/dhan-w17-e4/nse-post-session-corroboration-2026-12-03.json": "3023f803a70825479b1b026996c7c6a89db6563d82e106207afda33fff303f9c",
@@ -362,6 +416,32 @@
     "run-d114-legacy-acquisition.ps1": "448b1875b553d3c502ed3b2ac653f19f788044677ea4e7b2d1fb03d28a48f454"
   },
   "legacy_report_independence": "Related reports agree; recovered ZIP bytes have now been independently rehashed against their claims, not against original HTTP transport.",
+  "point_in_time_screen": {
+    "agm_approval_2024_06_26": "EXCLUDED_OCCURRENCE_AFTER_CUTOFF",
+    "agm_approval_rule": "Retrospective 18 July evidence must not leak into a 15 June decision.",
+    "board_recommendation_2024_04_18": "UNKNOWN_AVAILABILITY_QUARANTINE",
+    "boundary_precision": "DATE_ONLY_NO_INTRADAY_OR_TIMEZONE_INFERRED",
+    "cutoff_date": "2024-06-15",
+    "effective_status": "NOT_ESTABLISHED",
+    "exchange_ex_date_2024_05_31": "UNKNOWN_AVAILABILITY_QUARANTINE",
+    "meeting_end_is_publication_time": false,
+    "reported_meeting_end_ist": "2024-04-18 16:25",
+    "screen_purpose": "Conservative evidence-preparation filter, not D04 status or production enforcement.",
+    "secondary_reported_publication_times_conflict": {
+      "independently_verified": false,
+      "page_render": "2024-04-19 02:22 IST",
+      "search_snippet": "2024-04-18 16:52 IST",
+      "source": "EVENT-SOURCE-RECHECK-2026-12-07.md"
+    }
+  },
+  "provider_basis_decision_matrix": {
+    "FULLY_ADJUSTED_VERIFIED_MATCHING_TARGET": "Pass through with lineage; do not reapply.",
+    "PARTIAL_OR_INCOMPATIBLE_ADJUSTMENT": "Quarantine; no residual adjustment without independent confirmation and an approved safe method.",
+    "RAW_VERIFIED": "May be adjusted once only after all proof and authorization; otherwise quarantine.",
+    "UNKNOWN_AMBIGUOUS_OR_MIXED": "Quarantine; no inference from label or a single close.",
+    "current_2024_state": "UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION",
+    "requirements": "Full same-session OHLC comparison, volume policy, identity/date scope, action-set completeness, independently confirmed provider methodology and non-overlapping predeclared tolerance."
+  },
   "purpose": "Offline ZIP and CSV comparison; not proof of exchange transport, action completeness, provider basis or qualification.",
   "record_id": "W17-INFY-2024-OFFLINE-SOURCE-AUDIT-V1",
   "reference_calculation": {

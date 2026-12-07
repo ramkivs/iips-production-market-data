@@ -13,7 +13,7 @@ import io
 import json
 import sys
 from decimal import Decimal
-from datetime import datetime, timedelta, timezone
+from datetime import date as calendar_date, datetime, timedelta, timezone
 from fractions import Fraction
 from pathlib import Path
 from zipfile import ZipFile
@@ -47,6 +47,26 @@ def unique_by_date(records, date, label):
     matches = [record for record in records if record.get('date') == date]
     require(len(matches) == 1, f'{label} {date}: expected one record, found {len(matches)}')
     return matches[0]
+
+
+def pit_fact_screen(occurrence_date, proven_available_date, cutoff_date):
+    """Conservative date-only evidence screen, not a D04 status or a timestamp proof."""
+    def parse(value):
+        parsed = calendar_date.fromisoformat(value)
+        require(parsed.isoformat() == value, 'date must be canonical ISO format')
+        return parsed
+    cutoff = parse(cutoff_date)
+    occurrence = parse(occurrence_date)
+    available = parse(proven_available_date) if proven_available_date is not None else None
+    if occurrence > cutoff:
+        return 'EXCLUDED_OCCURRENCE_AFTER_CUTOFF'
+    if available is None:
+        return 'UNKNOWN_AVAILABILITY_QUARANTINE'
+    if available > cutoff:
+        return 'EXCLUDED_AVAILABILITY_AFTER_CUTOFF'
+    if occurrence == cutoff or available == cutoff:
+        return 'UNKNOWN_INTRADAY_BOUNDARY_QUARANTINE'
+    return 'POTENTIALLY_USABLE_SUBJECT_TO_SOURCE_AND_STATUS_VALIDATION'
 
 
 def inspect_archive(path, csv_path, expected_name, expected_date):
@@ -164,6 +184,41 @@ def audit():
         result['digest_matches_legacy_claim'] = result['zip_sha256'] == claims[0]
         result['legacy_archive_bytes_compared_by_this_audit'] = True
         published[date] = result
+    # A separate retained UDiFF handoff reports these dates, but its ZIPs/rows are not retained.
+    # Compare reported counts only; related reports do not prove independent source origin or OHLC.
+    udiff_dir = ROOT / 'evidence/d114'
+    udiff_files = ('historical-acquisition-manifest.json', 'sha256-manifest.json',
+                   'archive-integrity-report.json', 'schema-validation-report.json')
+    udiff = {name: load_json(udiff_dir / name) for name in udiff_files}
+    udiff_claims = {}
+    for day in ('30', '31'):
+        date = f'2024-05-{day}'
+        filename = f'BhavCopy_NSE_CM_0_0_0_202405{day}_F_0000.csv.zip'
+        entry = udiff['historical-acquisition-manifest.json']['records'][date]
+        hashed = udiff['sha256-manifest.json'][date]
+        integrity = unique_by_date(udiff['archive-integrity-report.json'], date, 'UDiFF integrity')
+        schema = unique_by_date(udiff['schema-validation-report.json'], date, 'UDiFF schema')
+        require(all(r['localFilename'] == filename for r in (entry, integrity, schema))
+                and hashed['filename'] == filename, f'{date}: UDiFF filename disagreement')
+        require(entry['sha256Hex'] == hashed['sha256'] == integrity['sha256Hex'] and
+                entry['fileSizeBytes'] == hashed['bytes'] == integrity['fileSizeBytes'],
+                f'{date}: UDiFF reports disagree on hash or size')
+        require(entry['recordCount'] == entry['validRecordCount'] == schema['totalRows'] ==
+                schema['validRows'] == published[date]['row_count'] and
+                entry['invalidRecordCount'] == schema['invalidRows'] == 0,
+                f'{date}: UDiFF reported counts disagree')
+        require(entry['status'] == hashed['status'] == 'ACQUIRED_VALID' and entry['httpStatusCode'] == 200
+                and entry['zipValidity'] and entry['csvValidity'] and entry['schemaValidity']
+                and integrity['zipValid'] and integrity['csvExtracted'] and schema['schemaValid'],
+                f'{date}: UDiFF reported validation differs')
+        udiff_claims[date] = {
+            'reported_filename': filename, 'reported_url': entry['acquisitionUrl'],
+            'reported_bytes': entry['fileSizeBytes'], 'reported_sha256': entry['sha256Hex'],
+            'reported_http_status': entry['httpStatusCode'], 'reported_evaluated_at': entry['evaluatedAt'],
+            'reported_valid_rows': schema['validRows'], 'reported_invalid_rows': schema['invalidRows'],
+            'reported_valid_count_equals_verified_legacy_csv_count': True,
+            'archive_bytes_and_infy_row_independently_verified': False,
+        }
     before = published['2024-05-30']['target_row']
     after = published['2024-05-31']['target_row']
     require(Decimal(after['PREVCLOSE']) == Decimal(before['CLOSE']), 'ex-date PREVCLOSE differs from cum-close')
@@ -175,7 +230,16 @@ def audit():
         require(event.get(key) == value, f'transcribed event {key} differs')
     require('Special Dividend - Rs 8 Per Share' in event.get('subject', '') and
             'Dividend - Rs 20 Per Share' in event.get('subject', ''), 'transcribed dividend components differ')
-    close = Fraction(before['CLOSE']); distribution = Fraction(28)
+    excerpts = (HERE / 'official-source-excerpts.md').read_text(encoding='utf-8')
+    require('final dividend of ₹20/- per equity share' in excerpts and
+            'special dividend of ₹8/- per equity share' in excerpts and
+            'May 31, 2024' in excerpts and 'June 26, 2024' in excerpts,
+            'issuer excerpt lacks required component, date, or approval references')
+    components = [
+        {'kind': 'FINAL', 'inr_per_share': '20.00', 'ex_date': '2024-05-31', 'record_date': '2024-05-31'},
+        {'kind': 'SPECIAL', 'inr_per_share': '8.00', 'ex_date': '2024-05-31', 'record_date': '2024-05-31'},
+    ]
+    close = Fraction(before['CLOSE']); distribution = sum(Fraction(c['inr_per_share']) for c in components)
     factor = (close - distribution) / close
     require(factor == Fraction(27989, 28549), 'reference factor differs')
     capture = load_json(CAPTURE)
@@ -211,14 +275,21 @@ def audit():
                 f'{date}: provider/secondary exchange row field mismatch')
         comparisons.append({'date': date, 'fields_equal_to_prior_row_transcription': list(indexes),
                             'original_exchange_file_retained': False})
-    inputs = [LEGACY / n for n in manifests] + [HERE / 'nse-corporate-action-page-fetch-transcription.json',
-        HERE / 'official-source-excerpts.md', IDENTITY, CORROBORATION, CAPTURE,
+    inputs = [LEGACY / n for n in manifests] + [udiff_dir / n for n in udiff_files] + [
+        HERE / 'nse-corporate-action-page-fetch-transcription.json', HERE / 'official-source-excerpts.md',
+        HERE / 'EVENT-SOURCE-RECHECK-2026-12-07.md', IDENTITY, CORROBORATION, CAPTURE,
         ROOT / 'run-d114-legacy-acquisition.ps1']
     return {
         'record_id': 'W17-INFY-2024-OFFLINE-SOURCE-AUDIT-V1',
         'purpose': 'Offline ZIP and CSV comparison; not proof of exchange transport, action completeness, provider basis or qualification.',
         'input_files_sha256': {str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in inputs},
         'archive_comparisons': published,
+        'cross_source_corroboration': {
+            'scope': 'Independent local comparison of two separately published retained ZIP artifacts: full CSV bytes match. Independent acquisition origin is NOT established.',
+            'additional_udiff_reported_counts': udiff_claims,
+            'udiff_limit': 'Reported counts match verified legacy CSV counts only; UDiFF archives and INFY OHLCV are not independently verified.',
+            'transport_log_headers_original_retrieval': 'NOT_RECOVERED',
+        },
         'legacy_report_independence': 'Related reports agree; recovered ZIP bytes have now been independently rehashed against their claims, not against original HTTP transport.',
         'action_transcription': {
             'record_count': len(events), 'symbol': event['symbol'], 'series': event['series'],
@@ -226,8 +297,36 @@ def audit():
             'subject': event['subject'], 'broadcast_date': event.get('caBroadcastDate'),
             'classification': 'RENDERED_SECONDARY_TRANSCRIPTION_NOT_RAW_HTTP',
             'original_response_bytes_status_headers': 'NOT_RETAINED',
+            'components': components, 'aggregate_inr_per_share': '28.00',
+            'issuer_basis': 'BOARD_OUTCOME_RECOMMENDATION_AND_RECORD_DATE_RETAINED_AS_EXCERPT',
+            'exchange_basis': 'NSE_RENDERED_API_TRANSCRIPTION_NOT_RAW_HTTP',
             'action_history_completeness': 'NOT_ESTABLISHED',
             'point_in_time_availability': 'NOT_ESTABLISHED_FOR_2024',
+        },
+        'point_in_time_screen': {
+            'cutoff_date': '2024-06-15', 'boundary_precision': 'DATE_ONLY_NO_INTRADAY_OR_TIMEZONE_INFERRED',
+            'screen_purpose': 'Conservative evidence-preparation filter, not D04 status or production enforcement.',
+            'board_recommendation_2024_04_18': pit_fact_screen('2024-04-18', None, '2024-06-15'),
+            'exchange_ex_date_2024_05_31': pit_fact_screen('2024-05-31', None, '2024-06-15'),
+            'agm_approval_2024_06_26': pit_fact_screen('2024-06-26', None, '2024-06-15'),
+            'agm_approval_rule': 'Retrospective 18 July evidence must not leak into a 15 June decision.',
+            'reported_meeting_end_ist': '2024-04-18 16:25',
+            'meeting_end_is_publication_time': False,
+            'secondary_reported_publication_times_conflict': {
+                'search_snippet': '2024-04-18 16:52 IST',
+                'page_render': '2024-04-19 02:22 IST',
+                'independently_verified': False,
+                'source': 'EVENT-SOURCE-RECHECK-2026-12-07.md',
+            },
+            'effective_status': 'NOT_ESTABLISHED',
+        },
+        'provider_basis_decision_matrix': {
+            'RAW_VERIFIED': 'May be adjusted once only after all proof and authorization; otherwise quarantine.',
+            'FULLY_ADJUSTED_VERIFIED_MATCHING_TARGET': 'Pass through with lineage; do not reapply.',
+            'PARTIAL_OR_INCOMPATIBLE_ADJUSTMENT': 'Quarantine; no residual adjustment without independent confirmation and an approved safe method.',
+            'UNKNOWN_AMBIGUOUS_OR_MIXED': 'Quarantine; no inference from label or a single close.',
+            'requirements': 'Full same-session OHLC comparison, volume policy, identity/date scope, action-set completeness, independently confirmed provider methodology and non-overlapping predeclared tolerance.',
+            'current_2024_state': 'UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION',
         },
         'reference_calculation': {
             'previous_close_text': before['CLOSE'], 'combined_distribution_inr': '28.00',
@@ -244,6 +343,7 @@ def audit():
         },
         'disposition': {
             'legacy_zip_discrepancy': 'ZIP_BYTES_DIFFER_ONLY_IN_DOS_TIME_FIELDS_CSV_BYTES_EQUAL_FOR_BOTH_SESSIONS',
+            'nse_transport_disposition': 'ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED',
             'legacy_transport_provenance': 'OPEN_REPORTED_HTTP_NOT_INDEPENDENTLY_VERIFIED',
             'api_original_response': 'OPEN_ORIGINAL_BYTES_AND_HTTP_METADATA_UNAVAILABLE',
             'infy_2024_provider_basis': 'UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION',
