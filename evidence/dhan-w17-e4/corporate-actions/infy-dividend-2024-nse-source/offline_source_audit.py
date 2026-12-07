@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Reconcile retained W-17 INFY source claims offline; never execute a request.
 
-A successful exit verifies internal checks, NOT source transport, legacy equivalence,
-a complete action history, provider basis, or a qualification gate. JSON is stable for
+A successful exit verifies internal checks, NOT source transport, a complete action
+history, provider basis, or a qualification gate. JSON is stable for
 identical retained inputs; the date/time of this audit is deliberately not invented.
 """
 from __future__ import annotations
@@ -83,6 +83,36 @@ def inspect_archive(path, csv_path, expected_name, expected_date):
     }
 
 
+def reconcile_recovered_archive(legacy_path, current_path, csv_path, name, date, reported_sha):
+    """Verify recovered bytes and compare ZIP bytes, metadata and complete CSV payload."""
+    recovered = inspect_archive(legacy_path, csv_path, name, date)
+    require(recovered['zip_sha256'] == reported_sha, f'{date}: recovered ZIP does not match legacy digest')
+    original = legacy_path.read_bytes()
+    current = current_path.read_bytes()
+    with ZipFile(io.BytesIO(original)) as old_zip, ZipFile(io.BytesIO(current)) as new_zip:
+        old_info = old_zip.infolist()[0]
+        new_info = new_zip.infolist()[0]
+        # DOS time is two bytes at offset 10 in a local header, 12 in a central header.
+        offsets = {old_info.header_offset + 10, old_info.header_offset + 11,
+                   old_zip.start_dir + 12, old_zip.start_dir + 13}
+        same_layout = (old_info.header_offset == new_info.header_offset and
+                       old_zip.start_dir == new_zip.start_dir and len(original) == len(current))
+    differences = [i for i, (a, b) in enumerate(zip(original, current)) if a != b]
+    differences.extend(range(min(len(original), len(current)), max(len(original), len(current))))
+    timestamp_only = same_layout and bool(differences) and set(differences).issubset(offsets)
+    return {
+        'archive_path': str(legacy_path.relative_to(ROOT)) if legacy_path.is_relative_to(ROOT) else legacy_path.name,
+        'archive': recovered,
+        'recomputed_digest_matches_legacy_reports': True,
+        'extracted_csv_byte_equal_to_retained_csv': True,
+        'zip_byte_equal_to_retained_zip': original == current,
+        'zip_differing_byte_count': len(differences),
+        'zip_differing_byte_offsets_first_16': differences[:16],
+        'differences_only_at_local_and_central_dos_time_fields': timestamp_only,
+        'causal_origin_of_zip_difference': 'NOT_ESTABLISHED',
+    }
+
+
 def audit():
     manifests = {n: load_json(LEGACY / n) for n in (
         'historical-acquisition-manifest.json', 'sha256-manifest.json',
@@ -107,8 +137,18 @@ def audit():
         require(set(schema['discoveredHeaders']).issubset(set(result['headers'])),
                 f'{date}: current file lacks a legacy reported required header')
         require(acquired['status'] == sha['status'] == 'ACQUIRED_VALID' and acquired['httpStatusCode'] == 200
-                and integrity['zipValid'] and integrity['csvExtracted'] and schema['schemaValid'],
+                and acquired['zipValidity'] and acquired['csvValidity'] and acquired['schemaValidity']
+                and integrity['zipValid'] and integrity['csvExtracted'] and schema['schemaValid']
+                and acquired['validRecordCount'] == acquired['recordCount'] == schema['validRows']
+                and acquired['invalidRecordCount'] == schema['invalidRows'] == 0,
                 f'{date}: expected legacy report claims differ')
+        recovered = reconcile_recovered_archive(HERE / 'legacy-d114-original' / (name + '.zip'),
+                                                HERE / (name + '.zip'), HERE / name, name,
+                                                f'{day}-MAY-2024', claims[0])
+        require(recovered['archive']['row_count'] == result['row_count'], f'{date}: recovered row count differs')
+        require(recovered['differences_only_at_local_and_central_dos_time_fields'],
+                f'{date}: ZIP difference is not confined to DOS time fields')
+        result['recovered_legacy'] = recovered
         result['legacy_reported_zip_sha256'] = claims[0]
         result['legacy_reported_http_status'] = acquired['httpStatusCode']
         result['legacy_reported_evaluated_at'] = acquired['evaluatedAt']
@@ -116,8 +156,13 @@ def audit():
         result['legacy_evaluated_at_interpretation'] = 'RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT'
         result['legacy_reported_http_status_interpretation'] = 'REPORT_CLAIM_NOT_RECOVERED_TRANSPORT_LOG'
         result['legacy_reported_row_count'] = acquired['recordCount']
+        result['legacy_reported_valid_rows'] = acquired['validRecordCount']
+        result['legacy_reported_invalid_rows'] = acquired['invalidRecordCount']
+        result['legacy_reported_validation'] = {'zip': acquired['zipValidity'],
+                                                 'csv': acquired['csvValidity'],
+                                                 'schema': acquired['schemaValidity']}
         result['digest_matches_legacy_claim'] = result['zip_sha256'] == claims[0]
-        result['legacy_archive_bytes_compared_by_this_audit'] = False
+        result['legacy_archive_bytes_compared_by_this_audit'] = True
         published[date] = result
     before = published['2024-05-30']['target_row']
     after = published['2024-05-31']['target_row']
@@ -171,10 +216,10 @@ def audit():
         ROOT / 'run-d114-legacy-acquisition.ps1']
     return {
         'record_id': 'W17-INFY-2024-OFFLINE-SOURCE-AUDIT-V1',
-        'purpose': 'Internal integrity and provenance comparison only; not qualification or source equivalence.',
+        'purpose': 'Offline ZIP and CSV comparison; not proof of exchange transport, action completeness, provider basis or qualification.',
         'input_files_sha256': {str(p.relative_to(ROOT)): digest(p.read_bytes()) for p in inputs},
         'archive_comparisons': published,
-        'legacy_report_independence': 'The reports are related records; agreement is not independent recovery of original bytes.',
+        'legacy_report_independence': 'Related reports agree; recovered ZIP bytes have now been independently rehashed against their claims, not against original HTTP transport.',
         'action_transcription': {
             'record_count': len(events), 'symbol': event['symbol'], 'series': event['series'],
             'isin': event['isin'], 'ex_date': event['exDate'], 'record_date': event['recDate'],
@@ -198,7 +243,8 @@ def audit():
             'supports_2024_basis': False,
         },
         'disposition': {
-            'legacy_zip_discrepancy': 'OPEN_OLD_BYTES_AND_NEW_TRANSPORT_EVIDENCE_UNAVAILABLE',
+            'legacy_zip_discrepancy': 'ZIP_BYTES_DIFFER_ONLY_IN_DOS_TIME_FIELDS_CSV_BYTES_EQUAL_FOR_BOTH_SESSIONS',
+            'legacy_transport_provenance': 'OPEN_REPORTED_HTTP_NOT_INDEPENDENTLY_VERIFIED',
             'api_original_response': 'OPEN_ORIGINAL_BYTES_AND_HTTP_METADATA_UNAVAILABLE',
             'infy_2024_provider_basis': 'UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION',
             'r2_i': 'OPEN', 'overall': 'NOT_VENDOR_QUALIFIED',

@@ -39,9 +39,40 @@ class OfflineSourceAuditTests(unittest.TestCase):
         for date, count in [('2024-05-30', 2707), ('2024-05-31', 2736)]:
             current = result['archive_comparisons'][date]
             self.assertFalse(current['digest_matches_legacy_claim'])
-            self.assertFalse(current['legacy_archive_bytes_compared_by_this_audit'])
+            self.assertTrue(current['legacy_archive_bytes_compared_by_this_audit'])
+            recovered = current['recovered_legacy']
+            self.assertTrue(recovered['recomputed_digest_matches_legacy_reports'])
+            self.assertTrue(recovered['extracted_csv_byte_equal_to_retained_csv'])
+            self.assertFalse(recovered['zip_byte_equal_to_retained_zip'])
+            self.assertTrue(recovered['differences_only_at_local_and_central_dos_time_fields'])
+            self.assertEqual(recovered['zip_differing_byte_count'], 4)
             self.assertEqual(current['row_count'], count)
             self.assertEqual(current['legacy_reported_row_count'], count)
+
+    def test_recovered_legacy_digest_mismatch_is_rejected(self):
+        name = 'cm30MAY2024bhav.csv'
+        with self.assertRaisesRegex(audit.AuditError, 'recovered ZIP does not match legacy digest'):
+            audit.reconcile_recovered_archive(HERE / 'legacy-d114-original' / (name + '.zip'),
+                                              HERE / (name + '.zip'), HERE / name, name,
+                                              '30-MAY-2024', '0' * 64)
+
+    def test_legacy_mismatched_csv_is_rejected(self):
+        payload = (HEADER + ROW).encode()
+        with tempfile.TemporaryDirectory() as root:
+            old, c = self.make_archive(root, payload, payload + b'extra')
+            with self.assertRaisesRegex(audit.AuditError, 'extracted CSV differs'):
+                audit.reconcile_recovered_archive(old, old, c, 'sample.csv', '30-MAY-2024',
+                                                  audit.digest(old.read_bytes()))
+
+    def test_recovered_zip_only_differs_in_both_timestamp_fields(self):
+        result = audit.audit()
+        for date, offsets in [('2024-05-30', [10, 11, 102427, 102428]),
+                              ('2024-05-31', [10, 11, 103499, 103500])]:
+            recovered = result['archive_comparisons'][date]['recovered_legacy']
+            self.assertEqual(recovered['zip_differing_byte_offsets_first_16'], offsets)
+            self.assertTrue(recovered['differences_only_at_local_and_central_dos_time_fields'])
+            self.assertEqual(recovered['archive']['complete_target_row'],
+                             result['archive_comparisons'][date]['complete_target_row'])
 
     def test_recovery_search_inspects_evidence_archives(self):
         result = json.loads(subprocess.check_output([sys.executable, str(HERE / 'recovery_search.py')]))

@@ -50,14 +50,102 @@
         "ISIN",
         ""
       ],
-      "legacy_archive_bytes_compared_by_this_audit": false,
+      "legacy_archive_bytes_compared_by_this_audit": true,
       "legacy_evaluated_at_interpretation": "RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT",
       "legacy_reported_evaluated_at": "2026-09-20T13:40:02.230Z",
       "legacy_reported_http_status": 200,
       "legacy_reported_http_status_interpretation": "REPORT_CLAIM_NOT_RECOVERED_TRANSPORT_LOG",
+      "legacy_reported_invalid_rows": 0,
       "legacy_reported_row_count": 2707,
       "legacy_reported_url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/MAY/cm30MAY2024bhav.csv.zip",
+      "legacy_reported_valid_rows": 2707,
+      "legacy_reported_validation": {
+        "csv": true,
+        "schema": true,
+        "zip": true
+      },
       "legacy_reported_zip_sha256": "4e479a58c50eb2777a913f9906dc2e0896c2470b2421eaa2d75ea2b208fd8694",
+      "recovered_legacy": {
+        "archive": {
+          "complete_target_row": {
+            "": "",
+            "CLOSE": "1427.45",
+            "HIGH": "1449.85",
+            "ISIN": "INE009A01021",
+            "LAST": "1434.95",
+            "LOW": "1421.55",
+            "OPEN": "1442.8",
+            "PREVCLOSE": "1450.95",
+            "SERIES": "EQ",
+            "SYMBOL": "INFY",
+            "TIMESTAMP": "30-MAY-2024",
+            "TOTALTRADES": "269401",
+            "TOTTRDQTY": "9663150",
+            "TOTTRDVAL": "13836120754"
+          },
+          "csv_bytes": 253909,
+          "csv_sha256": "4e5a44471ab3d9558778c162a22f6b1910e291fde5cff52973df806f70ca21b8",
+          "headers": [
+            "SYMBOL",
+            "SERIES",
+            "OPEN",
+            "HIGH",
+            "LOW",
+            "CLOSE",
+            "LAST",
+            "PREVCLOSE",
+            "TOTTRDQTY",
+            "TOTTRDVAL",
+            "TIMESTAMP",
+            "TOTALTRADES",
+            "ISIN",
+            ""
+          ],
+          "row_count": 2707,
+          "target_row": {
+            "CLOSE": "1427.45",
+            "HIGH": "1449.85",
+            "ISIN": "INE009A01021",
+            "LOW": "1421.55",
+            "OPEN": "1442.8",
+            "PREVCLOSE": "1450.95",
+            "SERIES": "EQ",
+            "SYMBOL": "INFY",
+            "TIMESTAMP": "30-MAY-2024",
+            "TOTTRDQTY": "9663150"
+          },
+          "zip_bytes": 102502,
+          "zip_metadata": {
+            "compressed_bytes": 102350,
+            "compression_method": 8,
+            "crc32": "4f22ff4c",
+            "member": "cm30MAY2024bhav.csv",
+            "uncompressed_bytes": 253909,
+            "zip_member_dos_datetime_unzoned": [
+              2024,
+              5,
+              30,
+              17,
+              31,
+              50
+            ]
+          },
+          "zip_sha256": "4e479a58c50eb2777a913f9906dc2e0896c2470b2421eaa2d75ea2b208fd8694"
+        },
+        "archive_path": "evidence/dhan-w17-e4/corporate-actions/infy-dividend-2024-nse-source/legacy-d114-original/cm30MAY2024bhav.csv.zip",
+        "causal_origin_of_zip_difference": "NOT_ESTABLISHED",
+        "differences_only_at_local_and_central_dos_time_fields": true,
+        "extracted_csv_byte_equal_to_retained_csv": true,
+        "recomputed_digest_matches_legacy_reports": true,
+        "zip_byte_equal_to_retained_zip": false,
+        "zip_differing_byte_count": 4,
+        "zip_differing_byte_offsets_first_16": [
+          10,
+          11,
+          102427,
+          102428
+        ]
+      },
       "row_count": 2707,
       "target_row": {
         "CLOSE": "1427.45",
@@ -125,14 +213,102 @@
         "ISIN",
         ""
       ],
-      "legacy_archive_bytes_compared_by_this_audit": false,
+      "legacy_archive_bytes_compared_by_this_audit": true,
       "legacy_evaluated_at_interpretation": "RECORD_EVALUATION_NOT_PROVEN_RETRIEVAL_INSTANT",
       "legacy_reported_evaluated_at": "2026-09-20T13:40:02.648Z",
       "legacy_reported_http_status": 200,
       "legacy_reported_http_status_interpretation": "REPORT_CLAIM_NOT_RECOVERED_TRANSPORT_LOG",
+      "legacy_reported_invalid_rows": 0,
       "legacy_reported_row_count": 2736,
       "legacy_reported_url": "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/MAY/cm31MAY2024bhav.csv.zip",
+      "legacy_reported_valid_rows": 2736,
+      "legacy_reported_validation": {
+        "csv": true,
+        "schema": true,
+        "zip": true
+      },
       "legacy_reported_zip_sha256": "2cc3819eac5f1dafa13c2eeccd90167815370c41856093f7505c3a6292e2d4be",
+      "recovered_legacy": {
+        "archive": {
+          "complete_target_row": {
+            "": "",
+            "CLOSE": "1406.9",
+            "HIGH": "1436.75",
+            "ISIN": "INE009A01021",
+            "LAST": "1407",
+            "LOW": "1400",
+            "OPEN": "1409.8",
+            "PREVCLOSE": "1427.45",
+            "SERIES": "EQ",
+            "SYMBOL": "INFY",
+            "TIMESTAMP": "31-MAY-2024",
+            "TOTALTRADES": "480522",
+            "TOTTRDQTY": "37113815",
+            "TOTTRDVAL": "52491266228.35"
+          },
+          "csv_bytes": 256484,
+          "csv_sha256": "b19886a96cbbda5f28474bd681bf21753b8ee73638bab880904f3f2ee390e0dc",
+          "headers": [
+            "SYMBOL",
+            "SERIES",
+            "OPEN",
+            "HIGH",
+            "LOW",
+            "CLOSE",
+            "LAST",
+            "PREVCLOSE",
+            "TOTTRDQTY",
+            "TOTTRDVAL",
+            "TIMESTAMP",
+            "TOTALTRADES",
+            "ISIN",
+            ""
+          ],
+          "row_count": 2736,
+          "target_row": {
+            "CLOSE": "1406.9",
+            "HIGH": "1436.75",
+            "ISIN": "INE009A01021",
+            "LOW": "1400",
+            "OPEN": "1409.8",
+            "PREVCLOSE": "1427.45",
+            "SERIES": "EQ",
+            "SYMBOL": "INFY",
+            "TIMESTAMP": "31-MAY-2024",
+            "TOTTRDQTY": "37113815"
+          },
+          "zip_bytes": 103574,
+          "zip_metadata": {
+            "compressed_bytes": 103422,
+            "compression_method": 8,
+            "crc32": "b01c929f",
+            "member": "cm31MAY2024bhav.csv",
+            "uncompressed_bytes": 256484,
+            "zip_member_dos_datetime_unzoned": [
+              2024,
+              5,
+              31,
+              17,
+              31,
+              54
+            ]
+          },
+          "zip_sha256": "2cc3819eac5f1dafa13c2eeccd90167815370c41856093f7505c3a6292e2d4be"
+        },
+        "archive_path": "evidence/dhan-w17-e4/corporate-actions/infy-dividend-2024-nse-source/legacy-d114-original/cm31MAY2024bhav.csv.zip",
+        "causal_origin_of_zip_difference": "NOT_ESTABLISHED",
+        "differences_only_at_local_and_central_dos_time_fields": true,
+        "extracted_csv_byte_equal_to_retained_csv": true,
+        "recomputed_digest_matches_legacy_reports": true,
+        "zip_byte_equal_to_retained_zip": false,
+        "zip_differing_byte_count": 4,
+        "zip_differing_byte_offsets_first_16": [
+          10,
+          11,
+          103499,
+          103500
+        ]
+      },
       "row_count": 2736,
       "target_row": {
         "CLOSE": "1406.9",
@@ -168,7 +344,8 @@
   "disposition": {
     "api_original_response": "OPEN_ORIGINAL_BYTES_AND_HTTP_METADATA_UNAVAILABLE",
     "infy_2024_provider_basis": "UNKNOWN_NO_MATCHED_PROVIDER_OBSERVATION",
-    "legacy_zip_discrepancy": "OPEN_OLD_BYTES_AND_NEW_TRANSPORT_EVIDENCE_UNAVAILABLE",
+    "legacy_transport_provenance": "OPEN_REPORTED_HTTP_NOT_INDEPENDENTLY_VERIFIED",
+    "legacy_zip_discrepancy": "ZIP_BYTES_DIFFER_ONLY_IN_DOS_TIME_FIELDS_CSV_BYTES_EQUAL_FOR_BOTH_SESSIONS",
     "overall": "NOT_VENDOR_QUALIFIED",
     "r2_i": "OPEN"
   },
@@ -184,8 +361,8 @@
     "evidence/dhan-w17-e4/target-identity.json": "05649ddb90f86ee35526d2668a7c2263166d1fee46a39ede10a4ea8d2e572210",
     "run-d114-legacy-acquisition.ps1": "448b1875b553d3c502ed3b2ac653f19f788044677ea4e7b2d1fb03d28a48f454"
   },
-  "legacy_report_independence": "The reports are related records; agreement is not independent recovery of original bytes.",
-  "purpose": "Internal integrity and provenance comparison only; not qualification or source equivalence.",
+  "legacy_report_independence": "Related reports agree; recovered ZIP bytes have now been independently rehashed against their claims, not against original HTTP transport.",
+  "purpose": "Offline ZIP and CSV comparison; not proof of exchange transport, action completeness, provider basis or qualification.",
   "record_id": "W17-INFY-2024-OFFLINE-SOURCE-AUDIT-V1",
   "reference_calculation": {
     "combined_distribution_inr": "28.00",
