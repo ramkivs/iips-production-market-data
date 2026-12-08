@@ -10,6 +10,25 @@ const script = resolve('evidence/dhan-w17-e4/scripts/Invoke-W17R1WithDpapi.ps1')
 const source = readFileSync(script, 'utf8');
 const synthetic = 'synthetic-r1-credential-5739';
 
+test('R1 helper subprocesses do not inherit transport credentials', async () => {
+  const { execFileWithoutTransportToken } = await import('../evidence/dhan-w17-e4/scripts/w17-r1-capture.mjs');
+  const env = {
+    SystemRoot: process.env.SystemRoot ?? '', PATH: process.env.PATH ?? '',
+    IIPS_MARKET_DATA_TRANSPORT_TOKEN: synthetic,
+    iips_market_data_transport_token: synthetic,
+    W17_SYNTHETIC_MARKER: 'present',
+  };
+  const output = execFileWithoutTransportToken(process.execPath, ['-e',
+    `const keys = Object.keys(process.env).filter(k => k.toUpperCase() === 'IIPS_MARKET_DATA_TRANSPORT_TOKEN');
+     process.stdout.write(JSON.stringify({keys, marker: process.env.W17_SYNTHETIC_MARKER}));`
+  ], { encoding: 'utf8', env });
+  assert.deepEqual(JSON.parse(output), { keys: [], marker: 'present' });
+  assert.equal(env.IIPS_MARKET_DATA_TRANSPORT_TOKEN, synthetic);
+  assert.equal(env.iips_market_data_transport_token, synthetic);
+  const r1 = readFileSync(resolve('evidence/dhan-w17-e4/scripts/w17-r1-capture.mjs'), 'utf8');
+  assert.equal((r1.match(/\bexecFileSync\(/g) ?? []).length, 1, 'all R1 subprocesses must use the sanitized helper');
+});
+
 test('default preflight stops before token access and child execution', () => {
   const main = source.slice(source.indexOf('function Invoke-R1Main'));
   const dry = main.indexOf('if (-not $Execute)');

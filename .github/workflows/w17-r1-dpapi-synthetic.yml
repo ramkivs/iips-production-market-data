@@ -31,11 +31,11 @@ jobs:
           $Code = $LASTEXITCODE
           Get-Content -LiteralPath $Log
           $Raw = [IO.File]::ReadAllText($Log)
-          if ($Code -eq 0 -and ($Raw -notmatch '(?m)^# pass 13\s*$' -or $Raw -notmatch '(?m)^# skipped 0\s*$')) {
-            Write-Output '::error title=W-17 synthetic wrapper test failure::Expected all 13 tests to pass without skips on Windows.'
+          if ($Code -eq 0 -and ($Raw -notmatch '(?m)^# pass 14\s*$' -or $Raw -notmatch '(?m)^# skipped 0\s*$')) {
+            Write-Output '::error title=W-17 synthetic wrapper test failure::Expected all 14 tests to pass without skips on Windows.'
             $Code = 1
           }
-          if ($Code -eq 0) { Write-Output '::notice title=W-17 synthetic wrapper tests::All 13 tests passed without skips.' }
+          if ($Code -eq 0) { Write-Output '::notice title=W-17 synthetic wrapper tests::All 14 tests passed without skips.' }
           if ($Code -ne 0) {
             $Matches = [regex]::Matches($Raw, '(?ms)^not ok \d+ -.*?(?=^(?:ok|not ok) \d+ -|^1\.\.)')
             $Parts = @($Matches | Select-Object -First 6 | ForEach-Object { $_.Value })
