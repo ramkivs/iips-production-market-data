@@ -8,11 +8,13 @@
 import { IdentityMappingStore, IdentityQuery } from './mapping_store.js';
 import type {
   CinGovernanceRecordV1,
+  ExchangeListingDateGovernanceV1,
   IndustryClassificationHierarchyV1,
   IrrConsumerSectorMappingV1,
   SpecialIssuerTreatmentV1,
 } from '../contracts/d05_security_master.js';
 import type { GovernedOverlayRevision } from './d05_w12_overlay.js';
+import type { BseListingDateCorrectionRevision } from './d05_w12_listing_date_corrections.js';
 
 export interface ExchangeListing {
   exchange: 'NSE' | 'BSE';
@@ -21,6 +23,13 @@ export interface ExchangeListing {
   status: 'ACTIVE' | 'SUSPENDED' | 'DELISTED';
   lotSize: number;
   tickSize: number;
+  /**
+   * Optional governed per-listing effectiveFrom calendar date (`YYYY-MM-DD`).
+   * Populated ONLY from exchange-specific governed evidence; never copied from another exchange.
+   */
+  effectiveFrom?: string;
+  /** Optional listing-date governance provenance and preserved limitations. */
+  listingDateGovernance?: ExchangeListingDateGovernanceV1;
 }
 
 export interface SecurityMasterEntity {
@@ -77,10 +86,17 @@ export class SecurityMaster {
   public readonly sourceRevision?: GovernedSourceRevision;
   /** Additive governed runtime overlay revision applied on top of `sourceRevision`, if any. */
   public readonly overlayRevision?: GovernedOverlayRevision;
+  /** Additive governed per-listing date correction revision applied on top of `sourceRevision`, if any. */
+  public readonly listingDateCorrectionRevision?: BseListingDateCorrectionRevision;
 
-  constructor(options?: { sourceRevision?: GovernedSourceRevision; overlayRevision?: GovernedOverlayRevision }) {
+  constructor(options?: {
+    sourceRevision?: GovernedSourceRevision;
+    overlayRevision?: GovernedOverlayRevision;
+    listingDateCorrectionRevision?: BseListingDateCorrectionRevision;
+  }) {
     this.sourceRevision = options?.sourceRevision;
     this.overlayRevision = options?.overlayRevision;
+    this.listingDateCorrectionRevision = options?.listingDateCorrectionRevision;
   }
 
   public registerEntity(entity: SecurityMasterEntity): void {
@@ -108,21 +124,26 @@ export class SecurityMaster {
       });
     }
 
-    // Auto-index Listings
+    // Auto-index Listings (honoring governed per-listing effectiveFrom when supplied)
     for (const listing of entity.listings) {
+      const listingEffectiveFrom = listing.effectiveFrom
+        ? /^\d{4}-\d{2}-\d{2}$/.test(listing.effectiveFrom)
+          ? `${listing.effectiveFrom}T00:00:00.000Z`
+          : listing.effectiveFrom
+        : entity.effectiveFrom;
       if (listing.exchange === 'NSE') {
         this.mappingStore.addMapping({
           companyId: entity.companyId,
           identifierType: 'NSE_SYMBOL',
           identifierValue: listing.symbol,
-          effectiveFrom: entity.effectiveFrom,
+          effectiveFrom: listingEffectiveFrom,
           effectiveTo: entity.effectiveTo,
         });
         this.mappingStore.addMapping({
           companyId: entity.companyId,
           identifierType: 'COMPOSITE_TICKER',
           identifierValue: `NSE:${listing.symbol}`,
-          effectiveFrom: entity.effectiveFrom,
+          effectiveFrom: listingEffectiveFrom,
           effectiveTo: entity.effectiveTo,
         });
       } else if (listing.exchange === 'BSE') {
@@ -130,14 +151,14 @@ export class SecurityMaster {
           companyId: entity.companyId,
           identifierType: 'BSE_SYMBOL',
           identifierValue: listing.symbol,
-          effectiveFrom: entity.effectiveFrom,
+          effectiveFrom: listingEffectiveFrom,
           effectiveTo: entity.effectiveTo,
         });
         this.mappingStore.addMapping({
           companyId: entity.companyId,
           identifierType: 'COMPOSITE_TICKER',
           identifierValue: `BSE:${listing.symbol}`,
-          effectiveFrom: entity.effectiveFrom,
+          effectiveFrom: listingEffectiveFrom,
           effectiveTo: entity.effectiveTo,
         });
         if (listing.scripCode) {
@@ -145,7 +166,7 @@ export class SecurityMaster {
             companyId: entity.companyId,
             identifierType: 'COMPOSITE_TICKER',
             identifierValue: `BSE:${listing.scripCode}`,
-            effectiveFrom: entity.effectiveFrom,
+            effectiveFrom: listingEffectiveFrom,
             effectiveTo: entity.effectiveTo,
           });
         }

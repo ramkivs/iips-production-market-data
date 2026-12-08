@@ -23,6 +23,10 @@ import { D05_BROAD_UNIVERSE_ENTITIES } from './d05_broad_universe_data.js';
 import { D05_AUTHENTICATED_UNIVERSE_ENTITIES } from './d05_authenticated_universe_data.js';
 import { applyD05AiilListingCorrection } from './d05_listing_corrections.js';
 import { applyD05W12Overlay, D05_W12_OVERLAY_REVISION } from './d05_w12_overlay.js';
+import {
+  applyW12BseListingDateCorrections,
+  W12_BSE_LISTING_DATE_CORRECTION_REVISION,
+} from './d05_w12_listing_date_corrections.js';
 
 export { D05_BROAD_UNIVERSE_ENTITIES, D05_AUTHENTICATED_UNIVERSE_ENTITIES };
 
@@ -234,12 +238,13 @@ export function getGovernedAuthenticatedSecurityMaster(): SecurityMaster {
   const sm = new SecurityMaster({
     sourceRevision: D05_AUTHENTICATED_UNIVERSE_SOURCE_REVISION,
     overlayRevision: D05_W12_OVERLAY_REVISION,
+    listingDateCorrectionRevision: W12_BSE_LISTING_DATE_CORRECTION_REVISION,
   });
 
   // Preserve immutable 2026-11-08 as-deposited records; apply the additive, governed
-  // W12 CIN & NSE L1-L4 classification overlay (65 active holdings) solely to the
-  // runtime projection (per W12-ODR-GROUP1-2026-12-06 v1.0).
-  for (const record of applyD05W12Overlay(D05_AUTHENTICATED_UNIVERSE_ENTITIES)) {
+  // W12 CIN & NSE L1-L4 classification overlay (65 active holdings) and owner-accepted
+  // BSE listing-date corrections solely to the runtime projection.
+  for (const record of applyW12BseListingDateCorrections(applyD05W12Overlay(D05_AUTHENTICATED_UNIVERSE_ENTITIES))) {
     sm.registerEntity(record);
   }
 

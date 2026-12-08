@@ -16,6 +16,14 @@ export interface ExchangeListingPayload {
   status: ListingStatus;
   lotSize: number;
   tickSize: number;
+  /**
+   * Optional governed per-listing effectiveFrom calendar date (`YYYY-MM-DD`).
+   * Populated ONLY when backed by exchange-specific governed evidence — never copied
+   * or substituted from another exchange's listing date.
+   */
+  effectiveFrom?: string;
+  /** Optional exchange-specific listing-date governance provenance and preserved limitations. */
+  listingDateGovernance?: ExchangeListingDateGovernanceV1;
 }
 
 export interface InstrumentMasterPayload {
@@ -608,6 +616,462 @@ export function validateW12OverlayRecord(record: W12GovernedOverlayRecordV1): Va
         }
         break;
     }
+  }
+
+  const isValid = errors.length === 0;
+  return {
+    isValid,
+    quality: isValid ? 'GOOD' : 'UNAVAILABLE',
+    errors,
+    anomalyCodes,
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * W12 Additive Per-Listing Date Governance Contract
+ *
+ * Represents owner-accepted, exchange-specific listing-date evidence
+ * (for example Option 2 issuer statutory-filing custody for BSE
+ * listing dates) while preserving provenance limitations, unverified
+ * historical group status, and unresolved symbol discrepancies
+ * fail-closed without mutating immutable base deposits or selecting
+ * unapproved BSE series/symbol conventions.
+ * ------------------------------------------------------------------ */
+
+export const SECURITY_MASTER_LISTING_DATE_GOVERNANCE_SCHEMA_VERSION =
+  'IPD_EXCHANGE_LISTING_DATE_GOVERNANCE_V1' as const;
+export const W12_OWNER_EVIDENCE_ACCEPTANCE_SCHEMA_VERSION =
+  'IPD_W12_OWNER_EVIDENCE_ACCEPTANCE_V1' as const;
+
+export const MANDATORY_BSE_LISTING_DATE_OPTION2_LIMITATION_CODES = Object.freeze([
+  'ISSUER_ORIGINATED_STATUTORY_FILINGS',
+  'BSE_LISTING_NOTICE_NOT_RETRIEVED',
+  'HISTORICAL_BSE_GROUP_B_UNVERIFIED',
+  'BSE_STOCK_CODE_SYMBOL_CONFLICT_PRESERVED',
+] as const);
+
+export type BseListingDateOption2LimitationCode =
+  (typeof MANDATORY_BSE_LISTING_DATE_OPTION2_LIMITATION_CODES)[number];
+
+export const MANDATORY_BSE_EXCHANGE_NOTICE_RETAINED_LIMITATION_CODES = Object.freeze([
+  'INTERIM_BSE_GROUP_HISTORY_UNVERIFIED',
+  'BSE_NOTICE_DYNAMIC_HTML_FORMAT',
+  'BSE_NOTICE_LATER_CORRIGENDA_NOT_EXHAUSTIVELY_AUDITED',
+  'BSE_NOTICE_OMITS_CIN_AND_MINOR_SOURCE_ANOMALIES',
+  'ANNEXURE_PDF_SIGNATURE_CHAIN_NOT_VALIDATED_OFFLINE',
+  'FY24_AR_SYMBOL_DISCREPANCY_PRESERVED_IN_FILING',
+  'NO_BSE_BHAVCOPY_OR_BSE_MASTER_LISTING_DATE_COLUMN',
+] as const);
+
+export type BseExchangeNoticeRetainedLimitationCode =
+  (typeof MANDATORY_BSE_EXCHANGE_NOTICE_RETAINED_LIMITATION_CODES)[number];
+
+export type ExchangeListingDateEvidenceRouteV1 =
+  | 'OPTION_2_ISSUER_STATUTORY_FILINGS'
+  | 'EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION';
+
+export type ExchangeListingDateEvidenceOriginV1 =
+  | 'EXCHANGE_ISSUED_NOTICE'
+  | 'ISSUER_SUBMITTED_NOTICE_ATTACHMENT'
+  | 'ISSUER_ORIGINATED_STATUTORY_FILING';
+
+export interface ExchangeListingDateEvidenceItemV1 {
+  readonly id: string;
+  readonly role?: 'PRIMARY_EXCHANGE_NOTICE' | 'PRIMARY_EXCHANGE_NOTICE_ATTACHMENT' | 'CORROBORATING_STATUTORY_FILING';
+  readonly label: string;
+  readonly filename: string;
+  readonly mediaType?: 'text/html' | 'application/pdf';
+  readonly noticeNo?: string;
+  readonly attachedId?: string;
+  readonly custodyPath: string;
+  readonly originalExchangeArchiveUrl: string;
+  readonly origin: ExchangeListingDateEvidenceOriginV1;
+  readonly sha256: string;
+  readonly byteLength: number;
+  readonly pageCount?: number;
+  readonly documentDate: string; // YYYY-MM-DD (notice / cover / filing date)
+  readonly supportingPdfPages?: readonly number[];
+  readonly establishesBseListingDate?: boolean;
+  readonly establishesBseGroupB: boolean;
+  readonly establishesBseBoltScripId?: boolean;
+}
+
+export interface LaterBseMasterGroupSnapshotV1 {
+  readonly groupRaw: string;
+  readonly snapshotDateLabel: string;
+  readonly sourcePath: string;
+  readonly sourceSha256: string;
+  readonly row: number;
+}
+
+export interface HistoricalExchangeGroupStatusV1 {
+  /** Exact raw historical group on the original listing date (e.g. `'B '`), or `null` when unverified — never inferred. */
+  readonly group: string | null;
+  readonly groupTrimmed?: string | null;
+  readonly verified: boolean;
+  readonly verifiedByEvidenceId?: string;
+  readonly laterMasterSnapshot: LaterBseMasterGroupSnapshotV1;
+}
+
+export interface ExchangeListingSymbolDiscrepancyV1 {
+  readonly pinnedBseMasterSecurityId: string;
+  readonly bseNoticeBoltScripId?: string;
+  readonly bseNoticeAbbreviatedName?: string;
+  readonly conflictingFilingLabel: string;
+  readonly filingEvidenceId: string;
+  readonly filingPdfPage: number;
+  readonly filingPrintedPage: number;
+  /** Must remain `false` under Option-2-only; may be `true` only when resolved by a custodied `EXCHANGE_ISSUED_NOTICE`. */
+  readonly resolved: boolean;
+  readonly resolvedForAttribute?: string;
+  readonly resolvedValue?: string;
+  readonly resolvedByEvidenceId?: string;
+  readonly resolvedByNoticeNo?: string;
+  readonly note: string;
+}
+
+export interface ProvenanceLimitationEntryV1 {
+  readonly code: string;
+  readonly statement: string;
+}
+
+export interface ExchangeListingDateGovernanceV1 {
+  readonly schemaVersion: typeof SECURITY_MASTER_LISTING_DATE_GOVERNANCE_SCHEMA_VERSION;
+  readonly isin: string;
+  readonly companyId: string;
+  readonly issuer: string;
+  readonly cin: string;
+  readonly exchange: 'BSE';
+  readonly scripCode: string;
+  /** Security ID as carried verbatim in the pinned BSE master (and BOLT Scrip ID when notice retrieved; does NOT ratify an IRR cross-repo symbol convention). */
+  readonly pinnedMasterSecurityId: string;
+  readonly boltAbbreviatedName?: string;
+  readonly acceptedDate: string; // ISO calendar date YYYY-MM-DD
+  readonly corroboratedApprovalDate?: string; // ISO calendar date YYYY-MM-DD
+  readonly status: 'ACCEPTED_EVIDENCE_ROUTE_ONLY';
+  readonly evidenceRoute: ExchangeListingDateEvidenceRouteV1;
+  readonly priorEvidenceRoute?: 'OPTION_2_ISSUER_STATUTORY_FILINGS';
+  /** Must be `false`: an exchange listing date must never be copied/substituted from another exchange. */
+  readonly nseDateSubstituted: false;
+  readonly acceptanceRecordId: string;
+  readonly acceptanceRecordVersion?: string;
+  readonly acceptanceDateUtc: string; // YYYY-MM-DD
+  readonly governanceDocPath: string;
+  readonly governanceDocSha256: string;
+  readonly acceptanceManifestPath: string;
+  readonly acceptanceManifestSha256: string;
+  readonly parentFrozenOdrSha256: string;
+  readonly exchangeNoticeRetrieved: boolean;
+  readonly primaryExchangeNoticeNo?: string;
+  readonly primaryExchangeNoticeDate?: string;
+  readonly primaryExchangeNoticeUrl?: string;
+  readonly primaryExchangeNoticeOperativeSentence?: string;
+  readonly missingExchangeNoticePattern?: string;
+  readonly historicalGroupOnListingDate: HistoricalExchangeGroupStatusV1;
+  readonly symbolDiscrepancy?: ExchangeListingSymbolDiscrepancyV1;
+  readonly acceptedEvidence: readonly ExchangeListingDateEvidenceItemV1[];
+  readonly mandatoryProvenanceLimitations: readonly ProvenanceLimitationEntryV1[];
+  readonly doesNotAuthorize: readonly string[];
+}
+
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
+const BSE_SCRIP_CODE_REGEX = /^\d{6}$/;
+
+export function isValidIsoCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_DATE_REGEX.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/**
+ * Validates an `ExchangeListingDateGovernanceV1` record fail-closed.
+ * Refuses NSE date substitution, invalid calendar dates, unverified historical group claims,
+ * silently resolved symbol discrepancies, missing Option 2 provenance limitations, and malformed digests.
+ */
+export function validateExchangeListingDateGovernanceV1(
+  record: ExchangeListingDateGovernanceV1
+): ValidationResult {
+  const errors: ValidationIssue[] = [];
+  const anomalyCodes: string[] = [];
+
+  const fail = (field: string, code: string, message: string): void => {
+    errors.push({ field, code, message, severity: 'CRITICAL' });
+    if (!anomalyCodes.includes(code)) anomalyCodes.push(code);
+  };
+
+  if (record.schemaVersion !== SECURITY_MASTER_LISTING_DATE_GOVERNANCE_SCHEMA_VERSION) {
+    fail(
+      'schemaVersion',
+      'UNSUPPORTED_SCHEMA_VERSION',
+      `Expected schemaVersion ${SECURITY_MASTER_LISTING_DATE_GOVERNANCE_SCHEMA_VERSION}, got ${String(record.schemaVersion)}`
+    );
+  }
+  if (!/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(record.isin ?? '')) {
+    fail('isin', 'STRUCTURAL_MALFORMATION', `Invalid ISIN: ${String(record.isin)}`);
+  }
+  if (!record.companyId?.trim()) {
+    fail('companyId', 'MISSING_MANDATORY_FIELD', 'companyId is required');
+  }
+  if (!record.issuer?.trim()) {
+    fail('issuer', 'MISSING_MANDATORY_FIELD', 'issuer is required');
+  }
+  if (!isStructurallyValidMcaCin(record.cin)) {
+    fail('cin', 'INVALID_CIN_FORMAT', `Invalid MCA CIN format: ${String(record.cin)}`);
+  }
+  if (record.exchange !== 'BSE') {
+    fail('exchange', 'UNSUPPORTED_EXCHANGE', `Expected exchange BSE, got ${String(record.exchange)}`);
+  }
+  if (!BSE_SCRIP_CODE_REGEX.test(record.scripCode ?? '')) {
+    fail('scripCode', 'STRUCTURAL_MALFORMATION', `Invalid 6-digit BSE scripCode: ${String(record.scripCode)}`);
+  }
+  if (!record.pinnedMasterSecurityId?.trim()) {
+    fail('pinnedMasterSecurityId', 'MISSING_MANDATORY_FIELD', 'pinnedMasterSecurityId is required');
+  }
+  if (!isValidIsoCalendarDate(record.acceptedDate)) {
+    fail('acceptedDate', 'INVALID_LISTING_DATE', `acceptedDate must be a valid YYYY-MM-DD calendar date, got ${String(record.acceptedDate)}`);
+  }
+  if (record.corroboratedApprovalDate !== undefined && !isValidIsoCalendarDate(record.corroboratedApprovalDate)) {
+    fail('corroboratedApprovalDate', 'INVALID_LISTING_DATE', 'corroboratedApprovalDate must be a valid YYYY-MM-DD calendar date');
+  }
+  if (record.status !== 'ACCEPTED_EVIDENCE_ROUTE_ONLY') {
+    fail('status', 'INVALID_ACCEPTANCE_STATUS', `Unexpected status: ${String(record.status)}`);
+  }
+  const isOption2Only = record.evidenceRoute === 'OPTION_2_ISSUER_STATUTORY_FILINGS';
+  const isPrimaryNoticeRoute =
+    record.evidenceRoute === 'EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION';
+  if (!isOption2Only && !isPrimaryNoticeRoute) {
+    fail('evidenceRoute', 'UNSUPPORTED_EVIDENCE_ROUTE', `Unexpected evidenceRoute: ${String(record.evidenceRoute)}`);
+  }
+  if (record.nseDateSubstituted !== false) {
+    fail('nseDateSubstituted', 'NSE_DATE_SUBSTITUTION_FORBIDDEN', 'BSE listing date must never be substituted from NSE listing date');
+  }
+  if (!record.acceptanceRecordId?.trim()) {
+    fail('acceptanceRecordId', 'MISSING_MANDATORY_FIELD', 'acceptanceRecordId is required');
+  }
+  if (!isValidIsoCalendarDate(record.acceptanceDateUtc)) {
+    fail('acceptanceDateUtc', 'STRUCTURAL_MALFORMATION', `Invalid acceptanceDateUtc: ${String(record.acceptanceDateUtc)}`);
+  }
+  if (!record.governanceDocPath?.trim() || !SHA256_HEX_REGEX.test(record.governanceDocSha256 ?? '')) {
+    fail('governanceDocSha256', 'MISSING_PROVENANCE', 'governanceDocPath and 64-hex governanceDocSha256 are required');
+  }
+  if (!record.acceptanceManifestPath?.trim() || !SHA256_HEX_REGEX.test(record.acceptanceManifestSha256 ?? '')) {
+    fail('acceptanceManifestSha256', 'MISSING_PROVENANCE', 'acceptanceManifestPath and 64-hex acceptanceManifestSha256 are required');
+  }
+  if (!SHA256_HEX_REGEX.test(record.parentFrozenOdrSha256 ?? '')) {
+    fail('parentFrozenOdrSha256', 'MISSING_PROVENANCE', '64-hex parentFrozenOdrSha256 is required');
+  }
+
+  if (isOption2Only && record.exchangeNoticeRetrieved !== false) {
+    fail(
+      'exchangeNoticeRetrieved',
+      'OPTION2_NOTICE_CONTRADICTION',
+      'OPTION_2_ISSUER_STATUTORY_FILINGS requires exchangeNoticeRetrieved: false (use an exchange-notice route if the notice is retrieved)'
+    );
+  }
+  if (isPrimaryNoticeRoute) {
+    if (record.exchangeNoticeRetrieved !== true) {
+      fail(
+        'exchangeNoticeRetrieved',
+        'PRIMARY_NOTICE_REQUIRED',
+        'EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION requires exchangeNoticeRetrieved: true'
+      );
+    }
+    if (!record.primaryExchangeNoticeNo?.trim() || !record.primaryExchangeNoticeUrl?.startsWith('https://')) {
+      fail('primaryExchangeNoticeNo', 'MISSING_PROVENANCE', 'Primary exchange notice number and https:// URL are required');
+    }
+    if (!isValidIsoCalendarDate(record.primaryExchangeNoticeDate)) {
+      fail('primaryExchangeNoticeDate', 'INVALID_LISTING_DATE', 'primaryExchangeNoticeDate must be YYYY-MM-DD');
+    }
+  }
+
+  const grp = record.historicalGroupOnListingDate;
+  if (!grp || typeof grp.verified !== 'boolean') {
+    fail('historicalGroupOnListingDate', 'MISSING_MANDATORY_FIELD', 'historicalGroupOnListingDate is required');
+  } else {
+    if (!grp.verified && grp.group !== null) {
+      fail(
+        'historicalGroupOnListingDate.group',
+        'UNVERIFIED_HISTORICAL_GROUP_CLAIMED',
+        'historicalGroupOnListingDate.group must be null when verified is false'
+      );
+    }
+    if (grp.verified && (typeof grp.group !== 'string' || !grp.group.trim())) {
+      fail(
+        'historicalGroupOnListingDate.group',
+        'MISSING_MANDATORY_FIELD',
+        'historicalGroupOnListingDate.group must be non-empty when verified is true'
+      );
+    }
+    const snap = grp.laterMasterSnapshot;
+    if (
+      !snap ||
+      !snap.groupRaw?.trim() ||
+      !snap.snapshotDateLabel?.trim() ||
+      !snap.sourcePath?.trim() ||
+      !SHA256_HEX_REGEX.test(snap.sourceSha256 ?? '') ||
+      !Number.isInteger(snap.row) ||
+      snap.row <= 0
+    ) {
+      fail('historicalGroupOnListingDate.laterMasterSnapshot', 'MISSING_PROVENANCE', 'Valid laterMasterSnapshot provenance is required');
+    }
+  }
+
+  const exchangeNoticeEvidenceIds = new Set<string>();
+  const validOrigins = new Set<string>([
+    'EXCHANGE_ISSUED_NOTICE',
+    'ISSUER_SUBMITTED_NOTICE_ATTACHMENT',
+    'ISSUER_ORIGINATED_STATUTORY_FILING',
+  ]);
+  if (!Array.isArray(record.acceptedEvidence) || record.acceptedEvidence.length === 0) {
+    fail('acceptedEvidence', 'MISSING_PROVENANCE', 'At least one locally custodied evidence item is required');
+  } else {
+    const seenIds = new Set<string>();
+    let anyEstablishesGroup = false;
+    for (let i = 0; i < record.acceptedEvidence.length; i += 1) {
+      const ev = record.acceptedEvidence[i];
+      if (!ev.id?.trim() || seenIds.has(ev.id)) {
+        fail(`acceptedEvidence[${i}].id`, 'STRUCTURAL_MALFORMATION', `Duplicate or blank evidence id: ${String(ev.id)}`);
+      } else {
+        seenIds.add(ev.id);
+      }
+      if (!ev.filename?.trim() || !ev.custodyPath?.trim()) {
+        fail(`acceptedEvidence[${i}].custodyPath`, 'MISSING_PROVENANCE', 'Evidence filename and custodyPath are required');
+      }
+      if (!ev.originalExchangeArchiveUrl?.startsWith('https://')) {
+        fail(`acceptedEvidence[${i}].originalExchangeArchiveUrl`, 'MISSING_PROVENANCE', 'originalExchangeArchiveUrl must be https://');
+      }
+      if (!validOrigins.has(String(ev.origin))) {
+        fail(`acceptedEvidence[${i}].origin`, 'UNSUPPORTED_EVIDENCE_ORIGIN', `Unexpected evidence origin: ${String(ev.origin)}`);
+      } else if (isOption2Only && ev.origin !== 'ISSUER_ORIGINATED_STATUTORY_FILING') {
+        fail(`acceptedEvidence[${i}].origin`, 'UNSUPPORTED_EVIDENCE_ORIGIN', `Option 2 route permits ISSUER_ORIGINATED_STATUTORY_FILING only, got ${String(ev.origin)}`);
+      }
+      if (ev.origin === 'EXCHANGE_ISSUED_NOTICE') {
+        exchangeNoticeEvidenceIds.add(ev.id);
+      }
+      if (!SHA256_HEX_REGEX.test(ev.sha256 ?? '')) {
+        fail(`acceptedEvidence[${i}].sha256`, 'STRUCTURAL_MALFORMATION', 'Evidence sha256 must be 64 lowercase hex characters');
+      }
+      if (!Number.isInteger(ev.byteLength) || ev.byteLength <= 0) {
+        fail(`acceptedEvidence[${i}].byteLength`, 'OUT_OF_RANGE_VALUE', 'Evidence byteLength must be a positive integer');
+      }
+      if (!isValidIsoCalendarDate(ev.documentDate)) {
+        fail(`acceptedEvidence[${i}].documentDate`, 'STRUCTURAL_MALFORMATION', 'Evidence documentDate must be YYYY-MM-DD');
+      }
+      const isHtml = ev.mediaType === 'text/html' || ev.filename.toLowerCase().endsWith('.html');
+      if (!isHtml) {
+        if (ev.pageCount === undefined || !Number.isInteger(ev.pageCount) || ev.pageCount <= 0) {
+          fail(`acceptedEvidence[${i}].pageCount`, 'OUT_OF_RANGE_VALUE', 'PDF evidence pageCount must be a positive integer');
+        } else if (
+          !Array.isArray(ev.supportingPdfPages) ||
+          ev.supportingPdfPages.length === 0 ||
+          ev.supportingPdfPages.some((p: unknown) => typeof p !== 'number' || !Number.isInteger(p) || p <= 0 || p > ev.pageCount!)
+        ) {
+          fail(`acceptedEvidence[${i}].supportingPdfPages`, 'STRUCTURAL_MALFORMATION', 'supportingPdfPages must contain valid 1-based page numbers');
+        }
+      }
+      if (typeof ev.establishesBseGroupB !== 'boolean') {
+        fail(`acceptedEvidence[${i}].establishesBseGroupB`, 'STRUCTURAL_MALFORMATION', 'establishesBseGroupB must be boolean');
+      } else if (ev.establishesBseGroupB) {
+        if (ev.origin !== 'EXCHANGE_ISSUED_NOTICE') {
+          fail(
+            `acceptedEvidence[${i}].establishesBseGroupB`,
+            'GROUP_VERIFICATION_CONTRADICTION',
+            'Only an EXCHANGE_ISSUED_NOTICE item may set establishesBseGroupB: true'
+          );
+        }
+        anyEstablishesGroup = true;
+      }
+    }
+    if (isPrimaryNoticeRoute && exchangeNoticeEvidenceIds.size === 0) {
+      fail('acceptedEvidence', 'PRIMARY_NOTICE_REQUIRED', 'Primary notice route requires at least one EXCHANGE_ISSUED_NOTICE evidence item');
+    }
+    if (grp && grp.verified !== anyEstablishesGroup) {
+      fail(
+        'historicalGroupOnListingDate.verified',
+        'GROUP_VERIFICATION_CONTRADICTION',
+        'historicalGroupOnListingDate.verified contradicts acceptedEvidence.establishesBseGroupB flags'
+      );
+    }
+    if (grp && grp.verified && grp.verifiedByEvidenceId !== undefined && !exchangeNoticeEvidenceIds.has(grp.verifiedByEvidenceId)) {
+      fail(
+        'historicalGroupOnListingDate.verifiedByEvidenceId',
+        'GROUP_VERIFICATION_CONTRADICTION',
+        'verifiedByEvidenceId must reference a custodied EXCHANGE_ISSUED_NOTICE evidence item'
+      );
+    }
+  }
+
+  const seenLimCodes = new Set<string>();
+  if (!Array.isArray(record.mandatoryProvenanceLimitations)) {
+    fail('mandatoryProvenanceLimitations', 'MISSING_MANDATORY_LIMITATION', 'mandatoryProvenanceLimitations must be an array');
+  } else {
+    for (let i = 0; i < record.mandatoryProvenanceLimitations.length; i += 1) {
+      const lim = record.mandatoryProvenanceLimitations[i];
+      if (!lim.code?.trim() || seenLimCodes.has(lim.code)) {
+        fail(`mandatoryProvenanceLimitations[${i}].code`, 'STRUCTURAL_MALFORMATION', `Duplicate or blank limitation code: ${String(lim.code)}`);
+      } else {
+        seenLimCodes.add(lim.code);
+      }
+      if (!lim.statement?.trim()) {
+        fail(`mandatoryProvenanceLimitations[${i}].statement`, 'MISSING_MANDATORY_LIMITATION', 'Limitation statement must be non-empty');
+      }
+    }
+    const requiredLimCodes = isPrimaryNoticeRoute
+      ? MANDATORY_BSE_EXCHANGE_NOTICE_RETAINED_LIMITATION_CODES
+      : MANDATORY_BSE_LISTING_DATE_OPTION2_LIMITATION_CODES;
+    for (const requiredCode of requiredLimCodes) {
+      if (!seenLimCodes.has(requiredCode)) {
+        fail(
+          'mandatoryProvenanceLimitations',
+          'MISSING_MANDATORY_LIMITATION',
+          `Missing mandatory provenance limitation code: ${requiredCode}`
+        );
+      }
+    }
+  }
+
+  if (record.symbolDiscrepancy === undefined) {
+    fail(
+      'symbolDiscrepancy',
+      'MISSING_SYMBOL_DISCREPANCY',
+      'symbolDiscrepancy must be explicitly recorded to preserve the conflicting FY24 Annual Report label'
+    );
+  } else {
+    const disc = record.symbolDiscrepancy;
+    if (!disc.pinnedBseMasterSecurityId?.trim() || !disc.conflictingFilingLabel?.trim() || !disc.note?.trim()) {
+      fail('symbolDiscrepancy', 'MISSING_PROVENANCE', 'symbolDiscrepancy must specify pinnedBseMasterSecurityId, conflictingFilingLabel, and note');
+    }
+    if (disc.pinnedBseMasterSecurityId !== record.pinnedMasterSecurityId) {
+      fail('symbolDiscrepancy.pinnedBseMasterSecurityId', 'SYMBOL_DISCREPANCY_MISMATCH', 'pinnedBseMasterSecurityId disagrees with parent record');
+    }
+    if (!Number.isInteger(disc.filingPdfPage) || disc.filingPdfPage <= 0 || !Number.isInteger(disc.filingPrintedPage) || disc.filingPrintedPage <= 0) {
+      fail('symbolDiscrepancy.filingPdfPage', 'STRUCTURAL_MALFORMATION', 'symbolDiscrepancy page numbers must be positive integers');
+    }
+    if (isOption2Only && disc.resolved !== false) {
+      fail(
+        'symbolDiscrepancy.resolved',
+        'SYMBOL_DISCREPANCY_SILENTLY_RESOLVED',
+        'symbolDiscrepancy.resolved must remain false under Option-2-only; do not silently resolve conflicting filing labels without an exchange-issued notice'
+      );
+    }
+    if (isPrimaryNoticeRoute && disc.resolved === true) {
+      if (
+        !disc.resolvedByEvidenceId ||
+        !exchangeNoticeEvidenceIds.has(disc.resolvedByEvidenceId) ||
+        disc.resolvedValue !== record.pinnedMasterSecurityId
+      ) {
+        fail(
+          'symbolDiscrepancy.resolved',
+          'SYMBOL_DISCREPANCY_SILENTLY_RESOLVED',
+          'symbolDiscrepancy resolution requires resolvedByEvidenceId pointing to an EXCHANGE_ISSUED_NOTICE item and resolvedValue matching pinnedMasterSecurityId'
+        );
+      }
+    }
+  }
+
+  if (!Array.isArray(record.doesNotAuthorize) || record.doesNotAuthorize.length === 0 || record.doesNotAuthorize.some((s) => typeof s !== 'string' || !s.trim())) {
+    fail('doesNotAuthorize', 'MISSING_SCOPE_GUARD', 'doesNotAuthorize must list at least one explicit non-authorization guard');
   }
 
   const isValid = errors.length === 0;

@@ -58,6 +58,10 @@ import { createHash } from 'node:crypto';
 
 import {
   IRR_CANONICAL_SECTOR_NAMES,
+  MANDATORY_BSE_EXCHANGE_NOTICE_RETAINED_LIMITATION_CODES,
+  MANDATORY_BSE_LISTING_DATE_OPTION2_LIMITATION_CODES,
+  W12_OWNER_EVIDENCE_ACCEPTANCE_SCHEMA_VERSION,
+  isValidIsoCalendarDate,
   type IrrCanonicalSectorName,
 } from '../contracts/d05_security_master.js';
 import type { GovernedSourceRevision, SecurityMasterEntity } from './security_master.js';
@@ -75,6 +79,15 @@ export type IrrIdentityExportMappingVersion = (typeof SUPPORTED_IRR_IDENTITY_EXP
 export const ISSUER_KEY_SUPPLEMENT_SCHEMA = 'IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1' as const;
 export const SECTOR_MAPPING_SUPPLEMENT_SCHEMA = 'IPD_IRR_SECTOR_MAPPING_SUPPLEMENT_V1' as const;
 export const LISTING_VARIANT_SUPPLEMENT_SCHEMA = 'IPD_IRR_LISTING_VARIANT_SUPPLEMENT_V1' as const;
+export const BSE_LISTING_DATE_EVIDENCE_SCHEMA = W12_OWNER_EVIDENCE_ACCEPTANCE_SCHEMA_VERSION;
+
+export const BSE_EMISSION_BLOCKER_CODES = Object.freeze([
+  'IRR_CLOSED_LISTING_SERIES',
+  'HISTORICAL_BSE_GROUP_B_UNVERIFIED',
+  'BSE_SYMBOL_CONVENTION_UNDECIDED',
+  'BSE_LISTING_EMISSION_NOT_AUTHORIZED',
+] as const);
+export type BseEmissionBlockerCode = (typeof BSE_EMISSION_BLOCKER_CODES)[number];
 
 export type IrrIdentityDeliveryScope = 'FULL_UNIVERSE' | 'PORTFOLIO_SUBSET';
 
@@ -362,6 +375,26 @@ export interface ListingVariantSupplementInput {
   readonly entries?: unknown;
 }
 
+/**
+ * Optional, owner-accepted BSE listing-date evidence record (`IPD-IRR-IDENTITY-EXPORT-MAPPING-2`
+ * only), consuming the canonical `IPD_W12_OWNER_EVIDENCE_ACCEPTANCE_V1` artifact directly without
+ * duplicating governance or evidence files. Validated fail-closed and recorded in export report
+ * provenance (`inputs.bseListingDateEvidence`, `coverage.listings.bse.withAcceptedListingDate`).
+ * Does NOT emit BSE listings (`bse.exported` remains `0`) and does NOT retire NSE `seriesVariants`.
+ */
+export interface BseListingDateEvidenceInput {
+  /** SHA-256 of the acceptance-record JSON file bytes, computed by the caller. */
+  readonly sha256: string;
+  readonly schemaVersion?: unknown;
+  readonly documentId?: unknown;
+  readonly status?: unknown;
+  readonly acceptedOption?: unknown;
+  readonly subject?: unknown;
+  readonly acceptedDecision?: unknown;
+  readonly acceptedEvidence?: unknown;
+  readonly mandatoryProvenanceLimitations?: unknown;
+}
+
 export interface IrrIdentityExportInput {
   readonly masterEntities: ReadonlyArray<SecurityMasterEntity>;
   readonly masterRevision: Readonly<GovernedSourceRevision>;
@@ -378,6 +411,13 @@ export interface IrrIdentityExportInput {
   readonly sectorMappingSupplement?: SectorMappingSupplementInput | null;
   /** Governed listing broker-series-variant supplement. Allowed only with `IPD-IRR-IDENTITY-EXPORT-MAPPING-2`. */
   readonly listingVariantSupplement?: ListingVariantSupplementInput | null;
+  /**
+   * Optional owner-accepted BSE listing-date evidence records (`IPD_W12_OWNER_EVIDENCE_ACCEPTANCE_V1`).
+   * Allowed only with `IPD-IRR-IDENTITY-EXPORT-MAPPING-2`. Records provenance and preserved
+   * limitations in `provisioning-report.json` while keeping BSE emission at `0` and emitted
+   * identity files byte-identical.
+   */
+  readonly bseListingDateEvidence?: ReadonlyArray<BseListingDateEvidenceInput> | null;
   /**
    * Delivery scope (`IPD-IRR-IDENTITY-EXPORT-MAPPING-2` only when `'PORTFOLIO_SUBSET'`).
    * - `'FULL_UNIVERSE'` (default): exports all exportable D05 active NSE series-EQ records (2,388).
@@ -465,6 +505,11 @@ export type RefusalCode =
   | 'LISTING_VARIANT_SUPPLEMENT_DUPLICATE_ISIN'
   | 'LISTING_VARIANT_SUPPLEMENT_ISIN_NOT_EXPORTED'
   | 'LISTING_VARIANT_SUPPLEMENT_LISTING_MISMATCH'
+  | 'BSE_LISTING_DATE_EVIDENCE_MALFORMED'
+  | 'BSE_LISTING_DATE_EVIDENCE_INVALID'
+  | 'BSE_LISTING_DATE_EVIDENCE_DUPLICATE_ISIN'
+  | 'BSE_LISTING_DATE_EVIDENCE_ISIN_NOT_EXPORTED'
+  | 'BSE_LISTING_DATE_EVIDENCE_MASTER_MISMATCH'
   | 'REQUIRED_ISIN_INVALID'
   | 'ACKNOWLEDGEMENT_INVALID'
   | 'OUTPUT_INVARIANT_VIOLATION';
@@ -701,6 +746,28 @@ export interface IrrIdentityExportReport {
       readonly sourceLabel: string | null;
       readonly entries: number;
     };
+    /** Present on `IPD-IRR-IDENTITY-EXPORT-MAPPING-2` runs when BSE listing-date acceptance evidence is supplied (omitted otherwise for byte compatibility). */
+    readonly bseListingDateEvidence?: {
+      readonly supplied: true;
+      readonly count: number;
+      readonly records: ReadonlyArray<{
+        readonly documentId: string;
+        readonly sha256: string;
+        readonly isin: string;
+        readonly bseScripCode: string;
+        readonly cin: string;
+        readonly acceptedDate: string;
+        readonly acceptedOption: string;
+        readonly primaryExchangeNoticeNo?: string;
+        readonly admissionDayBseGroupRaw?: string;
+        readonly evidencePdfSha256s: ReadonlyArray<string>;
+        readonly preservedLimitationCodes: ReadonlyArray<string>;
+        readonly symbolDiscrepancyResolved: boolean;
+        readonly historicalGroupBVerified: boolean;
+        readonly exchangeNoticeRetrieved: boolean;
+        readonly bseEmissionBlockedBy: ReadonlyArray<BseEmissionBlockerCode>;
+      }>;
+    };
     /** Present on `IPD-IRR-IDENTITY-EXPORT-MAPPING-2` runs only (omitted on Mapping 1 for byte compatibility). */
     readonly deliveryScope?:
       | { readonly mode: 'FULL_UNIVERSE' }
@@ -752,7 +819,14 @@ export interface IrrIdentityExportReport {
         /** Present on Mapping-2 runs when a listing-variant supplement is supplied. */
         readonly withSeriesVariants?: number;
       };
-      readonly bse: { readonly inMaster: number; readonly exported: 0; readonly inScope?: number; readonly nseOnlyInScope?: number };
+      readonly bse: {
+        readonly inMaster: number;
+        readonly exported: 0;
+        readonly inScope?: number;
+        readonly nseOnlyInScope?: number;
+        /** Present on Mapping-2 runs when BSE listing-date acceptance evidence is supplied. */
+        readonly withAcceptedListingDate?: number;
+      };
     };
     readonly corporateActions: { readonly exported: 0 };
     readonly masterFieldsNotExported: {
@@ -1304,6 +1378,372 @@ function parseListingVariantSupplement(
   return { byIsin, sourceLabel: asTrimmedString(input.sourceLabel), entries: byIsin.size };
 }
 
+interface ParsedBseListingDateEvidenceRecord {
+  readonly documentId: string;
+  readonly sha256: string;
+  readonly isin: string;
+  readonly bseScripCode: string;
+  readonly cin: string;
+  readonly acceptedDate: string;
+  readonly acceptedOption: string;
+  readonly primaryExchangeNoticeNo?: string;
+  readonly admissionDayBseGroupRaw?: string;
+  readonly evidencePdfSha256s: ReadonlyArray<string>;
+  readonly preservedLimitationCodes: ReadonlyArray<string>;
+  readonly symbolDiscrepancyResolved: boolean;
+  readonly historicalGroupBVerified: boolean;
+  readonly exchangeNoticeRetrieved: boolean;
+  readonly bseEmissionBlockedBy: ReadonlyArray<BseEmissionBlockerCode>;
+}
+
+const BSE_SCRIP_CODE_PATTERN = /^\d{6}$/;
+
+function asObjectRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function parseBseListingDateEvidence(
+  inputs: ReadonlyArray<BseListingDateEvidenceInput>,
+  refusals: Refusal[],
+): ReadonlyArray<ParsedBseListingDateEvidenceRecord> | null {
+  if (!Array.isArray(inputs) || inputs.length === 0) {
+    refusals.push({
+      code: 'BSE_LISTING_DATE_EVIDENCE_MALFORMED',
+      detail: 'bseListingDateEvidence must be a non-empty array when supplied',
+    });
+    return null;
+  }
+
+  let failed = false;
+  const seenIsins = new Set<string>();
+  const parsed: ParsedBseListingDateEvidenceRecord[] = [];
+
+  inputs.forEach((raw, index) => {
+    const rec = asObjectRecord(raw);
+    if (rec === null) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_MALFORMED',
+        detail: `bseListingDateEvidence[${index}] must be an object`,
+      });
+      failed = true;
+      return;
+    }
+    if (typeof rec.sha256 !== 'string' || !SHA256_PATTERN.test(rec.sha256)) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_MALFORMED',
+        detail: `bseListingDateEvidence[${index}] must carry a 64-character lowercase hex file sha256`,
+      });
+      failed = true;
+      return;
+    }
+    if (rec.schemaVersion !== BSE_LISTING_DATE_EVIDENCE_SCHEMA) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_MALFORMED',
+        detail: `bseListingDateEvidence[${index}] schemaVersion must be ${BSE_LISTING_DATE_EVIDENCE_SCHEMA}`,
+      });
+      failed = true;
+      return;
+    }
+    const documentId = asTrimmedString(rec.documentId);
+    if (documentId === null) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_MALFORMED',
+        detail: `bseListingDateEvidence[${index}] requires a non-empty documentId`,
+      });
+      failed = true;
+      return;
+    }
+    if (rec.status !== 'ACCEPTED_EVIDENCE_ROUTE_ONLY') {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] status must be ACCEPTED_EVIDENCE_ROUTE_ONLY`,
+      });
+      failed = true;
+      return;
+    }
+    const isOption2Only = rec.acceptedOption === 'OPTION_2_ISSUER_STATUTORY_FILINGS';
+    const isPrimaryNoticeRoute =
+      rec.acceptedOption === 'EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION';
+    if (!isOption2Only && !isPrimaryNoticeRoute) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] acceptedOption must be OPTION_2_ISSUER_STATUTORY_FILINGS or EXCHANGE_ISSUED_LISTING_NOTICE_PRIMARY_WITH_OPTION_2_CORROBORATION`,
+      });
+      failed = true;
+      return;
+    }
+
+    const subject = asObjectRecord(rec.subject);
+    const decision = asObjectRecord(rec.acceptedDecision);
+    if (subject === null || decision === null) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_MALFORMED',
+        detail: `bseListingDateEvidence[${index}] requires subject and acceptedDecision objects`,
+      });
+      failed = true;
+      return;
+    }
+
+    const isin = subject.isin;
+    if (!isValidIsin(isin) || !isin.startsWith('IN')) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] subject.isin is invalid`,
+      });
+      failed = true;
+      return;
+    }
+    if (seenIsins.has(isin)) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_DUPLICATE_ISIN',
+        detail: `bseListingDateEvidence contains duplicate record for ISIN ${isin}`,
+      });
+      failed = true;
+      return;
+    }
+    seenIsins.add(isin);
+
+    const bseScripCode = subject.bseScripCode;
+    if (typeof bseScripCode !== 'string' || !BSE_SCRIP_CODE_PATTERN.test(bseScripCode)) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] subject.bseScripCode must be a 6-digit BSE code`,
+      });
+      failed = true;
+      return;
+    }
+    const cin = subject.cin;
+    if (!isStructurallyValidCin(cin)) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] subject.cin is not a valid MCA CIN`,
+      });
+      failed = true;
+      return;
+    }
+
+    const disc = asObjectRecord(subject.bseSecurityIdDiscrepancyPreserved);
+    const pinnedSecId = disc === null ? null : asTrimmedString(disc.pinnedBseMasterSecurityId);
+    if (
+      disc === null ||
+      pinnedSecId === null ||
+      asTrimmedString(disc.annualReportFy24BseStockCodeLabel) === null ||
+      typeof disc.resolved !== 'boolean'
+    ) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] must explicitly preserve BSE stock-code discrepancy record`,
+      });
+      failed = true;
+      return;
+    }
+    if (isOption2Only && disc.resolved !== false) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] must explicitly preserve unresolved BSE stock-code discrepancy (resolved: false) under Option-2-only`,
+      });
+      failed = true;
+      return;
+    }
+
+    if (decision.attribute !== 'bseListingDate') {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] acceptedDecision.attribute must be bseListingDate`,
+      });
+      failed = true;
+      return;
+    }
+    if (!isValidIsoCalendarDate(decision.acceptedDate)) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] acceptedDecision.acceptedDate must be a valid YYYY-MM-DD calendar date`,
+      });
+      failed = true;
+      return;
+    }
+    if (decision.nseDateSubstituted !== false) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] acceptedDecision.nseDateSubstituted must be false`,
+      });
+      failed = true;
+      return;
+    }
+
+    let primaryExchangeNoticeNo: string | undefined;
+    let admissionDayBseGroupRaw: string | undefined;
+    if (isPrimaryNoticeRoute) {
+      const notice = asObjectRecord(rec.primaryExchangeNotice);
+      const noticeNo = notice === null ? null : asTrimmedString(notice.noticeNo);
+      const rawGroup = typeof decision.admissionDayBseGroupRaw === 'string' && decision.admissionDayBseGroupRaw.trim().length > 0
+        ? decision.admissionDayBseGroupRaw
+        : null;
+      if (
+        notice === null ||
+        noticeNo === null ||
+        typeof notice.sha256 !== 'string' ||
+        !SHA256_PATTERN.test(notice.sha256) ||
+        decision.admissionDayBseGroupVerified !== true ||
+        rawGroup === null
+      ) {
+        refusals.push({
+          code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+          detail: `bseListingDateEvidence[${index}] primary notice route requires primaryExchangeNotice (noticeNo, sha256) and verified admissionDayBseGroupRaw`,
+        });
+        failed = true;
+        return;
+      }
+      primaryExchangeNoticeNo = noticeNo;
+      admissionDayBseGroupRaw = rawGroup;
+    }
+
+    if (!Array.isArray(rec.acceptedEvidence) || rec.acceptedEvidence.length === 0) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] acceptedEvidence must be a non-empty array`,
+      });
+      failed = true;
+      return;
+    }
+    const evidenceHashes: string[] = [];
+    const exchangeNoticeIds = new Set<string>();
+    let anyEstablishesGroup = false;
+    for (let evIdx = 0; evIdx < rec.acceptedEvidence.length; evIdx += 1) {
+      const ev = asObjectRecord(rec.acceptedEvidence[evIdx]);
+      const evId = ev === null ? null : asTrimmedString(ev.id);
+      if (
+        ev === null ||
+        evId === null ||
+        asTrimmedString(ev.filename) === null ||
+        asTrimmedString(ev.custodyPath) === null ||
+        typeof ev.sha256 !== 'string' ||
+        !SHA256_PATTERN.test(ev.sha256) ||
+        typeof ev.byteLength !== 'number' ||
+        !Number.isInteger(ev.byteLength) ||
+        ev.byteLength <= 0 ||
+        typeof ev.establishesBseGroupB !== 'boolean'
+      ) {
+        refusals.push({
+          code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+          detail: `bseListingDateEvidence[${index}].acceptedEvidence[${evIdx}] is malformed`,
+        });
+        failed = true;
+        return;
+      }
+      if (isOption2Only && ev.establishesBseGroupB !== false) {
+        refusals.push({
+          code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+          detail: `bseListingDateEvidence[${index}].acceptedEvidence[${evIdx}] contradicts unverified Group B under Option-2-only`,
+        });
+        failed = true;
+        return;
+      }
+      if (ev.origin === 'EXCHANGE_ISSUED_NOTICE') {
+        exchangeNoticeIds.add(evId);
+      } else if (ev.establishesBseGroupB) {
+        refusals.push({
+          code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+          detail: `bseListingDateEvidence[${index}].acceptedEvidence[${evIdx}] only EXCHANGE_ISSUED_NOTICE may establish BSE Group B`,
+        });
+        failed = true;
+        return;
+      }
+      if (ev.establishesBseGroupB) anyEstablishesGroup = true;
+      evidenceHashes.push(ev.sha256);
+    }
+    if (isPrimaryNoticeRoute && (exchangeNoticeIds.size === 0 || !anyEstablishesGroup)) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] primary notice route requires an EXCHANGE_ISSUED_NOTICE item establishing BSE Group B`,
+      });
+      failed = true;
+      return;
+    }
+    if (
+      isPrimaryNoticeRoute &&
+      disc.resolved === true &&
+      (typeof disc.resolvedByEvidenceId !== 'string' ||
+        !exchangeNoticeIds.has(disc.resolvedByEvidenceId) ||
+        disc.resolvedValue !== pinnedSecId)
+    ) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] discrepancy resolution must reference a custodied EXCHANGE_ISSUED_NOTICE item and match pinnedBseMasterSecurityId`,
+      });
+      failed = true;
+      return;
+    }
+
+    if (!Array.isArray(rec.mandatoryProvenanceLimitations)) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+        detail: `bseListingDateEvidence[${index}] mandatoryProvenanceLimitations must be an array`,
+      });
+      failed = true;
+      return;
+    }
+    const limCodes: string[] = [];
+    const seenCodes = new Set<string>();
+    for (let limIdx = 0; limIdx < rec.mandatoryProvenanceLimitations.length; limIdx += 1) {
+      const lim = asObjectRecord(rec.mandatoryProvenanceLimitations[limIdx]);
+      const code = lim === null ? null : asTrimmedString(lim.code);
+      const statement = lim === null ? null : asTrimmedString(lim.statement);
+      if (code === null || statement === null || seenCodes.has(code)) {
+        refusals.push({
+          code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+          detail: `bseListingDateEvidence[${index}].mandatoryProvenanceLimitations[${limIdx}] must carry a unique code and non-empty statement`,
+        });
+        failed = true;
+        return;
+      }
+      seenCodes.add(code);
+      limCodes.push(code);
+    }
+    const requiredLimCodes = isPrimaryNoticeRoute
+      ? MANDATORY_BSE_EXCHANGE_NOTICE_RETAINED_LIMITATION_CODES
+      : MANDATORY_BSE_LISTING_DATE_OPTION2_LIMITATION_CODES;
+    for (const requiredCode of requiredLimCodes) {
+      if (!seenCodes.has(requiredCode)) {
+        refusals.push({
+          code: 'BSE_LISTING_DATE_EVIDENCE_INVALID',
+          detail: `bseListingDateEvidence[${index}] is missing mandatory provenance limitation code ${requiredCode}`,
+        });
+        failed = true;
+        return;
+      }
+    }
+
+    const blockers: BseEmissionBlockerCode[] = isPrimaryNoticeRoute
+      ? BSE_EMISSION_BLOCKER_CODES.filter((c) => c !== 'HISTORICAL_BSE_GROUP_B_UNVERIFIED')
+      : [...BSE_EMISSION_BLOCKER_CODES];
+
+    parsed.push({
+      documentId,
+      sha256: rec.sha256,
+      isin,
+      bseScripCode,
+      cin,
+      acceptedDate: decision.acceptedDate,
+      acceptedOption: rec.acceptedOption as string,
+      ...(primaryExchangeNoticeNo !== undefined ? { primaryExchangeNoticeNo } : {}),
+      ...(admissionDayBseGroupRaw !== undefined ? { admissionDayBseGroupRaw } : {}),
+      evidencePdfSha256s: evidenceHashes.sort(byCodeUnit),
+      preservedLimitationCodes: limCodes.sort(byCodeUnit),
+      symbolDiscrepancyResolved: disc.resolved,
+      historicalGroupBVerified: anyEstablishesGroup,
+      exchangeNoticeRetrieved: isPrimaryNoticeRoute,
+      bseEmissionBlockedBy: blockers,
+    });
+  });
+
+  if (failed) return null;
+  parsed.sort((a, b) => byCodeUnit(a.isin, b.isin) || byCodeUnit(a.documentId, b.documentId));
+  return parsed;
+}
+
 /* ------------------------------------------------------------------------------------------ *
  * Serialisation
  * ------------------------------------------------------------------------------------------ */
@@ -1615,6 +2055,7 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
   const deliveryScope: IrrIdentityDeliveryScope = input.deliveryScope ?? 'FULL_UNIVERSE';
   const hasSectorSupplement = input.sectorMappingSupplement !== undefined && input.sectorMappingSupplement !== null;
   const hasListingVariantSupplement = input.listingVariantSupplement !== undefined && input.listingVariantSupplement !== null;
+  const hasBseListingDateEvidence = input.bseListingDateEvidence !== undefined && input.bseListingDateEvidence !== null;
   const hasScopeIsins = input.scopeIsins !== undefined && input.scopeIsins !== null;
   if (mappingSupported && !isMapping2) {
     if (hasSectorSupplement) {
@@ -1627,6 +2068,12 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
       refusals.push({
         code: 'MAPPING_2_REQUIRED',
         detail: `listingVariantSupplement requires mappingVersion ${IRR_IDENTITY_EXPORT_MAPPING_2_VERSION}`,
+      });
+    }
+    if (hasBseListingDateEvidence) {
+      refusals.push({
+        code: 'MAPPING_2_REQUIRED',
+        detail: `bseListingDateEvidence requires mappingVersion ${IRR_IDENTITY_EXPORT_MAPPING_2_VERSION}`,
       });
     }
     if (deliveryScope !== 'FULL_UNIVERSE' || hasScopeIsins) {
@@ -1790,6 +2237,20 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
     }
   }
 
+  /* ---- BSE listing-date acceptance evidence (Mapping 2 only; omitted from report when not supplied) ---- */
+  let bseListingDateEvidence: ReadonlyArray<ParsedBseListingDateEvidenceRecord> | null = null;
+  let bseListingDateEvidenceInput: IrrIdentityExportReport['inputs']['bseListingDateEvidence'];
+  if (isMapping2 && hasBseListingDateEvidence) {
+    bseListingDateEvidence = parseBseListingDateEvidence(input.bseListingDateEvidence!, refusals);
+    if (bseListingDateEvidence !== null) {
+      bseListingDateEvidenceInput = {
+        supplied: true,
+        count: bseListingDateEvidence.length,
+        records: bseListingDateEvidence,
+      };
+    }
+  }
+
   /* ---- classification (always over the entire P04 master before any scope projection) ---- */
   const candidates = classifyMaster(masterEntities, p7NseSeriesByIsin);
   const exportable = candidates.filter((candidate) => candidate.reasons.size === 0);
@@ -1910,6 +2371,40 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
       refusals.push({
         code: 'LISTING_VARIANT_SUPPLEMENT_ISIN_NOT_EXPORTED',
         detail: `${strayVariants.length} listing-variant entr${strayVariants.length === 1 ? 'y names' : 'ies name'} an ISIN that is not an exported master record`,
+      });
+    }
+  }
+
+  if (bseListingDateEvidence !== null) {
+    const selectedByIsin = new Map(selected.map((candidate) => [candidate.isin, candidate]));
+    const strayBseEvidence: string[] = [];
+    for (const evRec of bseListingDateEvidence) {
+      const candidate = selectedByIsin.get(evRec.isin);
+      if (candidate === undefined) {
+        strayBseEvidence.push(evRec.isin);
+        continue;
+      }
+      const bseListings = (candidate.entity.listings ?? []).filter((l) => l.exchange === 'BSE');
+      if (bseListings.length !== 1 || bseListings[0]!.scripCode !== evRec.bseScripCode) {
+        refusals.push({
+          code: 'BSE_LISTING_DATE_EVIDENCE_MASTER_MISMATCH',
+          detail: `bseListingDateEvidence for ${evRec.isin} expects BSE scripCode ${evRec.bseScripCode}, which does not uniquely match the master record`,
+        });
+      }
+      if (supplement !== null) {
+        const suppCin = supplement.cinByIsin.get(evRec.isin);
+        if (suppCin !== undefined && suppCin !== evRec.cin) {
+          refusals.push({
+            code: 'BSE_LISTING_DATE_EVIDENCE_MASTER_MISMATCH',
+            detail: `bseListingDateEvidence CIN ${evRec.cin} for ${evRec.isin} disagrees with issuerKeySupplement CIN ${suppCin}`,
+          });
+        }
+      }
+    }
+    if (strayBseEvidence.length > 0) {
+      refusals.push({
+        code: 'BSE_LISTING_DATE_EVIDENCE_ISIN_NOT_EXPORTED',
+        detail: `${strayBseEvidence.length} BSE listing-date evidence record${strayBseEvidence.length === 1 ? ' names' : 's name'} an ISIN that is not an exported master record`,
       });
     }
   }
@@ -2117,6 +2612,7 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
         ? {
             sectorMappingSupplement: sectorSupplementInput,
             ...(listingVariantSupplementInput === undefined ? {} : { listingVariantSupplement: listingVariantSupplementInput }),
+            ...(bseListingDateEvidenceInput === undefined ? {} : { bseListingDateEvidence: bseListingDateEvidenceInput }),
             deliveryScope: deliveryScopeInput,
           }
         : {}),
@@ -2173,7 +2669,15 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
             }
           : { inMaster: nseInMaster, exported: exportedCount },
         bse: isMapping2
-          ? { inMaster: bseInMaster, inScope: bseInScope, nseOnlyInScope: selected.length - bseInScope, exported: 0 }
+          ? {
+              inMaster: bseInMaster,
+              inScope: bseInScope,
+              nseOnlyInScope: selected.length - bseInScope,
+              exported: 0,
+              ...(bseListingDateEvidenceInput === undefined
+                ? {}
+                : { withAcceptedListingDate: produced ? bseListingDateEvidenceInput.count : 0 }),
+            }
           : { inMaster: bseInMaster, exported: 0 },
       },
       corporateActions: { exported: 0 },

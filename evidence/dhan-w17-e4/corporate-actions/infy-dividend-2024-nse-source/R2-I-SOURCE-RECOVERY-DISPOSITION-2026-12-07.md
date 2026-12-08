@@ -1,8 +1,23 @@
 # R2-I source-recovery disposition — 2026-12-07
 
-**Outcome: partially recovered records, not the legacy ZIP bytes or original transport records.** Both **2024-05-30 and 2024-05-31** remain unresolved. The current retained ZIPs are verified as local Git donor bytes, not as original NSE response bytes. Their digests conflict with related legacy reports. Neither a cause nor archive content equivalence has been established. The search is bounded; this is not proof the old files never existed or are absent from inaccessible storage. R2-I remains **OPEN** and overall **NOT_VENDOR_QUALIFIED**. No vendor requests, qualification runs, production or governance changes were made.
+**Later status clarification:** the earlier archive label below is historical and superseded by `ARCHIVE_INTEGRITY_VERIFIED_ARTIFACT_CONTENT_MATCH_INDEPENDENCE_AND_TRANSPORT_UNVERIFIED`. See the [current review](INFY-PIT-COVERAGE-AND-INDEPENDENCE-REVIEW-2026-12-07.md); the facts and original wording below are preserved.
 
-## Recovered handoff and provenance
+**Updated outcome:** both original D114-reported ZIPs for **2024-05-30 and 2024-05-31** were subsequently recovered and published at `6aa744488f70539c29568d6c87f410e9ab301392` under `legacy-d114-original/`. Their independently recomputed ZIP hashes match the related legacy report claims. Both complete extracted CSVs are byte-identical to the previously retained CSVs and replacements. The ZIPs themselves differ only at four bytes per date: local-header and central-directory DOS time fields. The cause and independent NSE transport provenance remain unverified. R2-I remains **OPEN** and overall **NOT_VENDOR_QUALIFIED**; no vendor request, qualification run, production or governance change was made.
+
+## Recovery and comparison addendum
+
+Current bounded disposition: **`ARCHIVE_INTEGRITY_VERIFIED_CROSS_SOURCE_CORROBORATED_TRANSPORT_UNVERIFIED`**. The [four-gate evidence record](R2-I-FOUR-GATE-EVIDENCE-2026-12-07.md) defines corroboration as an independently performed comparison of separately published retained artifacts, not proof of independent acquisition or NSE transport. The separate UDiFF reports corroborate row counts only; their bytes and INFY rows have not been independently verified.
+
+| Date | Recovered ZIP SHA-256 (recomputed) | Replacement ZIP SHA-256 (recomputed) | Recovered / replacement member DOS time (unzoned) | Differing byte offsets (zero-based) |
+|---|---|---|---|---|
+| 2024-05-30 | `4e479a58c50eb2777a913f9906dc2e0896c2470b2421eaa2d75ea2b208fd8694` | `97ee6510f373236eaf2e71c251549a5f19bd8a285cfb8cd7d32ecf7537eb07ab` | 17:31:50 / 17:32:22 | 10, 11, 102427, 102428 |
+| 2024-05-31 | `2cc3819eac5f1dafa13c2eeccd90167815370c41856093f7505c3a6292e2d4be` | `485b460621f7af3733a2ea22b296fbd1597d462fdc75a08c4e4bad30a3dfaf1e` | 17:31:54 / 17:32:20 | 10, 11, 103499, 103500 |
+
+Recovered ZIPs pass CRC and the single expected member check; the extracted CSV byte hashes are `4e5a44471ab3d9558778c162a22f6b1910e291fde5cff52973df806f70ca21b8` and `b19886a96cbbda5f28474bd681bf21753b8ee73638bab880904f3f2ee390e0dc`. Full CSV equality proves the complete INFY rows and all other member bytes are equal, not that the ZIP files or HTTP responses are identical. No inference is made about what caused the timestamp difference. The [reproducible audit](OFFLINE-SOURCE-AUDIT-2026-12-07.json) verifies the reported sizes, hashes, validation claims, row counts, metadata, offsets and complete target rows. The legacy URL, HTTP 200 and `evaluatedAt` are report claims; a Git commit, `evaluatedAt` or ZIP timestamp is not an independently verified retrieval instant. Independent transport headers/logs remain outstanding.
+
+The sections below are the **historical pre-recovery investigation record**. Statements there that the old ZIPs/rows were unavailable, that CSV equality was untested, and that archive recovery is the next step are superseded by this addendum; historical searches/results remain preserved as observations at that time. Current action, provider-basis and PIT gates are in the [tracker](R2-I-OFFLINE-EVIDENCE-TRACKER-2026-12-07.md) and [demonstration preparation](INFY-2024-PIT-AND-DEMONSTRATION-PREPARATION-2026-12-07.md).
+
+## Recovered handoff and provenance (historical)
 
 The 2026-09-20 D114 legacy handoff commit `4a95cd9b13d3863f1287cbc0fbee40e4b0e5bc6d` contains six report files in `evidence/d114-legacy/`, but no ZIPs there. The current copies of the four date-specific audit inputs (historical acquisition, SHA-256, integrity, schema reports) are byte-identical to that commit, rechecked with `git show` and SHA-256. Their hashes and all report claims are recorded in [the regenerated audit](OFFLINE-SOURCE-AUDIT-2026-12-07.json). They are related handoff records, not independent copies of the original files.
 
