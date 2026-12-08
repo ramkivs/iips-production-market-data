@@ -1,0 +1,492 @@
+{
+  "schema": "IPD_W12_D3_NSE_QUOTE_CUSTODY_V1",
+  "task": "W12 D3 — governed custody of operator-supplied NSE raw captures (2026-12-07)",
+  "generatedDate": "2026-12-07",
+  "scope": "Evidence custody and documentation only. No classification value, overlay byte, embedded TS overlay data, immutable D05 deposit, IRR mapping, frozen vocabulary or undecided row is modified by this bundle.",
+  "source": {
+    "archiveFile": "w12-d3-raw-captures.zip",
+    "archiveByteLength": 11132,
+    "archiveSha256": "d22424953ace22912d363e9fd330a50866dd46e5459998c94de531aaa7e9863f",
+    "captureSummaryFile": "capture-summary.json",
+    "captureSummaryByteLength": 9306,
+    "captureSummarySha256": "2cecdeb1081f441f291ac2351bf4795f97c863b8f94cd03cef5b13debb203cdd",
+    "endpoint": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi",
+    "endpointNote": "NSE get-quote page backend (GetQuoteApi with functionName=getSymbolData|getMetaData|getRegDetails). This is NOT the specified /api/quote-equity endpoint.",
+    "specifiedEndpoint": "/api/quote-equity",
+    "endpointMatchesSpecification": false,
+    "captureWindowUTC": {
+      "first": "2026-12-07T20:56:45Z",
+      "last": "2026-12-07T20:57:10Z"
+    },
+    "captureWindowSelfReported": true,
+    "nseLastUpdateTime": "07-Dec-2026 16:00:00",
+    "securityCount": 4
+  },
+  "captureMethod": {
+    "documented": false,
+    "sessionInitProcedure": "UNAVAILABLE",
+    "operatorAttestation": "UNAVAILABLE",
+    "httpStatus": "UNAVAILABLE",
+    "responseHeaders": "UNAVAILABLE",
+    "contentType": "UNAVAILABLE",
+    "procedureNote": "No session initialisation or request procedure was documented by the operator and no attestation was supplied. Recorded as UNAVAILABLE; nothing was inferred or invented."
+  },
+  "codebook": {
+    "source": "NSE Indices Industry Classification Structure",
+    "version": "July 2023",
+    "sha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+    "note": "NSE Indices Ltd. Industry Classification Structure (July 2023) is proprietary to NSE Indices Limited; prior consent is required for commercial use or redistribution."
+  },
+  "securities": [
+    {
+      "symbol": "ECOSMOBLTY",
+      "fqSymbol": "https://www.nseindia.in/get-quote/equity/ECOSMOBLTY/Ecos-(India)-Mobility-&-Hospitality-Limited",
+      "isin": "INE06HJ01020",
+      "captures": {
+        "getSymbolData": {
+          "file": "ECOSMOBLTY.getSymbolData.raw.json",
+          "byteLength": 2536,
+          "sha256": "e40f814ddd53b854812a874d8459e218f51888ffd62b9cca9c2681a9f481b3bb",
+          "capturedUTC": "2026-12-07T20:56:45Z"
+        },
+        "getMetaData": {
+          "file": "ECOSMOBLTY.getMetaData.raw.json",
+          "byteLength": 420,
+          "sha256": "c8b516de95c0c684ddb2e81c86951e4f1ddff1608079004af39841713f405483",
+          "capturedUTC": "2026-12-07T20:56:45Z"
+        },
+        "getRegDetails": {
+          "file": "ECOSMOBLTY.getRegDetails.raw.json",
+          "byteLength": 120,
+          "sha256": "5989798dde16215ce0d38b348635ba839bc2edf616393a4c793077b81b83d96e",
+          "capturedUTC": "2026-12-07T20:56:45Z"
+        }
+      },
+      "identityValidation": {
+        "symbol": "ECOSMOBLTY",
+        "isin": "INE06HJ01020",
+        "series": "EQ",
+        "marketType": "N",
+        "secStatus": "Listed",
+        "isSuspended": "Active",
+        "regDetailsStatus": "A",
+        "metaDataSymbol": "ECOSMOBLTY",
+        "metaDataIsin": "INE06HJ01020",
+        "consistentAcrossEndpoints": true,
+        "result": "PASS"
+      },
+      "captured": {
+        "macro": "Services",
+        "sector": "Services",
+        "industryInfo": "Transport Services",
+        "basicIndustry": "Road Transport",
+        "lastUpdateTime": "07-Dec-2026 16:00:00"
+      },
+      "codebook": {
+        "source": "NSE Indices Industry Classification Structure",
+        "version": "July 2023",
+        "sha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090102",
+          "name": "Transport Services"
+        },
+        "l4": {
+          "code": "IN090102004",
+          "name": "Road Transport"
+        }
+      },
+      "existingOverlay": {
+        "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+        "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090102",
+          "name": "Transport Services"
+        },
+        "l4": {
+          "code": "IN090102004",
+          "name": "Road Transport"
+        },
+        "ownerDecisionRef": "D3",
+        "status": "VERIFIED_OWNER_CONFIRMED_AND_NSE",
+        "irrSector": "UNCLASSIFIED",
+        "irrSectorStatus": "OWNER_APPROVED_UNCLASSIFIED"
+      },
+      "overlayAgreement": "MATCH",
+      "result": {
+        "integrity": "PASS",
+        "jsonValidity": "PASS",
+        "identity": "PASS",
+        "content": "CONFIRMED",
+        "attribution": "PARTIAL",
+        "provenance": "PARTIAL"
+      }
+    },
+    {
+      "symbol": "GATEWAY",
+      "fqSymbol": "https://www.nseindia.in/get-quote/equity/GATEWAY/Gateway-Distriparks-Limited",
+      "isin": "INE079J01017",
+      "captures": {
+        "getSymbolData": {
+          "file": "GATEWAY.getSymbolData.raw.json",
+          "byteLength": 2494,
+          "sha256": "6f8f7d8aa91d5867e01e2de713a3c75cd5057768e6b3fe83d2a8d840efc1c5f3",
+          "capturedUTC": "2026-12-07T20:56:53Z"
+        },
+        "getMetaData": {
+          "file": "GATEWAY.getMetaData.raw.json",
+          "byteLength": 397,
+          "sha256": "1b207dee3d6164211a1e4a6253ed915eefe411cc90527766740dd24db875fd2b",
+          "capturedUTC": "2026-12-07T20:56:53Z"
+        },
+        "getRegDetails": {
+          "file": "GATEWAY.getRegDetails.raw.json",
+          "byteLength": 117,
+          "sha256": "172462c2b73de8342df7e910a5e9d1047cb430a97e65df6dd8b382cc953814cd",
+          "capturedUTC": "2026-12-07T20:56:53Z"
+        }
+      },
+      "identityValidation": {
+        "symbol": "GATEWAY",
+        "isin": "INE079J01017",
+        "series": "EQ",
+        "marketType": "N",
+        "secStatus": "Listed",
+        "isSuspended": "Active",
+        "regDetailsStatus": "A",
+        "metaDataSymbol": "GATEWAY",
+        "metaDataIsin": "INE079J01017",
+        "consistentAcrossEndpoints": true,
+        "result": "PASS"
+      },
+      "captured": {
+        "macro": "Services",
+        "sector": "Services",
+        "industryInfo": "Transport Services",
+        "basicIndustry": "Logistics Solution Provider",
+        "lastUpdateTime": "07-Dec-2026 16:00:00"
+      },
+      "codebook": {
+        "source": "NSE Indices Industry Classification Structure",
+        "version": "July 2023",
+        "sha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090102",
+          "name": "Transport Services"
+        },
+        "l4": {
+          "code": "IN090102002",
+          "name": "Logistics Solution Provider"
+        }
+      },
+      "existingOverlay": {
+        "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+        "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090102",
+          "name": "Transport Services"
+        },
+        "l4": {
+          "code": "IN090102002",
+          "name": "Logistics Solution Provider"
+        },
+        "ownerDecisionRef": "D3",
+        "status": "VERIFIED_OWNER_CONFIRMED_AND_NSE",
+        "irrSector": "UNCLASSIFIED",
+        "irrSectorStatus": "OWNER_APPROVED_UNCLASSIFIED"
+      },
+      "overlayAgreement": "MATCH",
+      "result": {
+        "integrity": "PASS",
+        "jsonValidity": "PASS",
+        "identity": "PASS",
+        "content": "CONFIRMED",
+        "attribution": "PARTIAL",
+        "provenance": "PARTIAL"
+      }
+    },
+    {
+      "symbol": "GPPL",
+      "fqSymbol": "https://www.nseindia.in/get-quote/equity/GPPL/Gujarat-Pipavav-Port-Limited",
+      "isin": "INE517F01014",
+      "captures": {
+        "getSymbolData": {
+          "file": "GPPL.getSymbolData.raw.json",
+          "byteLength": 2739,
+          "sha256": "5de91d7e38b65ddd29f09c623c24bb75f81756c58c9454f3437309769882228a",
+          "capturedUTC": "2026-12-07T20:57:01Z"
+        },
+        "getMetaData": {
+          "file": "GPPL.getMetaData.raw.json",
+          "byteLength": 396,
+          "sha256": "cb8eb500d73b680fed6d7fa619b7ae9f9446e2e868bd94b96ac6a0d04061ac46",
+          "capturedUTC": "2026-12-07T20:57:01Z"
+        },
+        "getRegDetails": {
+          "file": "GPPL.getRegDetails.raw.json",
+          "byteLength": 114,
+          "sha256": "f9acbf9f46f5904ce89069d2911eff9b3f930f1b3ef78f52b034dd1f69a4d655",
+          "capturedUTC": "2026-12-07T20:57:01Z"
+        }
+      },
+      "identityValidation": {
+        "symbol": "GPPL",
+        "isin": "INE517F01014",
+        "series": "EQ",
+        "marketType": "N",
+        "secStatus": "Listed",
+        "isSuspended": "Active",
+        "regDetailsStatus": "A",
+        "metaDataSymbol": "GPPL",
+        "metaDataIsin": "INE517F01014",
+        "consistentAcrossEndpoints": true,
+        "result": "PASS"
+      },
+      "captured": {
+        "macro": "Services",
+        "sector": "Services",
+        "industryInfo": "Transport Infrastructure",
+        "basicIndustry": "Port & Port services",
+        "lastUpdateTime": "07-Dec-2026 16:00:00"
+      },
+      "codebook": {
+        "source": "NSE Indices Industry Classification Structure",
+        "version": "July 2023",
+        "sha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090103",
+          "name": "Transport Infrastructure"
+        },
+        "l4": {
+          "code": "IN090103002",
+          "name": "Port & Port services"
+        }
+      },
+      "existingOverlay": {
+        "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+        "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090103",
+          "name": "Transport Infrastructure"
+        },
+        "l4": {
+          "code": "IN090103002",
+          "name": "Port & Port services"
+        },
+        "ownerDecisionRef": "D3",
+        "status": "VERIFIED_OWNER_CONFIRMED_AND_NSE",
+        "irrSector": "UNCLASSIFIED",
+        "irrSectorStatus": "OWNER_APPROVED_UNCLASSIFIED"
+      },
+      "overlayAgreement": "MATCH",
+      "result": {
+        "integrity": "PASS",
+        "jsonValidity": "PASS",
+        "identity": "PASS",
+        "content": "CONFIRMED",
+        "attribution": "PARTIAL",
+        "provenance": "PARTIAL"
+      }
+    },
+    {
+      "symbol": "IGIL",
+      "fqSymbol": "https://www.nseindia.in/get-quote/equity/IGIL/International-Gemological-Institute-Limited",
+      "isin": "INE0Q9301021",
+      "captures": {
+        "getSymbolData": {
+          "file": "IGIL.getSymbolData.raw.json",
+          "byteLength": 2898,
+          "sha256": "a62ae0ef068028d337503d3b3a4409a4b24f17a6411a73a0123aef22b060ad58",
+          "capturedUTC": "2026-12-07T20:57:10Z"
+        },
+        "getMetaData": {
+          "file": "IGIL.getMetaData.raw.json",
+          "byteLength": 407,
+          "sha256": "39717ef1b8b7d31bd21ec2dc8351b33d562578ba75f237e6b125d3d55d36f72f",
+          "capturedUTC": "2026-12-07T20:57:09Z"
+        },
+        "getRegDetails": {
+          "file": "IGIL.getRegDetails.raw.json",
+          "byteLength": 175,
+          "sha256": "c2f087df3450b3a3d8329ebcc4384f9fd6836851913d6837c0ad43cbda9369e8",
+          "capturedUTC": "2026-12-07T20:57:10Z"
+        }
+      },
+      "identityValidation": {
+        "symbol": "IGIL",
+        "isin": "INE0Q9301021",
+        "series": "EQ",
+        "marketType": "N",
+        "secStatus": "Listed",
+        "isSuspended": "Active",
+        "regDetailsStatus": "A",
+        "metaDataSymbol": "IGIL",
+        "metaDataIsin": "INE0Q9301021",
+        "consistentAcrossEndpoints": true,
+        "result": "PASS"
+      },
+      "captured": {
+        "macro": "Services",
+        "sector": "Services",
+        "industryInfo": "Commercial Services & Supplies",
+        "basicIndustry": "Diversified Commercial Services",
+        "lastUpdateTime": "07-Dec-2026 16:00:00"
+      },
+      "codebook": {
+        "source": "NSE Indices Industry Classification Structure",
+        "version": "July 2023",
+        "sha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090104",
+          "name": "Commercial Services & Supplies"
+        },
+        "l4": {
+          "code": "IN090104004",
+          "name": "Diversified Commercial Services"
+        }
+      },
+      "existingOverlay": {
+        "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+        "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+        "l1": {
+          "code": "IN09",
+          "name": "Services"
+        },
+        "l2": {
+          "code": "IN0901",
+          "name": "Services"
+        },
+        "l3": {
+          "code": "IN090104",
+          "name": "Commercial Services & Supplies"
+        },
+        "l4": {
+          "code": "IN090104004",
+          "name": "Diversified Commercial Services"
+        },
+        "ownerDecisionRef": "D3",
+        "status": "VERIFIED_OWNER_CONFIRMED_AND_NSE",
+        "irrSector": "UNCLASSIFIED",
+        "irrSectorStatus": "OWNER_APPROVED_UNCLASSIFIED"
+      },
+      "overlayAgreement": "MATCH",
+      "result": {
+        "integrity": "PASS",
+        "jsonValidity": "PASS",
+        "identity": "PASS",
+        "content": "CONFIRMED",
+        "attribution": "PARTIAL",
+        "provenance": "PARTIAL"
+      }
+    }
+  ],
+  "verificationOutcome": {
+    "integrity": "PASS",
+    "jsonValidity": "PASS",
+    "identity": "PASS",
+    "content": "CONFIRMED",
+    "overlayAgreement": "MATCH",
+    "attribution": "PARTIAL",
+    "provenance": "PARTIAL"
+  },
+  "crossChecks": {
+    "hashesAndByteLengths": "12/12 MATCH embedded capture-summary.json",
+    "jsonParse": "12/12 VALID",
+    "hintsReDerived": "51/51 MATCH raw bodies",
+    "identityConsistency": "4/4 symbol/isin/series EQ/marketType N/Listed/Active/regDetails status A",
+    "codebookChains": "4/4 L1 IN09 > L2 IN0901 > L3 > L4 prefix-nested against July 2023 codebook",
+    "overlayAgreement": "4/4 MATCH governed overlay w12_governed_overlay_65.json",
+    "ecosmoblyDispute": "RESOLVED-ROAD-TRANSPORT",
+    "ecosmoblyNote": "ECOSMOBLTY captured secInfo.basicIndustry == \"Road Transport\"; the competing IN090102006 \"Transport Related Services\" is contradicted by the capture. No secondary source was used.",
+    "ecosmoblyCode": "IN090102004",
+    "nseServicesIsIrrSector": false,
+    "irrStatusOfFour": "UNCLASSIFIED",
+    "dep2Reopened": false,
+    "dep6Closed": false,
+    "dep9Closed": false
+  },
+  "protectedArtifacts": {
+    "governedOverlay": {
+      "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+      "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+      "assertedUnchanged": true
+    },
+    "d05AuthenticatedUniverse": {
+      "path": "evidence/operator_drop/d05_security_master_authenticated_universe_2026-11-08.json",
+      "sha256": "b555fd28589a03ea5cbb11c92f880468bcc4b63f449b853a18542aca5817d4c4",
+      "assertedUnchanged": true
+    }
+  },
+  "classificationSafeguards": [
+    "No L1–L4 value was changed: the 65-record governed overlay and its embedded TypeScript data are byte-unchanged.",
+    "The immutable D05 authenticated-universe deposit is unmodified and is asserted by sha256 on every verifier run.",
+    "IRR sector mappings and the frozen 13-sector vocabulary are unchanged; NSE \"Services\" is not an IRR sector and the four records remain IRR UNCLASSIFIED.",
+    "The 55 undecided/null rows are untouched and DEP-2 is not reopened by this bundle.",
+    "This bundle closes neither DEP-6 nor DEP-9; no live NSE request was made for or during this incorporation."
+  ],
+  "provenanceLimitations": [
+    "HTTP status was not captured; the archive records response bodies only.",
+    "Response headers were not captured; no server-supplied content type, age or cache header exists in the record.",
+    "Content type was not captured alongside the bodies and cannot be established retrospectively.",
+    "Session initialisation and request procedure were not documented by the operator; recorded UNAVAILABLE, not invented.",
+    "The endpoint used was https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi (the NSE get-quote page backend), not the specified /api/quote-equity.",
+    "TLS/transport authenticity cannot be established retrospectively from the stored JSON files.",
+    "capturedUTC timestamps (2026-12-07T20:56:45Z..20:57:10Z) are self-reported by the capture tooling, not independently witnessed.",
+    "The content is not byte-reproducible on refetch: NSE lastUpdateTime is 07-Dec-2026 16:00:00 and no live NSE request was made for or during this incorporation."
+  ]
+}
