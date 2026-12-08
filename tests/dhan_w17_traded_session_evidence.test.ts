@@ -1,25 +1,17 @@
 /**
- * W-17 E4 — traded-session evidence status must not drift upward without a dated artefact.
+ * W-17 E4 — preserve historical findings and validate subsequently retained source bytes.
  *
- * WHY THIS FILE EXISTS
- *
- * There is strong pressure to read a successful vendor response as proof that the dates
- * traded. Two temptations are specifically dangerous here:
- *
- *   1. NSE *published* a 26-Nov-2026 post-session block (recorded in the calendar's
- *      NSE-DATED-REPORTS-20261126 source). Publication is not per-security trading data, and
- *      INFOSYS prices are not in that record.
- *   2. The daemon returned two well-formed candles. The vendor's own bytes cannot certify the
- *      vendor's own dates — the response itself says coverageClaim ACCESS_PENDING_UNVERIFIED.
- *
- * These tests pin the honest state: neither date is confirmed traded, the calendar grades
- * both as forward sessions, and the acceptance record keeps C11 NOT_MET.
+ * The December 3 records document what was known at the time: a published report block
+ * was not itself per-security price data, and vendor candles could not certify themselves.
+ * The subsequent operator-supplied files are additive evidence, not a rewrite of that
+ * history or proof of independent transport, listing-to-ISIN identity, or qualification.
  */
 
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const readJson = (p: string) => JSON.parse(readFileSync(resolve(p), 'utf8'));
 
@@ -27,20 +19,6 @@ const status = readJson('evidence/dhan-w17-e4/traded-session-evidence-status-202
 const acceptance = readJson('evidence/dhan-w17-e4/attempt3-acceptance-2026-12-03.json');
 const manifest = readJson('evidence/dhan-w17-e4/request-manifest.json');
 const calendar = readJson(manifest.calendarAssessment.calendarPath);
-
-/** Walk the repo for per-security price artefacts, skipping heavy/irrelevant trees. */
-function findArtefacts(dir: string, depth = 0, out: string[] = []): string[] {
-  if (depth > 6) return out;
-  for (const entry of readdirSync(dir)) {
-    if (['node_modules', 'dist', '.git', '.arena'].includes(entry)) continue;
-    const p = join(dir, entry);
-    let st;
-    try { st = statSync(p); } catch { continue; }
-    if (st.isDirectory()) findArtefacts(p, depth + 1, out);
-    else if (/sec_bhavdata_full_(26|27)112026|MA(26|27)1126|ind_close_all_(26|27)112026|BhavCopy_NSE_CM_0_0_0_2026(11)(26|27)/i.test(entry)) out.push(p);
-  }
-  return out;
-}
 
 describe('W-17 E4 — traded-session confirmation is not claimed', () => {
   it('records BOTH dates confirmed, and C11 met', () => {
@@ -71,10 +49,11 @@ describe('W-17 E4 — traded-session confirmation is not claimed', () => {
     );
   });
 
-  it('records that no per-security artefact is retained for either date', () => {
+  it('preserves the historical finding that no per-security artefact was then retained', () => {
     const e4 = status.findings.find((f: any) => f.id === 'E4');
     assert.ok(e4);
     assert.match(e4.states, /No sec_bhavdata_full_26112026/i);
+    // This is a historical search finding, not an assertion about the current tree.
   });
 
   it('treats an HTTP failure as access failure, never as evidence of no trading', () => {
@@ -83,11 +62,44 @@ describe('W-17 E4 — traded-session confirmation is not claimed', () => {
   });
 });
 
-describe('W-17 E4 — the repository really holds no per-security artefact for these dates', () => {
-  it('contains no bhavcopy or MA report for 26/27 November 2026', () => {
-    const found = findArtefacts(resolve('.'));
-    assert.deepEqual(found, [], `unexpected per-security artefact(s): ${found.join(', ')}`);
-  });
+describe('W-17 E4 — retained C10 INFY source files', () => {
+  const sessions = [
+    { date: '25-Nov-2026', file: 'sec_bhavdata_full_25112026.csv', bytes: 404275, rows: 3569,
+      sha256: '23c95036d75c48b8b896e4a5b11ea7073e15c40cb62011958c189e623cb9cdca',
+      values: ['1141.80', '1151.90', '1122.40', '1130.00', '14498633'] },
+    { date: '26-Nov-2026', file: 'sec_bhavdata_full_26112026.csv', bytes: 403413, rows: 3571,
+      sha256: '2d3a4b9cc4bfff78e95e0a1cbb22529c58bef522fdbfd461804eefe52e387ab8',
+      values: ['1151.00', '1185.00', '1148.30', '1183.00', '16676971'] },
+    { date: '27-Nov-2026', file: 'sec_bhavdata_full_27112026.csv', bytes: 403571, rows: 3572,
+      sha256: '784a7ca66cac4c398f8d9f4795f80321de98a5e954c7430e22c53c9ead024497',
+      values: ['1179.00', '1179.00', '1151.30', '1151.30', '10015114'] },
+  ];
+
+  for (const session of sessions) {
+    it(`verifies the retained ${session.date} file and unique INFY/EQ row`, () => {
+      const path = resolve('evidence/dhan-w17-e4/nse-evidence-2026-12-07', session.file);
+      const bytes = readFileSync(path);
+      assert.equal(bytes.length, session.bytes);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'), session.sha256);
+
+      const lines = bytes.toString('utf8').split(/\r?\n/);
+      assert.equal(lines.pop(), '', 'expected the retained trailing newline');
+      const header = lines.shift()!.split(',').map((field) => field.trim());
+      assert.deepEqual(header, [
+        'SYMBOL', 'SERIES', 'DATE1', 'PREV_CLOSE', 'OPEN_PRICE', 'HIGH_PRICE',
+        'LOW_PRICE', 'LAST_PRICE', 'CLOSE_PRICE', 'AVG_PRICE', 'TTL_TRD_QNTY',
+        'TURNOVER_LACS', 'NO_OF_TRADES', 'DELIV_QTY', 'DELIV_PER',
+      ]);
+      assert.equal(header.includes('ISIN'), false, 'the source file does not identify ISIN');
+      assert.equal(lines.length, session.rows);
+      const selected = lines.map((line) => line.split(',').map((field) => field.trim()))
+        .filter((fields) => fields[0] === 'INFY' && fields[1] === 'EQ');
+      assert.equal(selected.length, 1);
+      assert.equal(selected[0].length, header.length);
+      assert.equal(selected[0][2], session.date);
+      assert.deepEqual([selected[0][4], selected[0][5], selected[0][6], selected[0][8], selected[0][10]], session.values);
+    });
+  }
 
   it('keeps the bulk legacy acquisition out of range, so it cannot cover 2026', () => {
     const legacy = readJson('evidence/d114-legacy/historical-acquisition-manifest.json');
