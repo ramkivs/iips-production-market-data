@@ -41,6 +41,31 @@ export function execFileWithoutTransportToken(file, args, options = {}) {
   return execFileSync(file, args, { ...options, env });
 }
 
+// Avoid reusing an idle loopback connection between the two reads: synchronous
+// listener checks and offline validation can outlast the server's idle timeout.
+// This is a precaution, not proof of the cause of any previous transport failure.
+export function makeR1LoopbackFetchOptions({ token, correlationId, body, signal }) {
+  return {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json',
+      'X-IIPS-Trace-Version': '1', 'X-IIPS-Action-Id': correlationId, Connection: 'close' },
+    body, redirect: 'error', signal,
+  };
+}
+
+// Record only fixed, recognized diagnostic categories, never exception text,
+// URLs, headers, response data, or arbitrary values from the error object.
+export function classifyR1LoopbackFailure(error) {
+  const allowed = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT', 'ABORT_ERR',
+    'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+  for (const code of [error?.code, error?.cause?.code]) {
+    if (typeof code === 'string' && allowed.has(code)) return code;
+  }
+  if (error?.name === 'TimeoutError') return 'TIMEOUT';
+  if (error?.name === 'AbortError') return 'ABORTED';
+  return 'UNKNOWN';
+}
+
 const isoDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
   !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
@@ -428,15 +453,17 @@ async function main() {
     read: async (index) => {
       const correlationId = randomUUID();
       const startedAtUtc = new Date().toISOString();
-      let responseText = '', status = null, responseHeaders = {}, receivedAtUtc = null, transportError = null;
+      let responseText = '', status = null, responseHeaders = {}, receivedAtUtc = null, transportError = null, loopbackFailureCode = null;
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/v1/historical`, {
-          method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'X-IIPS-Trace-Version': '1', 'X-IIPS-Action-Id': correlationId },
-          body: requestBodyText, redirect: 'error', signal: AbortSignal.timeout(90000),
-        });
+        const response = await fetch(`http://127.0.0.1:${port}/v1/historical`, makeR1LoopbackFetchOptions({
+          token, correlationId, body: requestBodyText, signal: AbortSignal.timeout(90000),
+        }));
         status = response.status; responseText = await response.text(); receivedAtUtc = new Date().toISOString();
         responseHeaders = { contentType: response.headers.get('content-type') };
-      } catch (error) { transportError = String(error?.message ?? error); }
+      } catch (error) {
+        transportError = 'local loopback fetch failed';
+        loopbackFailureCode = classifyR1LoopbackFailure(error);
+      }
       let body = null;
       try { if (responseText) body = JSON.parse(responseText); } catch { body = { __nonJsonBody: responseText.slice(0, 4000) }; }
       const raw = correlateRawExchanges(readRawExchanges(captureRoot), correlationId);
@@ -460,7 +487,7 @@ async function main() {
         invocation: { route: 'POST /v1/historical', daemonBaseUrl: `http://127.0.0.1:${port}`, interval: '1D', authorizationFlag: '--execute', requestsIssued: 1, retried: false },
         request: { identity: { companyId, exchangeSegment, isin, dhanSecurityId: governedTarget.dhanSecurityId }, daemonBoundBody: requestBodyText, daemonBoundBodySha256: sha256(requestBodyText), callerFromDate: fromDate, callerToDate: toDate, vendorExclusiveToDate: vendorTo, boundaryNote: 'R1 forced-refresh service control; daemon applies daily exclusive vendor boundary.' },
         response: makeObservationResponse({ status, contentType: responseHeaders.contentType, receivedAtUtc, body, responseText }),
-        outcome: { classification: body?.ok === true ? 'SUCCESS' : 'EXECUTION_FAILED', ok: body?.ok === true, failureCode: null, failureMessage: transportError, vendorHttpStatus: null },
+        outcome: { classification: body?.ok === true ? 'SUCCESS' : 'EXECUTION_FAILED', ok: body?.ok === true, failureCode: null, failureMessage: transportError, loopbackFailureCode, vendorHttpStatus: null },
         rawVendorCapture: { available: rawCaptureVerified, captureRoot, correlationId, exchangeCount: raw.length, exchanges: rawChecks.map((entry) => ({ file: entry.file, fileSha256: entry.sha256, exchangeSequence: entry.doc?.exchangeSequence ?? null, capturedAtUtc: entry.doc?.capturedAtUtc ?? null, outcome: entry.doc?.outcome ?? null, httpStatus: entry.doc?.response?.httpStatus ?? null, requestBody: entry.doc?.request?.body ?? null, requestBodySha256: entry.doc?.request?.bodySha256 ?? null, responseBodySha256: entry.doc?.response?.bodySha256 ?? null, responseBodyBytes: entry.doc?.response?.bodyBytes ?? null, parseableJson: entry.doc?.response?.parseableJson ?? null, redactedHeaderNames: entry.doc?.request?.redactedHeaderNames ?? [], digestVerification: entry.verification, parseError: entry.parseError })), reason: rawCaptureVerified ? null : 'missing or invalid raw vendor exchange' },
         calendarAttribution: { status: 'PENDING', note: 'Recomputed offline by w17-validate.mjs after the observation is written.' },
       };
@@ -468,7 +495,7 @@ async function main() {
         sequence: index, correlationId, request: { ...baseBody, forceRefresh: true }, startedAtUtc, responseReceivedAtUtc: receivedAtUtc,
         response: { httpStatus: status, body, bodyText: responseText, bodySha256: observation.response.bodySha256 },
         rawVendorHttpStatus: rawChecks[0]?.doc?.response?.httpStatus ?? null,
-        transportError, provenance, independentContentDigest,
+        transportError, loopbackFailureCode, provenance, independentContentDigest,
         contentDigestMatches: !!independentContentDigest && independentContentDigest === provenance?.revision?.contentDigest,
         rawCaptureVerified, rawDigestVerification: rawChecks.map((entry) => entry.verification),
         vendorRequestVerified: vendorRequestCheck.ok, vendorRequestErrors: vendorRequestCheck.errors,
