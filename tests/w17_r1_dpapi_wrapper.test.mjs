@@ -111,13 +111,18 @@ test('Windows PowerShell synthetic DPAPI conversion and child-only environment',
       console.error(${JSON.stringify(synthetic)});
     `);
     const code = String.raw`
+Write-Host 'MOCK_STAGE=starting'
 . '${psQuote(script)}'
+Write-Host 'MOCK_STAGE=loaded'
 $secured = ConvertTo-SecureString 'synthetic-r1-credential-5739' -AsPlainText -Force
 try { ConvertFrom-SecureString $secured | Set-Content -LiteralPath '${psQuote(tokenFile)}' -NoNewline } finally { $secured.Dispose() }
+Write-Host 'MOCK_STAGE=protected'
 $token = Get-R1ExistingTransportToken '${psQuote(tokenFile)}'
+Write-Host 'MOCK_STAGE=decrypted'
 try {
   if ($token -cne 'synthetic-r1-credential-5739') { throw 'synthetic DPAPI roundtrip failed' }
   $env:W17_UNRELATED_SECRET = 'synthetic-unrelated-should-not-inherit'
+  Write-Host 'MOCK_STAGE=launching-child'
   $code = Invoke-R1NodeChild '${psQuote(process.execPath)}' '${psQuote(childFile)}' '${psQuote(root)}' '${psQuote(root)}' '${psQuote(join(root, 'out with space'))}' 8791 $token
   if ($code -ne 0) { throw 'synthetic child failed' }
   Write-Host 'MOCK_CHILD_ENV_OK'
