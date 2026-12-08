@@ -1,0 +1,43 @@
+name: W-17 short Thyrocare DPAPI (synthetic Windows tests)
+
+# Synthetic credentials, stubbed child/transport only. No daemon or vendor requests.
+on:
+  pull_request:
+    paths:
+      - evidence/dhan-w17-e4/scripts/thyrocare/Invoke-W17ShortWithDpapi.ps1
+      - evidence/dhan-w17-e4/scripts/thyrocare/w17-short-window-capture.mjs
+      - tests/w17_short_dpapi_wrapper.test.mjs
+      - tests/w17_short_capture.test.mjs
+      - .github/workflows/w17-short-dpapi-synthetic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Synthetic wrapper tests (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $Log = Join-Path $env:RUNNER_TEMP 'w17-short-dpapi-synthetic.log'
+          & node --test --test-reporter=tap tests/w17_short_dpapi_wrapper.test.mjs *> $Log
+          $Code = $LASTEXITCODE
+          Get-Content -LiteralPath $Log
+          $Raw = [IO.File]::ReadAllText($Log)
+          if ($Code -eq 0 -and ($Raw -notmatch '(?m)^# pass 13\s*$' -or $Raw -notmatch '(?m)^# skipped 0\s*$')) {
+            Write-Output '::error title=W-17 short DPAPI synthetic tests::Expected 13 passes and no skips.'
+            $Code = 1
+          }
+          if ($Code -ne 0) { exit $Code }
+      - name: Synthetic capture and offline validation tests
+        shell: powershell
+        run: |
+          & node --test tests/w17_short_capture.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
