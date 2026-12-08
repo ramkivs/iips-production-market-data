@@ -815,6 +815,9 @@ describe('W04 mapping 2 (IPD-IRR-IDENTITY-EXPORT-MAPPING-2) & delivery scope', (
       explicitlyUnclassified: 4,
       undecidedNull: 55,
       bySectorValue: { Auto: 1, Consumer: 4, Technology: 1, UNCLASSIFIED: 4, null: 55 },
+      totalIssuers: 65,
+      measurableIssuerCount: 6,
+      unmeasurableIssuerCount: 59,
     });
     assert.deepEqual(first.report.coverage.listings.nse, { inMaster: 2390, inScope: 65, exported: 65 });
     assert.deepEqual(first.report.coverage.listings.bse, { inMaster: 2290, inScope: 64, nseOnlyInScope: 1, exported: 0 });
@@ -906,6 +909,9 @@ describe('W04 mapping 2 (IPD-IRR-IDENTITY-EXPORT-MAPPING-2) & delivery scope', (
       explicitlyUnclassified: 4,
       undecidedNull: 56,
       bySectorValue: { Auto: 1, Consumer: 4, UNCLASSIFIED: 4, null: 56 },
+      totalIssuers: 65,
+      measurableIssuerCount: 5,
+      unmeasurableIssuerCount: 60,
     });
 
     const full = buildIrrIdentitySources({
@@ -932,6 +938,9 @@ describe('W04 mapping 2 (IPD-IRR-IDENTITY-EXPORT-MAPPING-2) & delivery scope', (
       explicitlyUnclassified: 4,
       undecidedNull: 2378,
       bySectorValue: { Auto: 1, Consumer: 4, Technology: 1, UNCLASSIFIED: 4, null: 2378 },
+      totalIssuers: 2388,
+      measurableIssuerCount: 6,
+      unmeasurableIssuerCount: 2382,
     });
     assert.deepEqual(full.report.coverage.listings.bse, { inMaster: 2290, inScope: 2288, nseOnlyInScope: 100, exported: 0 });
   });

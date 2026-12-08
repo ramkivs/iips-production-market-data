@@ -88,6 +88,96 @@ export type IrrExportedSector = IrrCanonicalSectorName | 'UNCLASSIFIED' | null;
 
 const CANONICAL_IRR_SECTOR_SET: ReadonlySet<string> = new Set(IRR_CANONICAL_SECTOR_NAMES);
 
+/* ------------------------------------------------------------------------------------------ *
+ * DEP-9 (Option B) — sector measurability.
+ *
+ * A holding whose sector is not a member of the frozen 13-sector `SECTOR_NAMES` vocabulary
+ * cannot be measured by IRR's sector operating-metric engines. Before this amendment such a
+ * holding was only *implied* to be unmeasurable: a consumer had to add `explicitlyUnclassified`
+ * and `undecidedNull` itself, and had to add `ownerApprovedMappings` and `rel1AcceptedPreserved`
+ * itself, with nothing in the report saying that those two sums are a partition of the exported
+ * population. Option B promotes that population to a first-class, explicitly reported fact with
+ * its own denominator, so the measurable and unmeasurable populations cannot be confused and no
+ * unmeasurable holding can be counted as measured (or silently read as zero) downstream.
+ *
+ * The two unmeasurable states remain DISTINCT. `UNCLASSIFIED` is an owner decision
+ * (`OWNER_APPROVED_UNCLASSIFIED`); `null` is the absence of one (`UNDECIDED_NULL`). They are
+ * classified together for measurement purposes and counted separately — never collapsed, and
+ * never coerced into a canonical sector or into each other. The values written to the identity
+ * files are unchanged by this amendment.
+ * ------------------------------------------------------------------------------------------ */
+
+/** Whether a holding's sector can be measured by the 13-sector engines. */
+export type SectorMeasurability = 'MEASURABLE' | 'UNMEASURABLE';
+
+/**
+ * The single rule. Measurable means a ratified canonical sector is present; the two absence
+ * states are both unmeasurable and stay distinguishable to the caller because the basis is not
+ * collapsed to a boolean anywhere it is reported.
+ */
+export function classifySectorMeasurability(basis: SectorMappingBasis): SectorMeasurability {
+  switch (basis) {
+    case 'OWNER_APPROVED_MAPPING':
+    case 'REL1_ACCEPTED_PRESERVED':
+      return 'MEASURABLE';
+    case 'OWNER_APPROVED_UNCLASSIFIED':
+    case 'UNDECIDED_NULL':
+      return 'UNMEASURABLE';
+  }
+}
+
+/** The explicit partition of an exported population by sector measurability. */
+export interface SectorCoveragePartitionV1 {
+  /** Denominator: holdings in the exported population. Never the master, never the unmeasured. */
+  readonly totalIssuers: number;
+  /** Numerator: holdings carrying a ratified canonical sector. */
+  readonly measurableIssuerCount: number;
+  /** The explicitly reported unmeasurable population (`UNCLASSIFIED` + `null`). */
+  readonly unmeasurableIssuerCount: number;
+}
+
+export type SectorCoveragePartitionResult =
+  | { readonly ok: true; readonly partition: SectorCoveragePartitionV1 }
+  | { readonly ok: false; readonly detail: string };
+
+/**
+ * Partitions a sector census. Fail-closed: a census whose parts do not sum to its total is
+ * refused rather than reported, because a partition that does not add up is exactly the defect
+ * Option B exists to prevent (a holding counted twice, or not counted at all).
+ */
+export function partitionSectorCoverage(counts: {
+  readonly totalIssuers: number;
+  readonly ownerApprovedMappings: number;
+  readonly rel1AcceptedPreserved: number;
+  readonly explicitlyUnclassified: number;
+  readonly undecidedNull: number;
+}): SectorCoveragePartitionResult {
+  const parts = [
+    ['totalIssuers', counts.totalIssuers],
+    ['ownerApprovedMappings', counts.ownerApprovedMappings],
+    ['rel1AcceptedPreserved', counts.rel1AcceptedPreserved],
+    ['explicitlyUnclassified', counts.explicitlyUnclassified],
+    ['undecidedNull', counts.undecidedNull],
+  ] as const;
+  for (const [name, value] of parts) {
+    if (!Number.isSafeInteger(value) || value < 0) {
+      return { ok: false, detail: `${name} is not a non-negative integer (${String(value)})` };
+    }
+  }
+  const measurableIssuerCount = counts.ownerApprovedMappings + counts.rel1AcceptedPreserved;
+  const unmeasurableIssuerCount = counts.explicitlyUnclassified + counts.undecidedNull;
+  if (measurableIssuerCount + unmeasurableIssuerCount !== counts.totalIssuers) {
+    return {
+      ok: false,
+      detail: `measurable ${measurableIssuerCount} + unmeasurable ${unmeasurableIssuerCount} does not equal the ${counts.totalIssuers} exported holdings`,
+    };
+  }
+  return {
+    ok: true,
+    partition: Object.freeze({ totalIssuers: counts.totalIssuers, measurableIssuerCount, unmeasurableIssuerCount }),
+  };
+}
+
 export const IRR_IDENTITY_FILE_NAMES = Object.freeze({
   roster: 'eligible-roster.json',
   listingMap: 'listing-map.json',
@@ -396,6 +486,7 @@ export interface ExportLimitation {
     | 'CIN_NOT_EXPORTED'
     | 'SECTOR_UNCLASSIFIED'
     | 'SECTOR_MAPPING_PARTIAL'
+    | 'SECTOR_COVERAGE_UNMEASURABLE'
     | 'BSE_LISTINGS_NOT_EXPORTED'
     | 'CORPORATE_ACTIONS_EMPTY'
     | 'NO_SYMBOL_HISTORY'
@@ -484,8 +575,8 @@ export const EXPORT_LIMITATIONS: ReadonlyArray<ExportLimitation> = Object.freeze
  * `OWNER_APPROVED_UNCLASSIFIED`) carry non-null `sector` values, while undecided issuers are
  * serialized as `sector: null`.
  */
-export const EXPORT_LIMITATIONS_MAPPING_2: ReadonlyArray<ExportLimitation> = Object.freeze(
-  EXPORT_LIMITATIONS.map((item) =>
+export const EXPORT_LIMITATIONS_MAPPING_2: ReadonlyArray<ExportLimitation> = Object.freeze([
+  ...EXPORT_LIMITATIONS.map((item) =>
     item.code === 'SECTOR_UNCLASSIFIED'
       ? Object.freeze({
           code: 'SECTOR_MAPPING_PARTIAL' as const,
@@ -497,7 +588,15 @@ export const EXPORT_LIMITATIONS_MAPPING_2: ReadonlyArray<ExportLimitation> = Obj
         })
       : item,
   ),
-);
+  Object.freeze({
+    code: 'SECTOR_COVERAGE_UNMEASURABLE' as const,
+    detail:
+      'A holding whose sector is not one of the 13 IRR SECTOR_NAMES cannot be measured by the sector operating-metric engines, so the export reports it as an explicit unmeasurable population with its own denominator: coverage.sectors.totalIssuers is the exported population, measurableIssuerCount is the part carrying a ratified canonical sector, and unmeasurableIssuerCount is the part that does not, and the two counts sum to the denominator. The unmeasurable population is reported, never omitted from the denominator and never counted as measured: an unmeasurable holding is not a zero-coverage holding and must not be read as one. Its two states stay distinct, because they are different governance objects with different remedies: UNCLASSIFIED is an owner decision (OWNER_APPROVED_UNCLASSIFIED) and null is the absence of one (UNDECIDED_NULL), and neither is coerced into a canonical sector or into the other. This changes no exported sector value and no existing coverage count; it adds the partition to the report only.',
+    missingDataset:
+      'Ratified IRR consumer-sector mappings in the 13-sector SECTOR_NAMES vocabulary for the unmeasurable population. Assigning them is the DEP-9 vocabulary decision and is not made by this export.',
+    requiredFields: Object.freeze(['isin', 'basis', 'sector', 'sourceRef']),
+  }),
+]);
 
 /**
  * Depositions whose universe is established to be the NSE capital-market list filtered to series
@@ -634,6 +733,15 @@ export interface IrrIdentityExportReport {
       readonly explicitlyUnclassified: number;
       readonly undecidedNull: number;
       readonly bySectorValue: Readonly<Record<string, number>>;
+      /**
+       * DEP-9 (Option B) denominators. `measurableIssuerCount + unmeasurableIssuerCount` equals
+       * `totalIssuers`, which is the exported population, not the master and not the withheld set.
+       * A coverage share is the measurable count over this denominator; it is never computed
+       * against the master, and the unmeasurable population is never omitted from the denominator.
+       */
+      readonly totalIssuers: number;
+      readonly measurableIssuerCount: number;
+      readonly unmeasurableIssuerCount: number;
     };
     readonly securities: { readonly exported: number };
     readonly listings: {
@@ -1850,6 +1958,7 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
   let rel1AcceptedPreserved = 0;
   let explicitlyUnclassified = 0;
   let undecidedNull = 0;
+  let sectorCoverage: SectorCoveragePartitionV1 | null = null;
   let listingsWithSeriesVariants = 0;
   const sectorValueCounts: Record<string, number> = {};
   if (refusals.length === 0 && incomplete.length === 0) {
@@ -1928,6 +2037,29 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
     securities.sort((a, b) => byCodeUnit(a.securityId, b.securityId));
     entries.sort((a, b) => byCodeUnit(a.listingId, b.listingId));
 
+    /*
+     * DEP-9 (Option B): the measurability partition is computed from the same counters the loop
+     * just produced, and a census that does not partition the exported population refuses the
+     * run instead of publishing a denominator that does not add up.
+     */
+    if (isMapping2) {
+      const partition = partitionSectorCoverage({
+        totalIssuers: selected.length,
+        ownerApprovedMappings,
+        rel1AcceptedPreserved,
+        explicitlyUnclassified,
+        undecidedNull,
+      });
+      if (partition.ok) {
+        sectorCoverage = partition.partition;
+      } else {
+        refusals.push({
+          code: 'OUTPUT_INVARIANT_VIOLATION',
+          detail: `sector coverage partition is not a partition: ${partition.detail}`,
+        });
+      }
+    }
+
     const files: Record<IrrIdentityFileName, string> = {
       [IRR_IDENTITY_FILE_NAMES.roster]: serialise({ schemaVersion: IRR_IDENTITY_SCHEMA, rosterLabel, issuers, securities }),
       [IRR_IDENTITY_FILE_NAMES.listingMap]: serialise({ schemaVersion: IRR_IDENTITY_SCHEMA, entries }),
@@ -1939,7 +2071,7 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
         code: 'OUTPUT_INVARIANT_VIOLATION',
         detail: `${problems.length} problem${problems.length === 1 ? '' : 's'}; first: ${problems[0]!}`,
       });
-    } else {
+    } else if (!isMapping2 || sectorCoverage !== null) {
       artifacts = { files };
       outputs = {
         rosterLabel,
@@ -2022,6 +2154,9 @@ export function buildIrrIdentitySources(input: IrrIdentityExportInput): IrrIdent
               explicitlyUnclassified: produced ? explicitlyUnclassified : 0,
               undecidedNull: produced ? undecidedNull : 0,
               bySectorValue: produced ? sortedSectorValueCounts : {},
+              totalIssuers: produced && sectorCoverage !== null ? sectorCoverage.totalIssuers : 0,
+              measurableIssuerCount: produced && sectorCoverage !== null ? sectorCoverage.measurableIssuerCount : 0,
+              unmeasurableIssuerCount: produced && sectorCoverage !== null ? sectorCoverage.unmeasurableIssuerCount : 0,
             },
           }
         : {}),

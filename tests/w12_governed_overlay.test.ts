@@ -662,6 +662,9 @@ describe('W12 Governed CIN Overlay & L1-L4 Classification Remediation', () => {
       explicitlyUnclassified: 4,
       undecidedNull: 55,
       bySectorValue: { Auto: 1, Consumer: 4, Technology: 1, UNCLASSIFIED: 4, null: 55 },
+      totalIssuers: 65,
+      measurableIssuerCount: 6,
+      unmeasurableIssuerCount: 59,
     });
 
     // ObjectResolverService Contract C7 passthrough preserves origin/eligibility semantics
