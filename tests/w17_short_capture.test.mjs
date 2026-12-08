@@ -170,3 +170,14 @@ test('offline validator exception is inconclusive and preserves observation and 
     assert.ok(readdirSync(t.out).includes('observation.json')); assert.ok(readdirSync(t.out).includes('raw-exchange-1.json'));
   } finally { rmSync(t.root,{recursive:true,force:true}); }
 });
+
+test('body read failure retains the already-received HTTP status without retrying', async () => {
+  let calls=0;
+  const read=await readOnce({port:8791,token,correlationId:'synthetic',send:async()=>{
+    calls++; return {status:502,headers:new Headers({'content-type':'application/json'}),
+      text:async()=>{throw Object.assign(new Error(token),{code:'ECONNRESET'});}};
+  }});
+  assert.equal(calls,1); assert.equal(read.status,502); assert.ok(read.headersReceivedAtUtc);
+  assert.equal(read.receivedAtUtc,null); assert.equal(read.transportError,'ECONNRESET');
+  assert.ok(!JSON.stringify(read).includes(token));
+});

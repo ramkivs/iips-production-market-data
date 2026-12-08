@@ -85,7 +85,7 @@ export function verifyLocalInputs() {
 /** Reject unredacted known sensitive headers; do not echo their contents. */
 export function redactedHeaders(doc) {
   const headers = doc?.request?.headers;
-  if (!Array.isArray(headers) || headers.some((h) => !h || typeof h.name !== 'string')) return false;
+  if (!Array.isArray(headers) || !Array.isArray(doc.request?.redactedHeaderNames) || headers.some((h) => !h || typeof h.name !== 'string')) return false;
   const secretNames = new Set(['access-token', 'client-id', 'authorization', 'cookie', 'set-cookie', 'x-api-key']);
   if (headers.some((h) => secretNames.has(h.name.toLowerCase()) && h.value !== '[REDACTED]')) return false;
   return ['access-token', 'client-id'].every((name) => {
@@ -136,16 +136,20 @@ export function verifyRawProjection(raw, result) {
 /** Dependency-injected exactly-once transport, permitting synthetic tests without sockets. */
 export async function readOnce({ send, token, port, correlationId }) {
   const startedAtUtc = new Date().toISOString();
+  let status = null, contentType = null, headersReceivedAtUtc = null;
   try {
     const response = await send(`http://127.0.0.1:${port}/v1/historical`, loopbackOptions({ token, correlationId,
       signal: AbortSignal.timeout(90000) }));
+    status = response.status;
+    headersReceivedAtUtc = new Date().toISOString();
+    contentType = response.headers.get('content-type');
     const responseText = await response.text();
     let body = null;
     try { body = JSON.parse(responseText); } catch { /* preserve text, mark unparseable */ }
-    return { startedAtUtc, receivedAtUtc: new Date().toISOString(), status: response.status,
-      contentType: response.headers.get('content-type'), responseText, body, transportError: null };
+    return { startedAtUtc, headersReceivedAtUtc, receivedAtUtc: new Date().toISOString(), status,
+      contentType, responseText, body, transportError: null };
   } catch (error) {
-    return { startedAtUtc, receivedAtUtc: null, status: null, contentType: null, responseText: '', body: null,
+    return { startedAtUtc, headersReceivedAtUtc, receivedAtUtc: null, status, contentType, responseText: '', body: null,
       transportError: loopbackFailure(error) };
   }
 }
@@ -237,7 +241,8 @@ export async function performCapture({ captureRoot, output, port, token, local, 
   let independentDigest = null;
   try { if (Array.isArray(result?.candles)) independentDigest = validator.contentDigestForTest(result.candles); }
   catch { /* Malformed candles are retained and classified inconclusive. */ }
-  const response = { httpStatus: read.status, contentType: read.contentType, durationMs: null, receivedAtUtc: read.receivedAtUtc,
+  const response = { httpStatus: read.status, contentType: read.contentType, durationMs: null,
+    headersReceivedAtUtc: read.headersReceivedAtUtc, receivedAtUtc: read.receivedAtUtc,
     body: read.body, bodyText: read.responseText, bodyBytes: Buffer.byteLength(read.responseText),
     bodySha256: read.responseText ? sha256(read.responseText) : null };
   const observation = { schemaVersion: 1, recordId: 'DHAN-W17-E4-OBSERVATION', observationId: `W17-R2V-SHORT-${correlationId}`,
