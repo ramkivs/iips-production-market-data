@@ -6,7 +6,7 @@
  *        [--mapping-version <MAPPING-1|MAPPING-2>] [--delivery-scope <FULL_UNIVERSE|PORTFOLIO_SUBSET>]
  *        [--scope-isins <file.txt>] [--p7 <manifest.json> | --no-p7]
  *        [--issuer-key-supplement <file.json>] [--sector-mapping-supplement <file.json>]
- *        [--listing-variant-supplement <file.json>]
+ *        [--listing-variant-supplement <file.json>] [--bse-listing-date-evidence <file.json>]
  *        [--required-isins <file.txt>] [--accept-withheld <n>] [--accept-uncovered <n>]
  *        [--list-uncovered]
  *   node scripts/provision-irr-identity-sources.mjs validate --staging <dir> --irr-root <IRR checkout>
@@ -84,12 +84,21 @@ function usage(message) {
 }
 
 /** Options are `--name value` pairs or bare `--flag`s. Unknown options are refused. */
-function parseOptions(argv, valued, flags) {
+function parseOptions(argv, valued, flags, repeatable = []) {
   const options = {};
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (flags.includes(arg)) {
       options[arg.slice(2)] = true;
+      continue;
+    }
+    if (repeatable.includes(arg)) {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith('--')) usage(`${arg} requires a value`);
+      const key = arg.slice(2);
+      if (!Array.isArray(options[key])) options[key] = [];
+      options[key].push(value);
+      index += 1;
       continue;
     }
     if (valued.includes(arg)) {
@@ -160,6 +169,7 @@ const GENERATE_VALUED = [
   '--accept-uncovered',
 ];
 const GENERATE_FLAGS = ['--no-p7', '--list-uncovered'];
+const GENERATE_REPEATABLE = ['--bse-listing-date-evidence'];
 
 function readIsinListFile(filePath, label) {
   const resolved = resolve(filePath);
@@ -183,7 +193,7 @@ function readSupplementFile(filePath, label) {
 }
 
 async function generate(argv) {
-  return runGenerate(parseOptions(argv, GENERATE_VALUED, GENERATE_FLAGS));
+  return runGenerate(parseOptions(argv, GENERATE_VALUED, GENERATE_FLAGS, GENERATE_REPEATABLE));
 }
 
 async function runGenerate(options) {
@@ -220,6 +230,13 @@ async function runGenerate(options) {
     listingVariantSupplement = readSupplementFile(options['listing-variant-supplement'], 'the listing-variant supplement');
   }
 
+  let bseListingDateEvidence = null;
+  if (options['bse-listing-date-evidence'] !== undefined) {
+    bseListingDateEvidence = options['bse-listing-date-evidence'].map((filePath) =>
+      readSupplementFile(filePath, 'the BSE listing-date evidence record'),
+    );
+  }
+
   let scopeIsins = null;
   if (options['scope-isins'] !== undefined) {
     scopeIsins = readIsinListFile(options['scope-isins'], 'the scope-ISIN list');
@@ -240,6 +257,7 @@ async function runGenerate(options) {
     issuerKeySupplement,
     sectorMappingSupplement,
     listingVariantSupplement,
+    bseListingDateEvidence,
     requiredIsins,
     acceptedWithheld: nonNegativeInteger(options['accept-withheld'], 'accept-withheld'),
     acceptedUncovered: nonNegativeInteger(options['accept-uncovered'], 'accept-uncovered'),
@@ -262,6 +280,9 @@ async function runGenerate(options) {
   }
   if (report.inputs.listingVariantSupplement !== undefined) {
     say(`listing-variant supplement: ${report.inputs.listingVariantSupplement.entries} entries (sha256 ${report.inputs.listingVariantSupplement.sha256})`);
+  }
+  if (report.inputs.bseListingDateEvidence !== undefined) {
+    say(`BSE listing-date evidence: ${report.inputs.bseListingDateEvidence.count} accepted record(s) (BSE emission remains 0)`);
   }
   if (report.result === 'PASS') {
     say(`master records: ${report.coverage.master.records}; exported: ${report.coverage.master.exported}; withheld: ${report.coverage.master.withheld}`);
