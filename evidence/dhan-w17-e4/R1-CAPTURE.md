@@ -1,20 +1,24 @@
-# W-17 R1 paired-capture workflow — blocked pending daemon identity
+# W-17 R1 paired capture — single-user, local non-production scope
 
-This is preparation and validation tooling, not capture authorization. The currently published daemon has no process-bound build-identity contract: the existing `BuildIdentityRecord` is an artifact-only record (`onWire: false`), and `ServiceHealth` does not identify the source commit or emitted-code digest loaded by the running process. PID and start-time stability cannot prove which code the daemon loaded.
+This is preparation and validation tooling, not permission to run a capture. **`--execute` can make up to two daemon historical requests, which can reach the vendor.** Use it only after the owner separately authorizes the exact window and request limits. The original Attempt 3 was consumed and must not be repeated. No capture was run as part of this offline change.
 
-Accordingly, `w17-r1-capture.mjs --execute` verifies the local compiled artifact first, writes an `INCONCLUSIVE` blocker report, and exits **before reading the transport bearer or making any daemon/vendor request**. Do not use it to attempt R1 capture until the repository has a governed, accepted daemon build-identity binding. No on-wire field or replacement identity contract is defined by this workflow.
+## Process continuity and build evidence
 
-## Corrections in the prepared workflow
+R1 tests repeat-read behavior in the same service process because the revision baseline is in memory. On Windows, the tool requires one listener PID and start time before starting, then checks the same identity immediately before and after each read. Missing or changed identity stops the pair; failed first-read capture or validation prevents the second read. These are local checkpoint observations, not continuous monitoring or cryptographic proof.
 
-- The local build check uses the existing build-identity model and emitted-file digest helper; it does not infer daemon identity from the local `dist/` directory or process metadata.
-- If the daemon identity blocker is resolved under an accepted contract, the capture path enforces the production historical DTO body, exact Dhan origin/path/method/body, exactly one digest-verified raw exchange, uncached forced-refresh reads, and source-scope matching.
-- It invokes the existing `w17-validate.mjs` offline validator once per written observation, records the validator's result and zero-vendor-request provenance, writes `validation-<n>.json`, reopens that artifact, and verifies the exact observation hash, validator checks, inclusive requested dates, and calendar attribution. Missing, duplicate, failed, partial, invalid, or unattributed dates fail the gate; an explicitly attributed closed date remains a valid calendar attribution and does not claim a traded session.
-- Duplicate/invalid candle keys are rejected and all candle fields are diffed. An `UNCHANGED` classification requires matching independent digests and the expected revision metadata. `REVISED` remains `INCONCLUSIVE`: inspection found no existing approved structured R1 reconciliation artifact contract. The workflow will not convert free text or a newly invented format into a pass. Governance must establish/reuse an accepted reconciliation contract before revised values can be accepted.
+The current checkout HEAD, working-tree status, build stamp and emitted-JS disk digest are recorded when available. A missing, dirty or mismatched local build is reported as such and is **not** treated as the daemon's loaded-code identity or as an extra R1 pass prerequisite. The actual daemon-loaded bytes, configuration and calendar remain unproven by PID, disk hash and shell environment. The optional experimental snapshot bootstrap is not needed by this workflow and is not used automatically. Required local request-builder, digest and validator modules must still be available for the workflow itself to operate.
 
-## Existing build and validation tooling
+## Preserved R1 checks
 
-The repository build command is `npm run build`. The existing offline validator is `evidence/dhan-w17-e4/scripts/w17-validate.mjs`; it consumes saved observation and raw-capture files and does not make vendor requests. The capture utility does not add an on-wire build-identity field, change the daemon, or implement a new identity endpoint. The documented Dhan request builder is `buildDhanHistoricalRequestBody()` in `src/providers/dhan/dhan_historical_dto.ts`.
+- The operator selects the currently declared target and an inclusive window of 1–5 calendar days. A unique output directory preserves prior evidence. The tool sends at most two forced-refresh local historical requests, does not retry either, rejects redirects, and stops on any failed gate.
+- Before sending, the local request builder must agree with the expected bounded Dhan daily wire body. Each retained vendor exchange must match the exact method, origin, path and complete body, be uniquely correlated, HTTP 200, parseable and digest-verified, with credential headers redacted. These checks do not claim that the local builder is the daemon's loaded builder.
+- Each observation retains the raw daemon response text and its digest and is checked against its parsed response. The existing offline validator is run per observation; the persisted result must identify the exact observation and hash, required checks must pass, and each inclusive window date must be explicitly attributed. A closed date is not claimed as a traded session.
+- Both responses must be uncached, same scope and request, chronologically separate, carry distinct correlation IDs and have independently recomputed content digests matching their revision metadata. `UNCHANGED` passes only with the expected second-read state and matching digests. Duplicate/invalid candle keys are rejected. `REVISED` stays `INCONCLUSIVE` until all changed values can be independently reconciled under a suitable recorded method; free text or an invented format does not establish a pass.
 
-## Current disposition
+The local transport bearer is not included in the artifacts, and existing secret-scanning protections remain in force. A token's presence does not authorize a request. The ordinary daemon launcher and runtime configuration are unchanged.
 
-No capture was run and no vendor request or qualification run was made. R1 remains OPEN and W-17 remains `NOT_VENDOR_QUALIFIED`. Actual operator evidence, independent acceptance, and any future build-identity contract require separate governed action.
+## Current status and next steps
+
+The continuity checks and local build-evidence treatment were changed offline for the owner's explicitly single-user, local non-production scope. No daemon was restarted, no credentials were read for a capture, and no vendor request was made. R1 remains **OPEN**, and W-17 remains **`NOT_VENDOR_QUALIFIED`**; a test of the tooling is not an R1 observation. R2-V, R2-I and broader C10 remain separate.
+
+Next, prepare the exact INFY window, calendar and capture prerequisites and obtain the owner's separate authorization for any future observations. A successful R1 pair alone neither establishes complete C10 reconciliation nor qualifies the vendor.

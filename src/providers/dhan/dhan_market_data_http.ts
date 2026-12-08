@@ -19,6 +19,7 @@
  *   POST /v1/historical         { companyId, exchangeSegment?, isin?, interval, fromDate, toDate, forceRefresh? } -> D02 result or error
  *   GET  /v1/health             -> ServiceHealth (observational; never triggers vendor call)
  *   GET  /v1/diagnostics        -> ServiceDiagnostics (observational; D-7 §4.1 MAY list only)
+ *   GET  /v1/diagnostics/build-identity -> experimental trusted-bootstrap snapshot (authenticated)
  *   POST /v1/connection/verify  { mode?: 'LIVE_PROBE' | 'LOCAL_ONLY' } -> ServiceConnectionVerification (single-shot W-08 verify)
  *   GET  /v1/freshness          ?domain=D02_OHLCV | ?domain=D01_QUOTES&companyId=...&exchangeSegment=...&securityId=... -> FreshnessStatus
  *   POST /v1/instruments/search { query } -> offline P4 candidate search (when identityService supplied)
@@ -36,6 +37,7 @@
  */
 
 import { DhanIdentityApiService } from './dhan_identity_api.js';
+import { getVerifiedDaemonSnapshot } from './dhan_verified_process_identity.js';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { ListenOptions } from 'node:net';
 import { timingSafeEqual } from 'node:crypto';
@@ -89,6 +91,7 @@ export const MARKET_DATA_ROUTES = {
   historical: '/v1/historical',
   health: '/v1/health',
   diagnostics: '/v1/diagnostics',
+  buildIdentity: '/v1/diagnostics/build-identity',
   verifyConnection: '/v1/connection/verify',
   freshness: '/v1/freshness',
   traceRing: '/v1/trace/ring',
@@ -469,6 +472,28 @@ export function createMarketDataHttpServer(options: MarketDataHttpOptions): Serv
           return;
         }
         sendJson(res, 200, await service.getDiagnostics());
+        return;
+      }
+
+      if (path === MARKET_DATA_ROUTES.buildIdentity && req.method === 'GET') {
+        // Separate W-17 local diagnostic, not the gated IPC ipdBuildOnWire contract.
+        // The record is produced only by the opt-in snapshot bootstrap and does not
+        // attest the host, bootstrap, Node runtime, dependencies, or non-JS files.
+        if (!isIncomingLoopback(req)) {
+          sendError(res, 403, 'AUTHORIZATION_FAILED', 'build identity is loopback-only');
+          return;
+        }
+        if ((req.url?.length ?? 0) > 2048 || url.searchParams.size > 0) {
+          sendError(res, 400, 'MALFORMED_REQUEST', 'build identity accepts no query parameters');
+          return;
+        }
+        const identity = getVerifiedDaemonSnapshot();
+        if (!identity) {
+          sendError(res, 503, 'BUILD_IDENTITY_UNAVAILABLE', 'verified module snapshot is unavailable');
+          return;
+        }
+        res.setHeader('cache-control', 'no-store');
+        sendJson(res, 200, identity);
         return;
       }
 
