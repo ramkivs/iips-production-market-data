@@ -15,7 +15,7 @@
 param(
     [switch] $Execute,
     [switch] $AuthorizeR1Pair,
-    [string] $IpdRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\..')).Path,
+    [string] $IpdRoot = '',
     [string] $InstallRoot = 'H:\IIPS',
     [string] $NodeExecutable = '',
     [string] $CaptureDir = '',
@@ -24,6 +24,13 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($IpdRoot)) {
+    # Resolve after parameter binding: $PSScriptRoot is not reliable in a PS 5.1
+    # default parameter expression, particularly when the script is dot-sourced.
+    $scriptPath = $MyInvocation.MyCommand.Path
+    if ([string]::IsNullOrWhiteSpace($scriptPath)) { throw 'R1 script location is unavailable.' }
+    $IpdRoot = [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $scriptPath) '..\..\..'))
+}
 
 function ConvertTo-R1Argument([string] $Value) {
     # Win32 argument quoting for paths that contain spaces or end in backslashes.
