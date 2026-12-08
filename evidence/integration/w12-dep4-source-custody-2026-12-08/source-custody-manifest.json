@@ -1,0 +1,148 @@
+{
+  "schema": "IPD_W12_DEP4_SOURCE_CUSTODY_V1",
+  "task": "DEP-4 — local custody and SHA-256 registration of authoritative source artifacts",
+  "asOf": "2026-12-08",
+  "repository": "ramkivs/iips-production-market-data",
+  "custodyContainer": {
+    "path": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip",
+    "bytes": 12571249,
+    "sha256": "6332b050132a160e89e5906d131e12535ac1105d4b781330fa63f0e0af1d41f4",
+    "internalManifest": "SHA256SUMS.txt",
+    "internalManifestEntries": 18,
+    "crossChecks": [
+      "bundle sha256 equals inputs.bundle_zip_sha256 recorded in evidence/D05-Wave3/derived/manifest.json (6332b050…), so the committed container is the artifact the derived files were built from",
+      "inputs.nse_equity_l_sha256 (da7eb83c…) and inputs.bse_active_equity_cleaned_sha256 (66362fc3…) in derived/manifest.json equal the member hashes registered below"
+    ]
+  },
+  "registrationBasis": "These bytes were already in durable IPD custody inside the committed Wave-3 bundle. This record registers them: it computes each member hash, verifies it against the bundle’s own SHA256SUMS.txt, and pins the container. No artifact was downloaded, re-created, transformed or substituted, and no hash is inferred. A SHA-256 confirms post-acquisition integrity, not publisher authenticity.",
+  "artifacts": [
+    {
+      "category": "BSE_ACTIVE_EQUITY_CLEANED",
+      "internalPath": "01_source_material/BSE/BSE_ACTIVE_EQUITY_CLEANED.csv",
+      "bytes": 527049,
+      "sha256": "66362fc392c820656ebfb0ab960da8d920a643e980bd3895c93418ae6c9a9947",
+      "manifestDeclaredSha256": "66362fc392c820656ebfb0ab960da8d920a643e980bd3895c93418ae6c9a9947",
+      "verifiedAgainstInternalManifest": true,
+      "role": "BSE active equity list, cleaned variant used as the BSE-side input to the derived bridge.",
+      "coverage": {
+        "holdingsCovered": 64,
+        "of": 65,
+        "matchedOn": "ISIN No",
+        "rows": 5137,
+        "note": "GEEKAYWIRE (INE669X01032) absent by the ODR BSE exclusion (bseExclusionIsins), not a custody gap"
+      },
+      "custodyLocation": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/BSE/BSE_ACTIVE_EQUITY_CLEANED.csv",
+      "limits": "Integrity only. The hash does not authenticate the publisher, prove the export date, or establish licence terms."
+    },
+    {
+      "category": "BSE_ACTIVE_EQUITY_ORIGINAL",
+      "internalPath": "01_source_material/BSE/BSE_ACTIVE_EQUITY_original.csv",
+      "bytes": 552931,
+      "sha256": "e767a067935dd32f540ecc2855bc20bbdc90b2d911d70c4a1c54e489f6591136",
+      "manifestDeclaredSha256": "e767a067935dd32f540ecc2855bc20bbdc90b2d911d70c4a1c54e489f6591136",
+      "verifiedAgainstInternalManifest": true,
+      "role": "BSE active equity list, original bytes as selected by the operator. Retained unmodified alongside the cleaned variant for provenance.",
+      "coverage": {
+        "holdingsCovered": 64,
+        "of": 65,
+        "matchedOn": "ISIN No",
+        "rows": null,
+        "note": "GEEKAYWIRE (INE669X01032) absent by the ODR BSE exclusion (bseExclusionIsins), not a custody gap"
+      },
+      "custodyLocation": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/BSE/BSE_ACTIVE_EQUITY_original.csv",
+      "limits": "Integrity only. The hash does not authenticate the publisher, prove the export date, or establish licence terms."
+    },
+    {
+      "category": "DEPOSITORY_ISIN_DETAILS",
+      "internalPath": "01_source_material/Depository/ISIN_DETAILS_05-Nov-2026.csv",
+      "bytes": 41374158,
+      "sha256": "27a85abe0f5e355ae7734f3fec6f8f86559e872df9b2ebc4f0724fbdfbacd6ce",
+      "manifestDeclaredSha256": "27a85abe0f5e355ae7734f3fec6f8f86559e872df9b2ebc4f0724fbdfbacd6ce",
+      "verifiedAgainstInternalManifest": true,
+      "role": "Depository ISIN master as of 05-Nov-2026 — ISIN ↔ issuer name ↔ security description. Third independent corroboration of ISIN existence and issuer naming.",
+      "coverage": {
+        "holdingsCovered": 65,
+        "of": 65,
+        "matchedOn": "ISIN",
+        "rows": 263298,
+        "note": "covers all 65; includes non-equity instruments, this is an ISIN universe not an equity roster"
+      },
+      "custodyLocation": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/Depository/ISIN_DETAILS_05-Nov-2026.csv",
+      "limits": "Integrity only. The hash does not authenticate the publisher, prove the export date, or establish licence terms."
+    },
+    {
+      "category": "NSE_MAIN_EQUITY",
+      "internalPath": "01_source_material/NSE/EQUITY_L(1).csv",
+      "bytes": 185778,
+      "sha256": "da7eb83cf21156cca3a8bcc5b94ea55f825ff7348e02c89abc51658788361fa5",
+      "manifestDeclaredSha256": "da7eb83cf21156cca3a8bcc5b94ea55f825ff7348e02c89abc51658788361fa5",
+      "verifiedAgainstInternalManifest": true,
+      "role": "NSE main-board equity master — SYMBOL / NAME OF COMPANY / SERIES / DATE OF LISTING / ISIN NUMBER. Corroborates listing symbol and ISIN identity for the NSE series-EQ population.",
+      "coverage": {
+        "holdingsCovered": 65,
+        "of": 65,
+        "matchedOn": "ISIN NUMBER",
+        "rows": 2630,
+        "note": "symbol→ISIN agrees with the governed overlay for 65/65 holdings, 0 disagreements"
+      },
+      "custodyLocation": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/NSE/EQUITY_L(1).csv",
+      "limits": "Integrity only. The hash does not authenticate the publisher, prove the export date, or establish licence terms."
+    },
+    {
+      "category": "ACQUISITION_REFERENCE_TOOLS",
+      "internalPath": "01_source_material/Reference_Tools/D05_Source_Acquisition_Tools.zip",
+      "bytes": 4785,
+      "sha256": "834e917bb9ad15352849158842111d0f05f80e7a86f301f3208d614bd278e443",
+      "manifestDeclaredSha256": "834e917bb9ad15352849158842111d0f05f80e7a86f301f3208d614bd278e443",
+      "verifiedAgainstInternalManifest": true,
+      "role": "The acquisition tooling bundle referenced by ODR DEP-4 (contains Acquire-D05-Sources.ps1 and Verify-D05-SourceDrop.ps1). Retained as the procedural reference, not as evidence of any holding.",
+      "coverage": {
+        "holdingsCovered": null,
+        "of": 65,
+        "matchedOn": null,
+        "rows": null,
+        "note": "tooling, not evidence"
+      },
+      "custodyLocation": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/Reference_Tools/D05_Source_Acquisition_Tools.zip",
+      "limits": "Integrity only. The hash does not authenticate the publisher, prove the export date, or establish licence terms."
+    },
+    {
+      "category": "NSE_INDICES_TAXONOMY_REFERENCE",
+      "internalPath": "01_source_material/Taxonomy_Reference/NSE_Indices_Industry_Classification_2023-07.pdf",
+      "bytes": 452220,
+      "sha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+      "manifestDeclaredSha256": "8ae58cbd10d7dd5184d76cfec6486f91c019026c8de329432b69c54ff7235f8b",
+      "verifiedAgainstInternalManifest": true,
+      "role": "NSE Indices industry classification codebook (July 2023) — the L1–L4 vocabulary reference against which the governed classification chains are read. Reference material only: it is not an ISIN→sector assignment.",
+      "coverage": {
+        "holdingsCovered": null,
+        "of": 65,
+        "matchedOn": null,
+        "rows": null,
+        "note": "codebook reference; assigns no holding. Carries the NSE Indices July 2023 proprietary notice — see limits"
+      },
+      "custodyLocation": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip :: 01_source_material/Taxonomy_Reference/NSE_Indices_Industry_Classification_2023-07.pdf",
+      "limits": "Carries the NSE Indices July 2023 proprietary notice: use requires consent for commercial use/redistribution. Registered as reference material already in custody; no redistribution decision is made or implied here."
+    }
+  ],
+  "absent": [
+    {
+      "category": "MCA_COMPANY_MASTER",
+      "internalPath": "01_source_material/MCA/company_master_data_2026-11-07.zip",
+      "manifestDeclaredSha256": "d3853a0dc66a218836a5ee5bc7a3ac397f1c4a0963f44a880b9fccf9e92e440c",
+      "status": "ABSENT_FROM_BUNDLE",
+      "evidenceOfAbsence": "Listed in the bundle’s own SHA256SUMS.txt, but the archive contains no 01_source_material/MCA/ directory and no member matches it; extraction of all 19 archival members shows 18 and the MCA directory absent.",
+      "requirement": "Obtain the licensed MCA V3 bulk company master (current as of the act date) and register it through scripts/acquisition/Acquire-D05-Sources.ps1. This is the CIN authority for the master and the prerequisite for DEP-3’s remaining 62 synthetic Wave-3 CINs. It cannot be reconstructed from the derived arena_mca_identity_bridged.csv, which is a bridge, not a source.",
+      "blockingClass": "LICENSED_SOURCE_NOT_CUSTODIED"
+    }
+  ],
+  "summary": {
+    "manifestEntriesDeclared": 18,
+    "membersPresent": 17,
+    "membersAbsent": 1,
+    "sourceArtifactsRegistered": 6,
+    "holdingsWithPrimaryFilingPdfCustodied": 0,
+    "holdingsWithPrimaryFilingUrlDeclared": 65,
+    "holdingsTotal": 65
+  }
+}
