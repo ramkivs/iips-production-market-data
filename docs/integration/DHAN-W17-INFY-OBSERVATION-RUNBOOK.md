@@ -6,7 +6,7 @@
 
 Obtain separate authority for the fresh quote and May historical request. Each executor invocation issues **at most one local POST**, not necessarily one upstream request. The existing D-2/W-05 daemon may make a second Dhan attempt following 401/403 and a bounded credential re-read: budget **up to two upstream attempts per observation, four in total**. No operator/script retry is performed. A missing capture, counter discrepancy, error, interruption, existing package or timeout consumes the package and is **not** permission to resend. The tool captures pre/post `vendorRequestsTotal`, observed delta and every newly detected exchange. It flags multiple attempts inconclusive unless there are exactly two and the first is 401/403. Other traffic or a daemon restart makes attribution inconclusive.
 
-The tool cannot prove the running daemon's build identity. It verifies the locally compiled historical builder and hashes it, then checks the actual outgoing body in the capture. It records the checkout HEAD, **not** a process-bound daemon build identity. R1's process-identity blocker is not closed.
+The tool cannot prove the running daemon's build identity. It verifies the locally compiled historical builder and hashes it, then checks the actual outgoing body in the capture. It records the checkout HEAD, **not** a process-bound daemon build identity. R1 now uses separate listener PID/start-time checkpoints for process continuity; R1 itself remains open until a qualifying pair is actually observed.
 
 ## Host and capture prerequisites
 

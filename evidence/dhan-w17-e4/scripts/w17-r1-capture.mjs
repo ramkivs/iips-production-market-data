@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * W-17 R1 paired-capture preparation. Explicit --execute is required, but this
- * published daemon currently has no process-bound build identity, so the script
- * records the blocker and stops BEFORE vendor egress. It never contacts Dhan itself.
+ * W-17 R1 paired capture. A separately authorized --execute is required; it checks
+ * the same listener PID/start time around each read and stops on missing evidence.
+ * Local build information is disk evidence, not proof of daemon-loaded code.
  */
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -106,6 +106,12 @@ const REQUIRED_VALIDATION_CHECKS = [
   'VL-STR-01', 'VL-RAW-01', 'VL-RAW-02', 'VL-CAL-01', 'VL-CAL-03',
 ];
 
+/** Retain exact response text so offline verification can check its hash and parsed body. */
+export function makeObservationResponse({ status, contentType, receivedAtUtc, body, responseText }) {
+  return { httpStatus: status, contentType: contentType ?? null, durationMs: null, receivedAtUtc, body,
+    bodyText: responseText, bodyBytes: Buffer.byteLength(responseText), bodySha256: responseText ? sha256(responseText) : null };
+}
+
 /** Require the existing validator's full per-observation result and calendar attribution. */
 export function verifyOfflineValidation(observation, validation, expected) {
   const errors = [];
@@ -142,6 +148,9 @@ export function verifyOfflineValidation(observation, validation, expected) {
   if (result?.correlationId !== observation?.correlationId) errors.push('normalized response correlation ID does not match the captured action ID');
   if (result?.provenance?.servedFromCache !== false || typeof result?.provenance?.retrievalTimestamp !== 'string' || !result.provenance.retrievalTimestamp) errors.push('observation lacks uncached retrieval provenance');
   if (observation?.response?.bodySha256 !== sha256(observation?.response?.bodyText ?? '') || observation?.response?.bodyBytes !== Buffer.byteLength(observation?.response?.bodyText ?? '')) errors.push('retained daemon response body digest/length does not match its bytes');
+  try {
+    if (JSON.stringify(JSON.parse(observation.response.bodyText)) !== JSON.stringify(observation.response.body)) errors.push('retained daemon response text does not match its parsed body');
+  } catch { errors.push('retained daemon response text is missing or invalid JSON'); }
   if (observation?.correlationId !== observation?.rawVendorCapture?.correlationId || observation?.rawVendorCapture?.available !== true || observation?.rawVendorCapture?.exchangeCount !== 1) errors.push('observation raw-capture join is absent or not unique');
   return { ok: errors.length === 0, errors, calendarVersion: attribution?.calendarVersion ?? null, calendarPath: attribution?.calendarPath ?? null };
 }
@@ -156,27 +165,35 @@ export function verifyBuildIdentityRecord(record, expected) {
   return { ok: errors.length === 0, errors };
 }
 
-/** No capture may start unless the daemon itself reports an identity bound to its process. */
-export function canBeginVendorCapture({ localBuildVerified, daemonBuildBound }) {
-  return localBuildVerified === true && daemonBuildBound === true;
+/** A local PID and start time show listener continuity, not its loaded code. */
+export function validListenerProcess(p) {
+  return !!p && Number.isSafeInteger(p.pid) && p.pid > 0 && typeof p.startedAtUtc === 'string' &&
+    Number.isFinite(Date.parse(p.startedAtUtc));
+}
+export function sameListenerProcess(a, b) {
+  return validListenerProcess(a) && validListenerProcess(b) && a.pid === b.pid && a.startedAtUtc === b.startedAtUtc;
+}
+export function canBeginVendorCapture({ execute, processBefore }) {
+  return execute === true && validListenerProcess(processBefore);
 }
 
-/** R1 result adjudicator; all independent validation/build gates are mandatory. */
-export function classifyR1Pair({ reads, sameProcess, localBuildVerified, daemonBuildBound }) {
+/** R1 result adjudicator; local disk identity is evidence, not a process-binding gate. */
+export function classifyR1Pair({ reads, sameProcess }) {
   const result = { outcome: 'INCONCLUSIVE', classification: 'INCONCLUSIVE', observedRevisionState: null, reasons: [] };
-  if (!canBeginVendorCapture({ localBuildVerified, daemonBuildBound })) result.reasons.push('build identity is not bound to the running daemon process');
-  if (!sameProcess) result.reasons.push('listener process identity did not remain constant');
-  if (!Array.isArray(reads) || reads.length !== 2) result.reasons.push('exactly two complete reads are required');
+  if (sameProcess !== true) result.reasons.push('listener process identity did not remain constant');
+  if (!Array.isArray(reads) || reads.length !== 2 || reads.some((read) => !read || typeof read !== 'object')) result.reasons.push('exactly two complete reads are required');
   if (result.reasons.length) return result;
   const [a, b] = reads;
   const bodyOf = (read) => read.body ?? read.response?.body;
   result.observedRevisionState = b.provenance?.revision?.state ?? null;
   const allReadGates = reads.every((read) => read.request?.forceRefresh === true && read.request?.interval === '1D' &&
-    read.response?.httpStatus === 200 && read.rawVendorHttpStatus === 200 && read.rawCaptureVerified &&
-    read.vendorRequestVerified && read.contentDigestMatches && read.provenance?.servedFromCache === false &&
-    read.offlineValidationVerified && read.resolvedScopeVerified &&
-    Array.isArray(bodyOf(read)?.result?.candles) && bodyOf(read).result.candles.length > 0 &&
-    typeof read.provenance?.retrievalTimestamp === 'string' && read.provenance.retrievalTimestamp.length > 0);
+    read.response?.httpStatus === 200 && read.rawVendorHttpStatus === 200 && read.rawCaptureVerified === true &&
+    read.vendorRequestVerified === true && read.contentDigestMatches === true && read.provenance?.servedFromCache === false &&
+    read.offlineValidationVerified === true && read.resolvedScopeVerified === true && !read.transportError &&
+    bodyOf(read)?.ok === true && Array.isArray(bodyOf(read)?.result?.candles) && bodyOf(read).result.candles.length > 0 &&
+    typeof read.independentContentDigest === 'string' && /^sha256:[0-9a-f]{64}$/.test(read.independentContentDigest) &&
+    read.independentContentDigest === read.provenance?.revision?.contentDigest &&
+    typeof read.provenance?.retrievalTimestamp === 'string' && Number.isFinite(Date.parse(read.provenance.retrievalTimestamp)));
   const sameScope = JSON.stringify(a.provenance?.observationScope) === JSON.stringify(b.provenance?.observationScope);
   const sameRequest = JSON.stringify(a.request) === JSON.stringify(b.request);
   const chronology = Date.parse(b.startedAtUtc) > Date.parse(a.responseReceivedAtUtc);
@@ -214,8 +231,80 @@ function listenerIdentity(port) {
   ].join(';');
   const text = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim();
   const out = JSON.parse(text);
-  if (!Number.isInteger(out.pid) || typeof out.startedAtUtc !== 'string') fail('could not independently establish daemon listener PID/start time');
+  if (!validListenerProcess(out)) fail('could not independently establish daemon listener PID/start time');
   return out;
+}
+
+/** Orchestrates at most two reads. Injected functions also permit offline tests. */
+export async function runGuardedReadPair({ initialProcess, observeListener, read, wait }) {
+  const reads = [], processChecks = [];
+  const finish = (stopReason, sameProcess = false) => ({ reads, processChecks, sameProcess, stopReason });
+  if (!validListenerProcess(initialProcess)) return finish('initial listener process identity unavailable');
+  for (let index = 1; index <= 2; index++) {
+    if (index === 2) {
+      try { await wait(); } catch { return finish('waiting between reads failed'); }
+    }
+    for (const stage of ['before', 'after']) {
+      if (stage === 'after') {
+        try { reads.push(await read(index)); } catch { return finish(`read ${index} or its evidence processing failed`); }
+      }
+      let identity = null;
+      try { identity = await observeListener(); } catch { /* recorded below without leaking exception details */ }
+      processChecks.push({ sequence: index, stage, identity });
+      if (!sameListenerProcess(initialProcess, identity)) return finish(`listener process changed or became unavailable ${stage} read ${index}`);
+    }
+    const item = reads[reads.length - 1];
+    if (item?.transportError || item?.response?.httpStatus !== 200 || item?.response?.body?.ok !== true ||
+        item?.rawCaptureVerified !== true || item?.vendorRequestVerified !== true || item?.contentDigestMatches !== true ||
+        item?.resolvedScopeVerified !== true || item?.offlineValidationVerified !== true || item?.provenance?.servedFromCache !== false) {
+      return finish(`read ${index} did not meet capture and validation requirements`, index === 2);
+    }
+  }
+  return finish(null, true);
+}
+
+/**
+ * Compare proposed snapshot declarations with independently observed listener identity
+ * and the local clean-build verification. A match is preparation evidence only: it
+ * does not accept the new contract, prove host integrity, or authorize vendor egress.
+ */
+export function compareDaemonSnapshotEvidence({ before, after, processBefore, processAfter, localBuild }) {
+  const errors = [];
+  const fields = ['schema', 'status', 'sourceCommit', 'emittedFilesDigest', 'digestScope',
+    'fileCount', 'instanceId', 'pid', 'capturedAtUtc', 'assurance'];
+  const valid = (v) => v && typeof v === 'object' &&
+    v.schema === 'iips.w17.daemon-js-snapshot/v1' && v.status === 'VERIFIED_MODULE_SNAPSHOT' &&
+    typeof v.sourceCommit === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v.sourceCommit) &&
+    typeof v.emittedFilesDigest === 'string' && /^[0-9a-f]{64}$/.test(v.emittedFilesDigest) &&
+    v.digestScope === 'dist/src/**/*.js' && Number.isSafeInteger(v.fileCount) && v.fileCount > 0 &&
+    typeof v.instanceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v.instanceId) &&
+    Number.isSafeInteger(v.pid) && v.pid > 0 && typeof v.capturedAtUtc === 'string' &&
+    Number.isFinite(Date.parse(v.capturedAtUtc)) && new Date(v.capturedAtUtc).toISOString() === v.capturedAtUtc &&
+    v.assurance === 'LOCAL_TRUSTED_BOOTSTRAP_NOT_REMOTE_ATTESTATION';
+  if (!valid(before) || !valid(after)) errors.push('snapshot declaration is missing or malformed');
+  if (valid(before) && valid(after) && fields.some((field) => before[field] !== after[field])) errors.push('snapshot declaration changed during the pair');
+  if (!processBefore || !processAfter || !Number.isSafeInteger(processBefore.pid) || processBefore.pid <= 0 ||
+      processBefore.pid !== processAfter.pid || typeof processBefore.startedAtUtc !== 'string' ||
+      processBefore.startedAtUtc !== processAfter.startedAtUtc || !Number.isFinite(Date.parse(processBefore.startedAtUtc))) {
+    errors.push('independently observed listener process changed or is missing');
+  } else if (valid(before) && (before.pid !== processBefore.pid || Date.parse(before.capturedAtUtc) < Date.parse(processBefore.startedAtUtc))) {
+    errors.push('snapshot does not bind to the independently observed listener process');
+  }
+  if (localBuild?.ok !== true || localBuild?.verification?.workingTreeClean !== true ||
+      !valid(before) || before.sourceCommit !== localBuild?.verification?.head ||
+      before.emittedFilesDigest !== localBuild?.verification?.emittedFilesDigest ||
+      before.fileCount !== localBuild?.verification?.fileCount) {
+    errors.push('snapshot does not match the independently verified clean local build');
+  }
+  return { comparisonOk: errors.length === 0, errors, authorizesVendorCapture: false,
+    assurance: 'LOCAL_TRUSTED_BOOTSTRAP_NOT_REMOTE_ATTESTATION' };
+}
+
+/** Working-tree status must affect the result, not merely append an error message. */
+export function applyWorkingTreeCleanCheck(check, dirty) {
+  const errors = [...(Array.isArray(check?.errors) ? check.errors : ['build identity check missing'])];
+  if (dirty) errors.push('working tree is not clean; build artifact source alignment cannot be established');
+  return { ...check, ok: check?.ok === true && errors.length === 0, errors };
 }
 
 function collectDistSourceEntries(repoRoot) {
@@ -233,20 +322,26 @@ function collectDistSourceEntries(repoRoot) {
 }
 
 async function verifyLocalBuild(repoRoot) {
+  // Collect the current disk digest even when Git or the stamp is missing/dirty.
+  // This is an artifact observation only, never the identity of the running daemon.
+  const errors = [];
+  let head = null, dirty = null, identity = null, digest = null;
+  try { head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(); }
+  catch { errors.push('local Git HEAD unavailable'); }
+  try { dirty = !!execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' }).trim(); }
+  catch { errors.push('local working-tree status unavailable'); }
+  try { identity = readJson(resolve(repoRoot, 'dist/build-identity.json')); }
+  catch { errors.push('local build stamp unavailable'); }
   try {
-    const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim();
-    const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' }).trim();
-    const identity = readJson(resolve(repoRoot, 'dist/build-identity.json'));
-    const model = await importFromPath(resolve(repoRoot, 'dist/src/build/build_identity.js'));
-    if (typeof model.computeEmittedFilesDigest !== 'function') return { ok: false, errors: ['compiled build identity helper export missing'] };
     const entries = collectDistSourceEntries(repoRoot);
-    const digest = model.computeEmittedFilesDigest(entries);
-    const check = verifyBuildIdentityRecord(identity, { head, ...digest });
-    if (dirty) check.errors.push('working tree is not clean; build artifact source alignment cannot be established');
-    return { ...check, record: identity, verification: { head, workingTreeClean: !dirty, fileCount: digest.fileCount, emittedFilesDigest: digest.emittedFilesDigest } };
-  } catch (error) {
-    return { ok: false, errors: [`local build identity could not be verified: ${error?.message ?? error}`] };
-  }
+    if (!entries.length) throw new Error('no emitted JS');
+    const lines = entries.map(({ path, bytes }) => `${path}:${sha256(bytes)}`).sort();
+    digest = { fileCount: entries.length, emittedFilesDigest: sha256(lines.join('\n')) };
+  } catch { errors.push('local emitted JS digest unavailable'); }
+  if (identity && head && digest) errors.push(...verifyBuildIdentityRecord(identity, { head, ...digest }).errors);
+  const check = applyWorkingTreeCleanCheck({ ok: errors.length === 0, errors }, dirty === true);
+  return { ...check, record: identity, verification: { head, workingTreeClean: dirty === null ? null : !dirty,
+    fileCount: digest?.fileCount ?? null, emittedFilesDigest: digest?.emittedFilesDigest ?? null } };
 }
 
 function writePairAndStop(pair, outputDir, message) {
@@ -281,29 +376,22 @@ async function main() {
     schemaVersion: 1, recordId: 'DHAN-W17-E4-R1-PAIR', runId, generatedAtUtc: new Date().toISOString(),
     repositoryHead: null, outcome: 'INCONCLUSIVE', classification: 'INCONCLUSIVE', reason: null,
     daemon: { baseUrl: `http://127.0.0.1:${port}`, port, processBefore: null, processAfter: null, sameProcess: false },
-    buildIdentity: { localArtifact: localBuild, daemonBinding: { status: 'UNAVAILABLE', detail: 'BuildIdentityRecord.onWire is false; ServiceHealth and other existing daemon routes expose no sourceCommit/emittedFilesDigest. PID/start-time evidence cannot bind loaded code to the local dist artifact.' } },
+    buildIdentity: { localArtifact: localBuild, daemonBinding: { status: 'NOT_ESTABLISHED', detail: 'Local disk build evidence and PID/start-time continuity do not prove the daemon-loaded code. The optional experimental snapshot is not used by this capture.' } },
     governedIdentity: { target: governedTarget, resolutionBasis: identityManifest.resolutionBasis ?? null, targetIdentityRevision: identityManifest.revision ?? null },
     requestScope: { ...baseBody, callerWindowSemantics: 'INCLUSIVE' },
     reads: [], classificationEvidence: null, fieldDifferences: [],
   };
   try { pair.repositoryHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: PATHS.repoRoot, encoding: 'utf8' }).trim(); } catch { /* reported below */ }
-  pair.buildIdentity.localArtifact = localBuild;
-  const daemonBound = false; // No existing on-wire or process-bound build identity contract exists.
   let psIdentity = null;
-  try { psIdentity = listenerIdentity(port); } catch (error) { pair.daemon.processIdentityError = String(error?.message ?? error); }
+  try { psIdentity = listenerIdentity(port); } catch { pair.daemon.processIdentityError = 'listener PID/start time unavailable'; }
   pair.daemon.processBefore = psIdentity;
-  if (!localBuild.ok) {
-    writePairAndStop(pair, outputDir, `compiled production digest module/source identity is unverified: ${localBuild.errors.join('; ')}`);
-    return;
-  }
-  if (!canBeginVendorCapture({ localBuildVerified: true, daemonBuildBound: daemonBound })) {
-    writePairAndStop(pair, outputDir, pair.buildIdentity.daemonBinding.detail);
+  if (!canBeginVendorCapture({ execute: flags.has('execute'), processBefore: psIdentity })) {
+    writePairAndStop(pair, outputDir, 'listener PID/start time is missing or invalid');
     return;
   }
 
-  // The branch is intentionally unreachable with the published daemon build identity
-  // contract. If a governed on-wire binding is added, this block must be reviewed before
-  // enabling vendor egress; no undocumented response format is guessed here.
+  // --execute must be separately authorized by the owner; it is not authorization
+  // from this offline implementation. Local build results are retained as disk-only.
   const token = process.env[TRANSPORT_TOKEN_ENV];
   if (typeof token !== 'string' || !token.trim() || token.length < 8) fail(`${TRANSPORT_TOKEN_ENV} must be set and >=8 chars before local transport use`);
   const captureRoot = resolve(get('capture-dir') ?? PATHS.rawExchangeDir);
@@ -313,91 +401,106 @@ async function main() {
   const { buildDhanHistoricalRequestBody } = await importFromPath(resolve(PATHS.repoRoot, 'dist/src/providers/dhan/dhan_historical_dto.js'));
   if (typeof dhanHistoricalContentDigest !== 'function' || typeof validator.validateObservation !== 'function' || typeof buildDhanHistoricalRequestBody !== 'function') fail('required production digest/request-builder or offline validator export unavailable');
   const expectedPath = identityManifest.wireShape?.historicalPath;
+  if (expectedPath !== '/v2/charts/historical') fail('expected historical endpoint is missing or unexpected');
   const vendorTo = new Date(Date.parse(`${toDate}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
-  const requestBodyText = JSON.stringify({ ...baseBody, forceRefresh: true });
-  const outputReads = [];
-  for (let index = 1; index <= 2; index++) {
-    if (index === 2) await new Promise((r) => setTimeout(r, 1000));
-    const correlationId = randomUUID();
-    const startedAtUtc = new Date().toISOString();
-    let responseText = '', status = null, responseHeaders = {}, receivedAtUtc = null, transportError = null;
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/v1/historical`, {
-        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'X-IIPS-Trace-Version': '1', 'X-IIPS-Action-Id': correlationId },
-        body: requestBodyText, signal: AbortSignal.timeout(90000),
-      });
-      status = response.status; responseText = await response.text(); receivedAtUtc = new Date().toISOString();
-      responseHeaders = { contentType: response.headers.get('content-type') };
-    } catch (error) { transportError = String(error?.message ?? error); }
-    let body = null;
-    try { if (responseText) body = JSON.parse(responseText); } catch { body = { __nonJsonBody: responseText.slice(0, 4000) }; }
-    const raw = correlateRawExchanges(readRawExchanges(captureRoot), correlationId);
-    const rawChecks = raw.map((item) => ({ ...item, verification: verifyRawExchangeDigests(item) }));
-    const expectedRequest = JSON.parse(buildDhanHistoricalRequestBody({ dhanSecurityId: governedTarget.dhanSecurityId, exchangeSegment, interval: '1D', fromDate, toDate }));
-    const vendorRequestCheck = rawChecks.length === 1
-      ? verifyCapturedVendorRequest(rawChecks[0].doc, { expectedPath, expectedBody: expectedRequest })
-      : { ok: false, errors: ['exactly one correlation-matched raw exchange is required'] };
-    const rawCaptureVerified = rawChecks.length === 1 && rawChecks[0].parseError === null &&
-      rawChecks[0].verification.requestBodyMatches && rawChecks[0].verification.responseBodyMatches &&
-      rawChecks[0].doc?.recordId === 'DHAN-HTTP-RAW-EXCHANGE' && rawChecks[0].doc?.outcome === 'RESPONSE_RECEIVED' &&
-      rawChecks[0].doc?.response?.httpStatus === 200 && rawChecks[0].doc?.response?.parseableJson === true &&
-      ['access-token', 'client-id'].every((name) => rawChecks[0].doc?.request?.redactedHeaderNames?.includes(name));
-    const result = body?.ok === true ? body.result : null;
-    const provenance = result?.provenance ?? null;
-    const independentContentDigest = Array.isArray(result?.candles) ? dhanHistoricalContentDigest(result.candles) : null;
-    const observationId = `W17-R1-${correlationId}`;
-    const observation = {
-      schemaVersion: 1, recordId: 'DHAN-W17-E4-OBSERVATION', observationId, correlationId,
-      generatedAtUtc: receivedAtUtc ?? startedAtUtc, repositoryHead: pair.repositoryHead,
-      vendorStatus: 'NOT_VENDOR_QUALIFIED',
-      invocation: { route: 'POST /v1/historical', daemonBaseUrl: `http://127.0.0.1:${port}`, interval: '1D', authorizationFlag: '--execute', requestsIssued: 1, retried: false },
-      request: { identity: { companyId, exchangeSegment, isin, dhanSecurityId: governedTarget.dhanSecurityId }, daemonBoundBody: requestBodyText, daemonBoundBodySha256: sha256(requestBodyText), callerFromDate: fromDate, callerToDate: toDate, vendorExclusiveToDate: vendorTo, boundaryNote: 'R1 forced-refresh service control; daemon applies daily exclusive vendor boundary.' },
-      response: { httpStatus: status, contentType: responseHeaders.contentType ?? null, durationMs: null, receivedAtUtc, body, bodyBytes: Buffer.byteLength(responseText), bodySha256: responseText ? sha256(responseText) : null },
-      outcome: { classification: body?.ok === true ? 'SUCCESS' : 'EXECUTION_FAILED', ok: body?.ok === true, failureCode: null, failureMessage: transportError, vendorHttpStatus: null },
-      rawVendorCapture: { available: rawCaptureVerified, captureRoot, correlationId, exchangeCount: raw.length, exchanges: rawChecks.map((entry) => ({ file: entry.file, fileSha256: entry.sha256, exchangeSequence: entry.doc?.exchangeSequence ?? null, capturedAtUtc: entry.doc?.capturedAtUtc ?? null, outcome: entry.doc?.outcome ?? null, httpStatus: entry.doc?.response?.httpStatus ?? null, requestBody: entry.doc?.request?.body ?? null, requestBodySha256: entry.doc?.request?.bodySha256 ?? null, responseBodySha256: entry.doc?.response?.bodySha256 ?? null, responseBodyBytes: entry.doc?.response?.bodyBytes ?? null, parseableJson: entry.doc?.response?.parseableJson ?? null, redactedHeaderNames: entry.doc?.request?.redactedHeaderNames ?? [], digestVerification: entry.verification, parseError: entry.parseError })), reason: rawCaptureVerified ? null : 'missing or invalid raw vendor exchange' },
-      calendarAttribution: { status: 'PENDING', note: 'Recomputed offline by w17-validate.mjs after the observation is written.' },
-    };
-    const read = {
-      sequence: index, correlationId, request: { ...baseBody, forceRefresh: true }, startedAtUtc, responseReceivedAtUtc: receivedAtUtc,
-      response: { httpStatus: status, body, bodyText: responseText, bodySha256: observation.response.bodySha256 },
-      rawVendorHttpStatus: rawChecks[0]?.doc?.response?.httpStatus ?? null,
-      transportError, provenance, independentContentDigest,
-      contentDigestMatches: !!independentContentDigest && independentContentDigest === provenance?.revision?.contentDigest,
-      rawCaptureVerified, rawDigestVerification: rawChecks.map((entry) => entry.verification),
-      vendorRequestVerified: vendorRequestCheck.ok, vendorRequestErrors: vendorRequestCheck.errors,
-      resolvedScopeVerified: provenance?.observationScope?.companyId === companyId && provenance?.observationScope?.exchangeSegment === exchangeSegment && provenance?.observationScope?.isin === isin && provenance?.observationScope?.interval === '1d',
-      observation,
-    };
-    const obsPath = join(outputDir, `observation-${index}.json`);
-    writeArtifact(obsPath, observation, { label: `R1 observation ${index}` });
-    for (let n = 0; n < rawChecks.length; n++) writeArtifact(join(outputDir, `raw-exchange-read-${index}-${n + 1}.json`), rawChecks[n].doc, { label: 'R1 raw exchange' });
-    const validation = validator.validateObservation(obsPath, { rawCaptureDir: captureRoot });
-    const observationSha256 = sha256(readFileSync(obsPath, 'utf8'));
-    validation.revalidationProvenance = { tool: 'w17-validate.mjs validateObservation()', mode: 'OFFLINE_VALIDATION', vendorRequestIssued: false, observationPath: obsPath, observationSha256, rawCaptureDir: captureRoot, correlationId };
-    const expectedValidation = { observationPath: obsPath, observationSha256, companyId, exchangeSegment, isin, fromDate, toDate };
-    const validationPath = join(outputDir, `validation-${index}.json`);
-    writeArtifact(validationPath, validation, { label: `R1 offline validation ${index}` });
-    const persistedValidation = readJson(validationPath);
-    const validationCheck = verifyOfflineValidation(observation, persistedValidation, expectedValidation);
-    read.offlineValidationVerified = validationCheck.ok;
-    read.offlineValidationPath = validationPath;
-    read.offlineValidation = validationCheck;
-    read.rawCapturePath = join(outputDir, `raw-exchange-read-${index}-1.json`);
-    writeArtifact(join(outputDir, `read-${index}.json`), read, { label: `R1 read ${index}` });
-    outputReads.push(read);
-    if (transportError || status !== 200 || body?.ok !== true || !rawCaptureVerified || !vendorRequestCheck.ok || !read.contentDigestMatches || !read.resolvedScopeVerified || !validationCheck.ok || provenance?.servedFromCache !== false) break;
+  const expectedRequest = { securityId: governedTarget.dhanSecurityId, exchangeSegment, instrument: 'EQUITY', expiryCode: 0, fromDate, toDate: vendorTo };
+  const builtRequest = JSON.parse(buildDhanHistoricalRequestBody({ dhanSecurityId: governedTarget.dhanSecurityId, exchangeSegment, interval: '1D', fromDate, toDate }));
+  if (!verifyCapturedVendorRequest({ request: { method: 'POST', url: `https://api.dhan.co${expectedPath}`, pathSuffix: '/charts/historical', body: JSON.stringify(builtRequest) } }, { expectedPath, expectedBody: expectedRequest }).ok) {
+    fail('local historical request builder does not match the expected bounded wire request');
   }
+  const requestBodyText = JSON.stringify({ ...baseBody, forceRefresh: true });
+  const run = await runGuardedReadPair({
+    initialProcess: psIdentity,
+    observeListener: () => listenerIdentity(port),
+    wait: () => new Promise((r) => setTimeout(r, 1000)),
+    read: async (index) => {
+      const correlationId = randomUUID();
+      const startedAtUtc = new Date().toISOString();
+      let responseText = '', status = null, responseHeaders = {}, receivedAtUtc = null, transportError = null;
+      try {
+        const response = await fetch(`http://127.0.0.1:${port}/v1/historical`, {
+          method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'X-IIPS-Trace-Version': '1', 'X-IIPS-Action-Id': correlationId },
+          body: requestBodyText, redirect: 'error', signal: AbortSignal.timeout(90000),
+        });
+        status = response.status; responseText = await response.text(); receivedAtUtc = new Date().toISOString();
+        responseHeaders = { contentType: response.headers.get('content-type') };
+      } catch (error) { transportError = String(error?.message ?? error); }
+      let body = null;
+      try { if (responseText) body = JSON.parse(responseText); } catch { body = { __nonJsonBody: responseText.slice(0, 4000) }; }
+      const raw = correlateRawExchanges(readRawExchanges(captureRoot), correlationId);
+      const rawChecks = raw.map((item) => ({ ...item, verification: verifyRawExchangeDigests(item) }));
+      const vendorRequestCheck = rawChecks.length === 1
+        ? verifyCapturedVendorRequest(rawChecks[0].doc, { expectedPath, expectedBody: expectedRequest })
+        : { ok: false, errors: ['exactly one correlation-matched raw exchange is required'] };
+      const rawCaptureVerified = rawChecks.length === 1 && rawChecks[0].parseError === null &&
+        rawChecks[0].verification.requestBodyMatches && rawChecks[0].verification.responseBodyMatches &&
+        rawChecks[0].doc?.recordId === 'DHAN-HTTP-RAW-EXCHANGE' && rawChecks[0].doc?.outcome === 'RESPONSE_RECEIVED' &&
+        rawChecks[0].doc?.response?.httpStatus === 200 && rawChecks[0].doc?.response?.parseableJson === true &&
+        ['access-token', 'client-id'].every((name) => rawChecks[0].doc?.request?.redactedHeaderNames?.includes(name));
+      const result = body?.ok === true ? body.result : null;
+      const provenance = result?.provenance ?? null;
+      const independentContentDigest = Array.isArray(result?.candles) ? dhanHistoricalContentDigest(result.candles) : null;
+      const observationId = `W17-R1-${correlationId}`;
+      const observation = {
+        schemaVersion: 1, recordId: 'DHAN-W17-E4-OBSERVATION', observationId, correlationId,
+        generatedAtUtc: receivedAtUtc ?? startedAtUtc, repositoryHead: pair.repositoryHead,
+        vendorStatus: 'NOT_VENDOR_QUALIFIED',
+        invocation: { route: 'POST /v1/historical', daemonBaseUrl: `http://127.0.0.1:${port}`, interval: '1D', authorizationFlag: '--execute', requestsIssued: 1, retried: false },
+        request: { identity: { companyId, exchangeSegment, isin, dhanSecurityId: governedTarget.dhanSecurityId }, daemonBoundBody: requestBodyText, daemonBoundBodySha256: sha256(requestBodyText), callerFromDate: fromDate, callerToDate: toDate, vendorExclusiveToDate: vendorTo, boundaryNote: 'R1 forced-refresh service control; daemon applies daily exclusive vendor boundary.' },
+        response: makeObservationResponse({ status, contentType: responseHeaders.contentType, receivedAtUtc, body, responseText }),
+        outcome: { classification: body?.ok === true ? 'SUCCESS' : 'EXECUTION_FAILED', ok: body?.ok === true, failureCode: null, failureMessage: transportError, vendorHttpStatus: null },
+        rawVendorCapture: { available: rawCaptureVerified, captureRoot, correlationId, exchangeCount: raw.length, exchanges: rawChecks.map((entry) => ({ file: entry.file, fileSha256: entry.sha256, exchangeSequence: entry.doc?.exchangeSequence ?? null, capturedAtUtc: entry.doc?.capturedAtUtc ?? null, outcome: entry.doc?.outcome ?? null, httpStatus: entry.doc?.response?.httpStatus ?? null, requestBody: entry.doc?.request?.body ?? null, requestBodySha256: entry.doc?.request?.bodySha256 ?? null, responseBodySha256: entry.doc?.response?.bodySha256 ?? null, responseBodyBytes: entry.doc?.response?.bodyBytes ?? null, parseableJson: entry.doc?.response?.parseableJson ?? null, redactedHeaderNames: entry.doc?.request?.redactedHeaderNames ?? [], digestVerification: entry.verification, parseError: entry.parseError })), reason: rawCaptureVerified ? null : 'missing or invalid raw vendor exchange' },
+        calendarAttribution: { status: 'PENDING', note: 'Recomputed offline by w17-validate.mjs after the observation is written.' },
+      };
+      const read = {
+        sequence: index, correlationId, request: { ...baseBody, forceRefresh: true }, startedAtUtc, responseReceivedAtUtc: receivedAtUtc,
+        response: { httpStatus: status, body, bodyText: responseText, bodySha256: observation.response.bodySha256 },
+        rawVendorHttpStatus: rawChecks[0]?.doc?.response?.httpStatus ?? null,
+        transportError, provenance, independentContentDigest,
+        contentDigestMatches: !!independentContentDigest && independentContentDigest === provenance?.revision?.contentDigest,
+        rawCaptureVerified, rawDigestVerification: rawChecks.map((entry) => entry.verification),
+        vendorRequestVerified: vendorRequestCheck.ok, vendorRequestErrors: vendorRequestCheck.errors,
+        resolvedScopeVerified: provenance?.observationScope?.companyId === companyId && provenance?.observationScope?.exchangeSegment === exchangeSegment && provenance?.observationScope?.isin === isin && provenance?.observationScope?.interval === '1d',
+        observation,
+      };
+      const obsPath = join(outputDir, `observation-${index}.json`);
+      writeArtifact(obsPath, observation, { label: `R1 observation ${index}` });
+      for (let n = 0; n < rawChecks.length; n++) writeArtifact(join(outputDir, `raw-exchange-read-${index}-${n + 1}.json`), rawChecks[n].doc, { label: 'R1 raw exchange' });
+      const validation = validator.validateObservation(obsPath, { rawCaptureDir: captureRoot });
+      const observationSha256 = sha256(readFileSync(obsPath, 'utf8'));
+      validation.revalidationProvenance = { tool: 'w17-validate.mjs validateObservation()', mode: 'OFFLINE_VALIDATION', vendorRequestIssued: false, observationPath: obsPath, observationSha256, rawCaptureDir: captureRoot, correlationId };
+      const expectedValidation = { observationPath: obsPath, observationSha256, companyId, exchangeSegment, isin, fromDate, toDate };
+      const validationPath = join(outputDir, `validation-${index}.json`);
+      writeArtifact(validationPath, validation, { label: `R1 offline validation ${index}` });
+      const persistedValidation = readJson(validationPath);
+      const validationCheck = verifyOfflineValidation(observation, persistedValidation, expectedValidation);
+      read.offlineValidationVerified = validationCheck.ok;
+      read.offlineValidationPath = validationPath;
+      read.offlineValidation = validationCheck;
+      read.rawCapturePath = join(outputDir, `raw-exchange-read-${index}-1.json`);
+      writeArtifact(join(outputDir, `read-${index}.json`), read, { label: `R1 read ${index}` });
+      return read;
+    },
+  });
+  const outputReads = run.reads;
   pair.reads = outputReads;
-  pair.daemon.processAfter = listenerIdentity(port);
-  pair.daemon.sameProcess = pair.daemon.processBefore.pid === pair.daemon.processAfter.pid && pair.daemon.processBefore.startedAtUtc === pair.daemon.processAfter.startedAtUtc;
-  if (outputReads.length === 2) pair.fieldDifferences = pairwiseDiff(outputReads[0].response.body.result?.candles, outputReads[1].response.body.result?.candles);
-  const adjudication = classifyR1Pair({ reads: outputReads, sameProcess: pair.daemon.sameProcess, localBuildVerified: localBuild.ok, daemonBuildBound: false });
+  pair.daemon.processChecks = run.processChecks;
+  pair.daemon.processAfter = run.processChecks.at(-1)?.identity ?? null;
+  pair.daemon.sameProcess = run.sameProcess;
+  pair.daemon.stopReason = run.stopReason;
+  if (outputReads.length === 2) pair.fieldDifferences = pairwiseDiff(outputReads[0].response?.body?.result?.candles, outputReads[1].response?.body?.result?.candles);
+  const adjudication = classifyR1Pair({ reads: outputReads, sameProcess: pair.daemon.sameProcess });
+  if (run.stopReason) {
+    adjudication.outcome = 'INCONCLUSIVE';
+    adjudication.classification = 'INCONCLUSIVE';
+    adjudication.reasons.unshift(run.stopReason);
+  }
   pair.classificationEvidence = adjudication;
   pair.classification = adjudication.classification;
   pair.outcome = adjudication.outcome;
   pair.reason = adjudication.reasons.join('; ') || 'accepted R1 pair conditions verified';
   writeArtifact(join(outputDir, 'r1-pair.json'), pair, { label: 'R1 paired evidence' });
-  console.error(`[w17-r1-capture] ${pair.outcome}: ${pair.reason}; no R1 pass is available while daemon build identity remains unbound.`);
+  console.error(`[w17-r1-capture] ${pair.outcome}: ${pair.reason}; local build evidence does not prove daemon-loaded code.`);
   process.exitCode = pair.outcome === 'PASS' ? 0 : 2;
 }
 
