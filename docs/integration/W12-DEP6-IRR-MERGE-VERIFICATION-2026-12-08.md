@@ -102,9 +102,12 @@ states, and its pinned 10-test suite, are on IRR `main`.
     governance approval of the additions to the frozen 13-sector vocabulary.
   - **Option B** — a contract change that admits unmeasurable issuers into valuation coverage with
     explicit disclosure, instead of refusing them.
-- **DEP-9 = OPEN.** NSE `Services` has **not** been added to the IRR 13-sector vocabulary. No
-  classification value, contract, overlay, report, fixture or test outside the two merged files was
-  changed.
+- **DEP-9 = OPEN.** *(Superseded 2026-12-08: `DEP-9` Option B is **COMPLETE** across both repositories —
+  IPD PR #274 `cdbcdb6`, IRR PR #714 `fef7fc8e`; see
+  `W12-DEP9-UNMEASURABLE-SECTOR-POPULATION-2026-12-08.md`. The statement below was correct when this
+  record was written, and CIN/sector vocabulary findings in it are unchanged.)*
+  NSE `Services` has **not** been added to the IRR 13-sector vocabulary. No classification value,
+  contract, overlay, report, fixture or test outside the two merged files was changed.
 - The frozen 13-sector vocabulary is untouched. The 55 `null` and 4 `UNCLASSIFIED` rows among the 65
   remain exactly as they were, and the two states remain **distinct**: neither is coerced into a real
   sector, anywhere, by anything in this change.
