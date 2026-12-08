@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     W-17 E4 attempt-3 -- prove the DAEMON process can write a raw capture.
 
@@ -139,10 +139,9 @@ Write-Note 'They are necessary preconditions for inheritance and prove nothing o
 
 $shellCapture = [string] $env:IIPS_DHAN_HTTP_CAPTURE_PATH
 if ([string]::IsNullOrWhiteSpace($shellCapture)) {
-    Write-Warn2 "$CaptureEnv is UNSET in this session"
-    Write-Note 'If you started the daemon from this same window before setting it, the daemon'
-    Write-Note 'does not have it either. Restart the daemon from a window where it is set.'
-    $failures.Add("$CaptureEnv unset in the launching session") | Out-Null
+    Write-Warn2 "$CaptureEnv is not present in this preflight session."
+    Write-Note 'The daemon may have been started by the managed launcher in another session.'
+    Write-Note 'The decisive check is whether the daemon writes a new capture to CaptureDir.'
 } else {
     Write-Ok "$CaptureEnv = $shellCapture"
     if ([IO.Path]::GetFullPath($shellCapture) -ne [IO.Path]::GetFullPath($CaptureDir)) {
@@ -158,10 +157,32 @@ if ([string]::IsNullOrWhiteSpace($shellCapture)) {
 
 $token = [string] $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN
 if ([string]::IsNullOrWhiteSpace($token)) {
-    Write-Fail "$TokenEnv is not set in this session"
-    $failures.Add('transport token unset') | Out-Null
+    # The daemon may have been started by the managed launcher in a different
+    # PowerShell process. Its bearer token is intentionally not recoverable from
+    # the daemon process, so do not treat this shell's missing environment variable
+    # as proof that the daemon lacks a token. Prompt securely for the same token
+    # solely to authenticate this preflight's local diagnostics/readiness requests.
+    Write-Warn2 "$TokenEnv is not present in this preflight session."
+    Write-Note 'The managed daemon may still be correctly configured; this shell is separate.'
+    $secureToken = Read-Host "Enter $TokenEnv for authenticated local preflight checks" -AsSecureString
+    if ($null -eq $secureToken -or $secureToken.Length -eq 0) {
+        Write-Fail 'No transport token supplied; authenticated daemon checks cannot run.'
+        $failures.Add('transport token unavailable for preflight authentication') | Out-Null
+    } else {
+        $tokenBstr = [IntPtr]::Zero
+        try {
+            $tokenBstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+            $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($tokenBstr)
+        } finally {
+            if ($tokenBstr -ne [IntPtr]::Zero) {
+                [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($tokenBstr)
+            }
+            $secureToken.Dispose()
+        }
+        Write-Ok 'transport token supplied securely for this preflight; value never printed or persisted'
+    }
 } else {
-    Write-Ok "$TokenEnv present ($($token.Length) chars) -- value never printed"
+    Write-Ok "$TokenEnv present in this session ($($token.Length) chars) -- value never printed"
 }
 
 # -- 02 daemon identity and attribution -----------------------------------------------------
