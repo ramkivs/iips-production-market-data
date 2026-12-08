@@ -124,7 +124,10 @@ function Get-OptionalProperty {
 
 $verdict = 'NOT_PROVEN'
 $failures = New-Object System.Collections.Generic.List[string]
+$token = $null
 
+# Always drop the managed plaintext reference; .NET cannot guarantee immediate erasure.
+try {
 Write-Host '=============================================================' -ForegroundColor White
 Write-Host ' W-17 E4 -- DAEMON CAPTURE-CONFIG PREFLIGHT' -ForegroundColor White
 Write-Host '=============================================================' -ForegroundColor White
@@ -135,7 +138,7 @@ else                  { Write-Host ' MODE: OBSERVE -- read-only checks only' -Fo
 # -- 01 session state (necessary, NOT sufficient) -------------------------------------------
 Write-Head '01-session-environment'
 Write-Note 'These describe THIS PowerShell window, not the daemon.'
-Write-Note 'They are necessary preconditions for inheritance and prove nothing on their own.'
+Write-Note 'These can describe daemon inheritance only if this same session launched it.'
 
 $shellCapture = [string] $env:IIPS_DHAN_HTTP_CAPTURE_PATH
 if ([string]::IsNullOrWhiteSpace($shellCapture)) {
@@ -148,8 +151,8 @@ if ([string]::IsNullOrWhiteSpace($shellCapture)) {
         Write-Warn2 'that is NOT the directory the validator will read'
         Write-Note "expected by the runbook : $CaptureDir"
         Write-Note "set in this session     : $shellCapture"
-        Write-Note 'A capture written elsewhere will never be joined to the observation.'
-        $failures.Add('session capture dir differs from the validator read dir') | Out-Null
+        Write-Note 'This session may not have launched the daemon. Verify the daemon capture'
+        Write-Note 'empirically against the validator directory; this difference alone is not proof.'
     } else {
         Write-Ok 'matches the directory w17-revalidate.mjs will read'
     }
@@ -166,7 +169,8 @@ if ([string]::IsNullOrWhiteSpace($token)) {
     Write-Note 'The managed daemon may still be correctly configured; this shell is separate.'
     $secureToken = Read-Host "Enter $TokenEnv for authenticated local preflight checks" -AsSecureString
     if ($null -eq $secureToken -or $secureToken.Length -eq 0) {
-        Write-Fail 'No transport token supplied; authenticated daemon checks cannot run.'
+        if ($null -ne $secureToken) { $secureToken.Dispose() }
+        Write-Fail 'No transport token supplied; authenticated daemon checks are blocked.'
         $failures.Add('transport token unavailable for preflight authentication') | Out-Null
     } else {
         $tokenBstr = [IntPtr]::Zero
@@ -179,10 +183,16 @@ if ([string]::IsNullOrWhiteSpace($token)) {
             }
             $secureToken.Dispose()
         }
-        Write-Ok 'transport token supplied securely for this preflight; value never printed or persisted'
+        if ([string]::IsNullOrWhiteSpace($token)) {
+            $token = $null
+            Write-Fail 'No transport token supplied; authenticated daemon checks are blocked.'
+            $failures.Add('transport token unavailable for preflight authentication') | Out-Null
+        } else {
+            Write-Ok 'transport token supplied securely for this preflight; value never printed or persisted'
+        }
     }
 } else {
-    Write-Ok "$TokenEnv present in this session ($($token.Length) chars) -- value never printed"
+    Write-Ok "$TokenEnv present in this session -- value never printed"
 }
 
 # -- 02 daemon identity and attribution -----------------------------------------------------
@@ -228,15 +238,19 @@ Write-Note 'Two fields matter: vendorEgressMode (is egress even possible?) and'
 Write-Note 'requestCounters.vendorRequestsTotal (did anything actually leave?).'
 
 $diag = $null
-try {
-    $dr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/diagnostics" -UseBasicParsing -TimeoutSec 10 `
-        -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
-    $diag = $dr.Content | ConvertFrom-Json
-} catch {
-    Write-Fail "authenticated diagnostics failed: $($_.Exception.Message)"
-    Write-Note 'A 401 means this session holds a different token than the daemon.'
-    Write-Note 'Without diagnostics the egress mode is unknown, and a probe would be a guess.'
-    $failures.Add('diagnostics probe failed') | Out-Null
+if ([string]::IsNullOrWhiteSpace($token)) {
+    Write-Warn2 'Authenticated diagnostics blocked: no transport token was supplied.'
+} else {
+    try {
+        $dr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/diagnostics" -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0 `
+            -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
+        $diag = $dr.Content | ConvertFrom-Json
+    } catch {
+        Write-Fail 'Authenticated diagnostics failed; the cause is not established.'
+        Write-Note 'A 401 alone does not distinguish a credential, client, or request-path issue.'
+        Write-Note 'Without diagnostics the egress mode is unknown, and a probe would be a guess.'
+        $failures.Add('diagnostics probe failed') | Out-Null
+    }
 }
 
 $egressMode    = $null
@@ -282,7 +296,7 @@ if ($egressMode -eq 'SYNTHETIC_INJECTED') {
     $failures.Add('daemon egress mode is SYNTHETIC_INJECTED, not IPD_SERVER_HTTPS') | Out-Null
 }
 
-if ($egressMode -ne 'IPD_SERVER_HTTPS' -and $egressMode -ne 'SYNTHETIC_INJECTED') {
+if ($null -ne $diag -and $egressMode -ne 'IPD_SERVER_HTTPS' -and $egressMode -ne 'SYNTHETIC_INJECTED') {
     Write-Warn2 "unrecognised vendorEgressMode '$egressMode'"
     Write-Note 'Refusing to interpret it. Report this rather than guessing.'
     $failures.Add("unrecognised vendorEgressMode '$egressMode'") | Out-Null
@@ -304,38 +318,42 @@ Write-Note '      (coverage to 2026-11-26) and .5 (to 2026-12-04) both read iden
 
 $calendarMode = $null
 $probeScopeQuery = 'domain=D01_QUOTES&companyId=EQ_INFY_IN&exchangeSegment=NSE_EQ&securityId=ISIN%3AINE009A01021%3AEQ'
-try {
-    $fr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/freshness?$probeScopeQuery" -UseBasicParsing -TimeoutSec 10 `
-        -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
-    $fresh = $fr.Content | ConvertFrom-Json
+if ([string]::IsNullOrWhiteSpace($token)) {
+    Write-Warn2 'D01 freshness blocked: no transport token was supplied.'
+} else {
+    try {
+        $fr = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/freshness?$probeScopeQuery" -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0 `
+            -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
+        $fresh = $fr.Content | ConvertFrom-Json
 
-    # calendarMode is required on every FreshnessStatus and is the only field this gate
-    # depends on. Every other field below is OPTIONAL and must be probed, never assumed:
-    # under StrictMode a missing property is a terminating error.
-    $calendarMode     = [string] (Get-OptionalProperty $fresh 'calendarMode')
-    $assessment       = Get-OptionalProperty $fresh 'calendarAssessment'
-    $calendarVersion  = Get-OptionalProperty $fresh 'calendarVersion'
-    $calendarIssue    = Get-OptionalProperty $fresh 'calendarIssue'
-    $sessionState     = Get-OptionalProperty $fresh 'sessionState'
-    $cacheState       = Get-OptionalProperty $fresh 'cacheState'
-    $verdict          = Get-OptionalProperty $fresh 'verdict'
+        # calendarMode is required on every FreshnessStatus and is the only field this gate
+        # depends on. Every other field below is OPTIONAL and must be probed, never assumed:
+        # under StrictMode a missing property is a terminating error.
+        $calendarMode     = [string] (Get-OptionalProperty $fresh 'calendarMode')
+        $assessment       = Get-OptionalProperty $fresh 'calendarAssessment'
+        $calendarVersion  = Get-OptionalProperty $fresh 'calendarVersion'
+        $calendarIssue    = Get-OptionalProperty $fresh 'calendarIssue'
+        $sessionState     = Get-OptionalProperty $fresh 'sessionState'
+        $cacheState       = Get-OptionalProperty $fresh 'cacheState'
+        $verdict          = Get-OptionalProperty $fresh 'verdict'
 
-    Write-Ok "calendarMode (D01_QUOTES, probe scope): $calendarMode"
-    Write-Note "calendarAssessment: $(if ($null -ne $assessment) { $assessment } else { '(absent)' })"
-    Write-Note "cacheState        : $(if ($null -ne $cacheState) { $cacheState } else { '(absent)' })"
-    Write-Note "verdict           : $(if ($null -ne $verdict) { $verdict } else { '(absent)' })"
+        Write-Ok "calendarMode (D01_QUOTES, probe scope): $calendarMode"
+        Write-Note "calendarAssessment: $(if ($null -ne $assessment) { $assessment } else { '(absent)' })"
+        Write-Note "cacheState        : $(if ($null -ne $cacheState) { $cacheState } else { '(absent)' })"
+        Write-Note "verdict           : $(if ($null -ne $verdict) { $verdict } else { '(absent)' })"
 
-    # These three are emitted ONLY when a freshness evaluation ran (dhan_freshness_status.ts:92).
-    # Their absence is expected on a cold quote cache and is reported as such rather than
-    # treated as an error or silently skipped.
-    if ($null -ne $calendarVersion) { Write-Note "calendarVersion   : $calendarVersion" }
-    else { Write-Note 'calendarVersion   : (absent - no evaluation ran, so no snapshot identity is exposed)' }
-    if ($null -ne $sessionState) { Write-Note "sessionState      : $sessionState" }
-    if ($null -ne $calendarIssue) { Write-Note "calendarIssue     : $calendarIssue" }
-} catch {
-    Write-Warn2 "could not read D01 freshness: $($_.Exception.Message)"
-    Write-Note 'This gate cannot be evaluated. It is not proof of a calendar problem.'
-    $failures.Add('D01 calendar mode could not be read') | Out-Null
+        # These three are emitted ONLY when a freshness evaluation ran (dhan_freshness_status.ts:92).
+        # Their absence is expected on a cold quote cache and is reported as such rather than
+        # treated as an error or silently skipped.
+        if ($null -ne $calendarVersion) { Write-Note "calendarVersion   : $calendarVersion" }
+        else { Write-Note 'calendarVersion   : (absent - no evaluation ran, so no snapshot identity is exposed)' }
+        if ($null -ne $sessionState) { Write-Note "sessionState      : $sessionState" }
+        if ($null -ne $calendarIssue) { Write-Note "calendarIssue     : $calendarIssue" }
+    } catch {
+        Write-Warn2 'could not read D01 freshness; the cause is not established.'
+        Write-Note 'This gate cannot be evaluated. It is not proof of a calendar problem.'
+        $failures.Add('D01 calendar mode could not be read') | Out-Null
+    }
 }
 
 if ($calendarMode -eq 'LEGACY_ELAPSED_UNQUALIFIED') {
@@ -427,8 +445,8 @@ if ($ExistingCapture) {
         Write-Note 'This does NOT prove capture configuration. Readback spends no vendor request, so it'
         Write-Note 'cannot establish that the writer is armed; it only shows that the assertion'
         Write-Note 'now describes what the capture actually contains.'
-        Write-Note 'Capture config stays PROVEN from the original -Execute run, whose only'
-        Write-Note 'failure was this assertion.'
+        Write-Note 'This readback alone does not establish the writer or attribution of the'
+        Write-Note 'original exchange; retain its original evidence for independent review.'
         Write-Note 'W-17 remains NOT VENDOR-QUALIFIED. No vendor request was made.'
         exit 0
     }
@@ -496,7 +514,7 @@ Write-Note "probe body: $probeBody"
 $probeStatus = $null
 $probeBodyText = ''
 try {
-    $vr = Invoke-WebRequest -Uri $probeUrl -Method POST -UseBasicParsing -TimeoutSec 60 `
+    $vr = Invoke-WebRequest -Uri $probeUrl -Method POST -UseBasicParsing -TimeoutSec 60 -MaximumRedirection 0 `
         -Headers @{
             'Authorization'        = "Bearer $token"
             'X-IIPS-Trace-Version' = '1'
@@ -554,8 +572,8 @@ if ($newFiles.Count -eq 0) {
     Write-Note '  c) the directory is not writable by the daemon account.'
     Write-Note ''
     Write-Note 'This preflight cannot distinguish them: the environment block of a running'
-    Write-Note 'process is not readable from PowerShell 5.1. Resolve it by restarting the'
-    Write-Note 'daemon from a window where the variable is set, and by searching the disk:'
+    Write-Note 'process is not established by this check. Preserve evidence and investigate'
+    Write-Note 'the launch configuration before any separately authorized intervention:'
     Write-Note '  Get-ChildItem H:\IIPS -Recurse -Filter ''raw-exchange-*.json'' -ErrorAction SilentlyContinue |'
     Write-Note '    Select-Object FullName, LastWriteTime'
     Write-Note ''
@@ -579,7 +597,7 @@ if ($null -ne $doc.transportFailure) { Write-Note "transportError : $($doc.trans
 
 # The document must correspond to THIS probe, not to some concurrent traffic.
 # /v1/quotes does not thread the W-24 actionId into the capture, so correlationId will be
-# 'local-<random>'; the body is the only reliable discriminator available.
+# 'local-<random>'; path and body are not a unique action-ID join.
 if ($null -ne $doc.request -and $null -ne $doc.request.pathSuffix -and $doc.request.pathSuffix -eq '/marketfeed/quote') {
     Write-Ok 'captured path is the quote endpoint this probe targeted'
 } else {
@@ -643,7 +661,7 @@ else {
 # Vendor accounting: the probe must have been a real egress, and counted exactly once.
 $vendorAfter = $null
 try {
-    $dr2 = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/diagnostics" -UseBasicParsing -TimeoutSec 10 `
+    $dr2 = Invoke-WebRequest -Uri "http://$DaemonHost`:$DaemonPort/v1/diagnostics" -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0 `
         -Headers @{ Authorization = "Bearer $token" } -ErrorAction Stop
     $d2 = $dr2.Content | ConvertFrom-Json
     if ($null -ne $d2.requestCounters) { $vendorAfter = [int] $d2.requestCounters.vendorRequestsTotal }
@@ -664,11 +682,9 @@ if ($null -ne $vendorBefore -and $null -ne $vendorAfter) {
 
 Write-Head 'VERDICT'
 if ($failures.Count -eq 0) {
-    Write-Host '  PROVEN -- the daemon has vendor egress and writes correlated raw captures.' -ForegroundColor Green
-    Write-Note 'What this establishes:'
-    Write-Note '  * the capture writer is armed in the DAEMON process, not just this shell;'
-    Write-Note '  * the capture directory the daemon writes to is the one the validator reads;'
-    Write-Note '  * request bodies are recorded verbatim; credentials are redacted.'
+    Write-Host '  PROVISIONAL -- a matching capture appeared; independent attribution is required.' -ForegroundColor Yellow
+    Write-Note 'Path, body, timing and counters alone do not uniquely identify this action.'
+    Write-Note 'Exclusive daemon use and independent review are required for attribution.'
     Write-Note ''
     Write-Note 'What this does NOT establish, and must not be reported as established:'
     Write-Note '  * correlation id round-trip. /v1/quotes does not pass the W-24 actionId to'
@@ -677,11 +693,9 @@ if ($failures.Count -eq 0) {
     Write-Note '    therefore proven only by the attempt-3 capture itself, not by this probe.'
     Write-Note '  * any vendor qualification. W-17 stays NOT VENDOR-QUALIFIED.'
     Write-Note ''
-    Write-Note 'The probe capture(s) are TEST ARTIFACTS, not attempt-3 evidence:'
+    Write-Note 'Preserve these probe captures; they are not attempt-3 historical evidence:'
     foreach ($nf in $newFiles) { Write-Note "  $($nf.FullName)" }
-    Write-Note 'Delete exactly those, once you have confirmed the paths above:'
-    Write-Note "  Remove-Item -LiteralPath <each path above> -WhatIf"
-    Write-Note 'Drop -WhatIf to actually delete. Delete nothing else in that directory.'
+    Write-Note 'Do not overwrite or delete evidence during investigation.'
     exit 0
 }
 
@@ -690,3 +704,6 @@ foreach ($f in $failures) { Write-Note "- $f" }
 Write-Note 'If a capture WAS written but a check failed, keep it: it is evidence of a real'
 Write-Note 'defect, not a test artifact to be tidied away.'
 exit 1
+} finally {
+    $token = $null
+}
