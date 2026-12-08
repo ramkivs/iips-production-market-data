@@ -26,5 +26,17 @@ jobs:
       - name: Run synthetic PowerShell 5.1 wrapper tests
         shell: powershell
         run: |
-          & node --test tests/w17_r1_dpapi_wrapper.test.mjs
-          exit $LASTEXITCODE
+          $Log = Join-Path $env:RUNNER_TEMP 'w17-r1-dpapi-synthetic.log'
+          & node --test --test-reporter=tap tests/w17_r1_dpapi_wrapper.test.mjs *> $Log
+          $Code = $LASTEXITCODE
+          Get-Content -LiteralPath $Log
+          if ($Code -ne 0) {
+            $Raw = [IO.File]::ReadAllText($Log)
+            $Matches = [regex]::Matches($Raw, '(?ms)^not ok \d+ -.*?(?=^(?:ok|not ok) \d+ -|^1\.\.)')
+            $Parts = @($Matches | Select-Object -First 4 | ForEach-Object { $_.Value })
+            $Detail = if ($Parts.Count -gt 0) { [string]::Join("`n", $Parts) } else { $Raw }
+            $Detail = $Detail.Substring(0, [Math]::Min(3800, $Detail.Length))
+            $Detail = $Detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::error title=W-17 synthetic wrapper test failure::$Detail"
+          }
+          exit $Code
