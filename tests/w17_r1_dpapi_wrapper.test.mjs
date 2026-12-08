@@ -29,6 +29,31 @@ test('R1 helper subprocesses do not inherit transport credentials', async () => 
   assert.equal((r1.match(/\bexecFileSync\(/g) ?? []).length, 1, 'all R1 subprocesses must use the sanitized helper');
 });
 
+test('R1 loopback fetch requests connection closure without changing its request scope', async () => {
+  const { makeR1LoopbackFetchOptions } = await import('../evidence/dhan-w17-e4/scripts/w17-r1-capture.mjs');
+  const signal = new AbortController().signal;
+  const opts = makeR1LoopbackFetchOptions({ token: synthetic, correlationId: 'synthetic-action', body: '{"forceRefresh":true}', signal });
+  assert.equal(opts.method, 'POST');
+  assert.equal(opts.headers.Authorization, `Bearer ${synthetic}`);
+  assert.equal(opts.headers.Connection, 'close');
+  assert.equal(opts.headers['X-IIPS-Action-Id'], 'synthetic-action');
+  assert.equal(opts.body, '{"forceRefresh":true}');
+  assert.equal(opts.redirect, 'error');
+  assert.equal(opts.signal, signal);
+  const r1 = readFileSync(resolve('evidence/dhan-w17-e4/scripts/w17-r1-capture.mjs'), 'utf8');
+  assert.match(r1, /await fetch\(`http:\/\/127\.0\.0\.1:\$\{port\}\/v1\/historical`, makeR1LoopbackFetchOptions\(/);
+});
+
+test('R1 loopback failure diagnostics expose only fixed error categories', async () => {
+  const { classifyR1LoopbackFailure } = await import('../evidence/dhan-w17-e4/scripts/w17-r1-capture.mjs');
+  assert.equal(classifyR1LoopbackFailure({ cause: { code: 'UND_ERR_SOCKET', message: synthetic } }), 'UND_ERR_SOCKET');
+  assert.equal(classifyR1LoopbackFailure({ cause: { code: 'ECONNRESET' } }), 'ECONNRESET');
+  assert.equal(classifyR1LoopbackFailure({ name: 'TimeoutError', message: synthetic }), 'TIMEOUT');
+  assert.equal(classifyR1LoopbackFailure({ name: 'AbortError' }), 'ABORTED');
+  assert.equal(classifyR1LoopbackFailure({ code: synthetic, cause: { code: synthetic }, message: synthetic }), 'UNKNOWN');
+  assert.equal(classifyR1LoopbackFailure(null), 'UNKNOWN');
+});
+
 test('default preflight stops before token access and child execution', () => {
   const main = source.slice(source.indexOf('function Invoke-R1Main'));
   const dry = main.indexOf('if (-not $Execute)');
