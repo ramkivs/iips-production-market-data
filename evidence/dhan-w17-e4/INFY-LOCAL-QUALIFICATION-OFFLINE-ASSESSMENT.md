@@ -1,5 +1,7 @@
 # INFY daily data: practical offline qualification assessment
 
+**Subsequent decision:** The owner accepted option A; see the additive [bounded local acceptance](INFY-LOCAL-QUALIFICATION-OWNER-ACCEPTANCE.md). The assessment below retains its original proposed wording as the basis for that decision.
+
 **Scope:** single-user, local, non-production. This is a recommendation for the owner, not a new acceptance or a change to a runtime gate. No network or vendor request, live capture, daemon change, calendar change or adjustment implementation was made for this assessment. It reviews existing retained evidence and source code; the previous R1 checks and source verifiers were not rerun. Historical records and the original thresholds remain unchanged.
 
 ## What is established for the observed 2026 window
