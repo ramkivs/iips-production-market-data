@@ -3,7 +3,7 @@
  *
  * Verifies (deterministic, offline, synthetic fixtures only — zero live Dhan calls):
  *  W11-01: Exact documentation-to-implementation parity across W-11 & reconciled IPD docs
- *          (all DHAN_ENV_KEYS, daemon env keys, defaults, all 10 MARKET_DATA_ROUTES, VaultProvider
+ *          (all DHAN_ENV_KEYS, daemon env keys, defaults, 10 established routes plus the W-17 diagnostic, VaultProvider
  *          & SecretRefStatus enums, IRR separate non-alias env names, restored DPAPI selector
  *          and two-key-path convention, and AD-17 / D-7 secret-scanner hygiene).
  *  W11-02: Fail-closed daemon defaults (127.0.0.1:8791, disabled vault selector,
@@ -174,7 +174,7 @@ describe('W-11: IPD Market-Data Daemon Configuration, Compatibility & Documentat
       assert.ok(w11Doc.includes(`\`${irrEnv}\``), `W-11 doc must distinguish IRR env ${irrEnv}`);
     }
 
-    // All 10 MARKET_DATA_ROUTES must be documented in W-11 doc and http header comment.
+    // All 10 established routes and the experimental W-17 diagnostic must be documented.
     const httpSource = readFileSync(
       resolve(repoRoot, 'src/providers/dhan/dhan_market_data_http.ts'),
       'utf8'
@@ -185,7 +185,8 @@ describe('W-11: IPD Market-Data Daemon Configuration, Compatibility & Documentat
       '/v1/trace/ring',
       'Expected W-24 traceRing in governed MARKET_DATA_ROUTES'
     );
-    assert.equal(routeEntries.length, 10, 'Expected all 10 governed MARKET_DATA_ROUTES');
+    assert.equal(MARKET_DATA_ROUTES.buildIdentity, '/v1/diagnostics/build-identity', 'Expected the experimental W-17 build diagnostic');
+    assert.equal(routeEntries.length, 11, 'Expected 10 established routes and the experimental W-17 diagnostic');
     for (const [, routePath] of routeEntries) {
       assert.ok(w11Doc.includes(routePath), `W-11 doc must document route ${routePath}`);
       assert.ok(httpSource.includes(routePath), `dhan_market_data_http.ts must reference ${routePath}`);
