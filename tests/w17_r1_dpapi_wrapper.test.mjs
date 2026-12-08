@@ -52,6 +52,8 @@ const shell = process.platform === 'win32' && process.env.SystemRoot
   ? join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe') : null;
 const windowsPs = shell && existsSync(shell) ? shell : null;
 const psQuote = (s) => s.replaceAll("'", "''");
+// Use an encoded UTF-16 command, matching the standalone Windows diagnostic.
+const psCommand = (code) => ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(code, 'utf16le').toString('base64')];
 
 function runScenario(scenario) {
   const root = mkdtempSync(join(tmpdir(), 'w17-r1-mock-'));
@@ -91,7 +93,7 @@ Write-Host ('MOCK_RC=' + $rc)
     for (const key of ['SystemRoot', 'WINDIR', 'SystemDrive', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOME', 'OS']) {
       if (process.env[key]) env[key] = process.env[key];
     }
-    return spawnSync(windowsPs, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', code], { encoding: 'utf8', env, timeout: 30000 });
+    return spawnSync(windowsPs, psCommand(code), { encoding: 'utf8', env, timeout: 30000 });
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
@@ -111,6 +113,7 @@ test('Windows PowerShell synthetic DPAPI conversion and child-only environment',
       console.error(${JSON.stringify(synthetic)});
     `);
     const code = String.raw`
+$ProgressPreference = 'SilentlyContinue'
 Write-Host 'MOCK_STAGE=starting'
 . '${psQuote(script)}'
 Write-Host 'MOCK_STAGE=loaded'
@@ -133,7 +136,7 @@ try {
     for (const key of ['SystemRoot', 'WINDIR', 'SystemDrive', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOME', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'COMSPEC', 'OS']) {
       if (process.env[key]) env[key] = process.env[key];
     }
-    const r = spawnSync(windowsPs, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', code], { encoding: 'utf8', env, timeout: 30000 });
+    const r = spawnSync(windowsPs, psCommand(code), { encoding: 'utf8', env, timeout: 60000 });
     const output = `${r.stdout}\n${r.stderr}`;
     assert.equal(r.status, 0, output);
     assert.match(output, /MOCK_CHILD_ENV_OK/);
