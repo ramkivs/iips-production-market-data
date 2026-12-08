@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "recordId": "W17-R2V-THYROCARE-THREE-SESSION-CANDIDATE",
+  "status": "PRE_REQUEST_NOT_EXECUTED",
+  "scope": "New, separately selected three-session R2-V candidate; does not replace the earlier 21-session frozen record.",
+  "vendorQualification": "NOT_VENDOR_QUALIFIED",
+  "vendorRequestsIssuedForThisCandidate": 0,
+  "operatorDecision": "Owner selected this separate shorter candidate and confirmed the three uploaded ZIPs came from NSE and may be published. Original upstream transport and acquisition details were not supplied.",
+  "target": {
+    "companyId": "EQ_THYROCARE_IN",
+    "exchangeSegment": "NSE_EQ",
+    "isin": "INE594H01019",
+    "symbol": "THYROCARE",
+    "series": "EQ",
+    "dhanSecurityId": "17032",
+    "interval": "1D",
+    "callerFromDate": "2025-11-27",
+    "callerToDate": "2025-12-01",
+    "vendorExclusiveToDate": "2025-12-02",
+    "expectedSessions": ["2025-11-27", "2025-11-28", "2025-12-01"]
+  },
+  "candidateEvent": {
+    "type": "BONUS_EQUITY",
+    "exDate": "2025-11-28",
+    "bonusToExisting": "2:1",
+    "priceMultiplierNumerator": 1,
+    "priceMultiplierDenominator": 3,
+    "validation": "PENDING_PRIMARY_EVENT_AND_D04_VALIDATION; previously frozen expectation is not itself a vendor or point-in-time proof."
+  },
+  "bindings": {
+    "earlierFrozenExpectation": {"path": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json", "sha256": "c03acf3c8b6d629713cb1b27e14e923b23f2d7888e2f2f165135be77c62e3221"},
+    "targetIdentity": {"path": "evidence/dhan-w17-e4/target-identity.json", "sha256": "05649ddb90f86ee35526d2668a7c2263166d1fee46a39ede10a4ea8d2e572210"},
+    "calendarDiskSnapshot": {"path": "calendars/ipd-equity-2026.v2026-12-03.7.json", "sha256": "f8e214e48a39d5ddb366b16bacab3bb0f81ab57e67ea287b19ce846e443abb56", "limitation": "Disk/configuration evidence is not proof of daemon-loaded bytes. Weekday schedule from holiday inventory alone is not a traded-session confirmation."}
+  },
+  "exchangeSource": {
+    "origin": "OWNER_CONFIRMED_NSE",
+    "independentTransport": "NOT_VERIFIED",
+    "originalRetrievalTimeAndHeaders": "NOT_SUPPLIED",
+    "format": "NSE CM UDiFF CSV within supplied ZIP",
+    "selection": {"TckrSymb": "THYROCARE", "SctySrs": "EQ", "ISIN": "INE594H01019", "FinInstrmId": "17032", "Sgmt": "CM", "FinInstrmTp": "STK"},
+    "rows": [
+      {"date": "2025-11-27", "zip": "BhavCopy_NSE_CM_0_0_0_20251127_F_0000.csv.zip", "zipSha256": "50cbae105af994e5e386bc0fe2f2b7e49a49edfe0cca582818fea37076923015", "open": "1500.40", "high": "1506.80", "low": "1470.00", "close": "1475.10", "volume": "190639"},
+      {"date": "2025-11-28", "zip": "BhavCopy_NSE_CM_0_0_0_20251128_F_0000.csv.zip", "zipSha256": "08a8a50ed9e38ae1ef10c4f6512f05a7127c71b3c22f5215302b8bc80b53e32d", "open": "510.00", "high": "518.60", "low": "482.00", "close": "495.70", "volume": "1099016"},
+      {"date": "2025-12-01", "zip": "BhavCopy_NSE_CM_0_0_0_20251201_F_0000.csv.zip", "zipSha256": "da33465392856db9ceb4bc64f58212e19c4c2b6cc26118f3511676dae008b79f", "open": "489.00", "high": "492.00", "low": "482.50", "close": "485.00", "volume": "292805"}
+    ]
+  },
+  "frozenComparison": {
+    "rawPriceAndVolume": "For every expected session compare open/high/low/close and integer volume to the matching retained UDiFF row exactly at source precision; any missing, duplicate, unexpected or mismatched candle is not a full raw match.",
+    "bonusOnlyPriceHypothesis": "Conditional and not a vendor-method assertion: compare each pre-ex OHLC to its exact source value divided by 3, accepting at most INR 0.005 absolute rounding difference, and each ex/post OHLC to the unscaled source value at source precision. Record every field and the actual values.",
+    "volume": "Compare every returned volume to the source integer and report exact match or difference. Do not assume volume is adjusted by 3 or infer adjustment correctness from volume alone.",
+    "limitations": "The bonus-only hypothesis presumes no other applicable later adjustment and a comparable price basis; neither is established here. Price ratios or close-to-close gaps alone cannot prove methodology. Partial, mixed, ambiguous or contradictory outcomes remain INCONCLUSIVE.",
+    "noAdjustmentToggle": "The existing daily request contract exposes no adjustment-on/off parameter; do not invent one or represent two identical calls as two modes."
+  },
+  "remainingPrerequisites": [
+    "Validate the candidate event, ex-date, ratio, listing and D04 factor against suitable primary sources; old frozen expectations are not a substitute for that check.",
+    "Assess source acquisition/provenance, session/calendar evidence and the complete applicable action set needed to interpret any adjusted-price comparison.",
+    "Prepare and synthetically test a target/window-specific, evidence-preserving execution path; the existing INFY R1 DPAPI wrapper and the old 21-session Thyrocare executor are not this path.",
+    "Retain a successful vendor-reaching observation, redacted raw capture and independent digest checks, then reconcile every returned candle without asserting unknown vendor methodology."
+  ],
+  "r2v": "OPEN",
+  "r2i": "OPEN; a Thyrocare finding cannot establish INFY-specific adjustment applicability",
+  "automaticQualificationPromotion": false
+}
