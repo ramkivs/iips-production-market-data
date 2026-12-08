@@ -1,0 +1,49 @@
+name: W-17 R1 DPAPI wrapper (synthetic Windows tests)
+
+# No daemon, vendor request or real credential: the Windows suite uses isolated
+# synthetic DPAPI data, mocked execution, and a local child with fake values.
+on:
+  pull_request:
+    paths:
+      - evidence/dhan-w17-e4/scripts/Invoke-W17R1WithDpapi.ps1
+      - evidence/dhan-w17-e4/scripts/w17-r1-capture.mjs
+      - tests/w17_r1_dpapi_wrapper.test.mjs
+      - .github/workflows/w17-r1-dpapi-synthetic.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Run synthetic PowerShell 5.1 wrapper tests
+        shell: powershell
+        run: |
+          $Log = Join-Path $env:RUNNER_TEMP 'w17-r1-dpapi-synthetic.log'
+          & node --test --test-reporter=tap tests/w17_r1_dpapi_wrapper.test.mjs *> $Log
+          $Code = $LASTEXITCODE
+          Get-Content -LiteralPath $Log
+          $Raw = [IO.File]::ReadAllText($Log)
+          if ($Code -eq 0 -and ($Raw -notmatch '(?m)^# pass 14\s*$' -or $Raw -notmatch '(?m)^# skipped 0\s*$')) {
+            Write-Output '::error title=W-17 synthetic wrapper test failure::Expected all 14 tests to pass without skips on Windows.'
+            $Code = 1
+          }
+          if ($Code -eq 0) { Write-Output '::notice title=W-17 synthetic wrapper tests::All 14 tests passed without skips.' }
+          if ($Code -ne 0) {
+            $Matches = [regex]::Matches($Raw, '(?ms)^not ok \d+ -.*?(?=^(?:ok|not ok) \d+ -|^1\.\.)')
+            $Parts = @($Matches | Select-Object -First 6 | ForEach-Object { $_.Value })
+            if ($Parts.Count -eq 0) { $Parts = @($Raw) }
+            foreach ($Part in $Parts) {
+              $Detail = $Part.Substring(0, [Math]::Min(2000, $Part.Length))
+              $Detail = $Detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+              Write-Output "::error title=W-17 synthetic wrapper test failure::$Detail"
+            }
+          }
+          exit $Code

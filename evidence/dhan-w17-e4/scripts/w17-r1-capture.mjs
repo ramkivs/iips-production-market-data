@@ -29,6 +29,18 @@ for (let i = 0; i < argv.length; i++) {
 }
 const get = (k) => values.get(k);
 const fail = (m) => { throw new Error(m); };
+
+// The local transport token is needed by this process for loopback fetch only.
+// Git and listener-inspection subprocesses must not inherit it, including any
+// differently cased spelling of the variable on Windows.
+export function execFileWithoutTransportToken(file, args, options = {}) {
+  const env = { ...(options.env ?? process.env) };
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === TRANSPORT_TOKEN_ENV.toUpperCase()) delete env[key];
+  }
+  return execFileSync(file, args, { ...options, env });
+}
+
 const isoDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
   !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 
@@ -229,7 +241,7 @@ function listenerIdentity(port) {
     "$p=Get-Process -Id ([int]$rows[0])",
     "[pscustomobject]@{pid=[int]$p.Id;startedAtUtc=$p.StartTime.ToUniversalTime().ToString('o')} | ConvertTo-Json -Compress",
   ].join(';');
-  const text = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim();
+  const text = execFileWithoutTransportToken('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true }).trim();
   const out = JSON.parse(text);
   if (!validListenerProcess(out)) fail('could not independently establish daemon listener PID/start time');
   return out;
@@ -326,9 +338,9 @@ async function verifyLocalBuild(repoRoot) {
   // This is an artifact observation only, never the identity of the running daemon.
   const errors = [];
   let head = null, dirty = null, identity = null, digest = null;
-  try { head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(); }
+  try { head = execFileWithoutTransportToken('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(); }
   catch { errors.push('local Git HEAD unavailable'); }
-  try { dirty = !!execFileSync('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' }).trim(); }
+  try { dirty = !!execFileWithoutTransportToken('git', ['status', '--porcelain'], { cwd: repoRoot, encoding: 'utf8' }).trim(); }
   catch { errors.push('local working-tree status unavailable'); }
   try { identity = readJson(resolve(repoRoot, 'dist/build-identity.json')); }
   catch { errors.push('local build stamp unavailable'); }
@@ -381,7 +393,7 @@ async function main() {
     requestScope: { ...baseBody, callerWindowSemantics: 'INCLUSIVE' },
     reads: [], classificationEvidence: null, fieldDifferences: [],
   };
-  try { pair.repositoryHead = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: PATHS.repoRoot, encoding: 'utf8' }).trim(); } catch { /* reported below */ }
+  try { pair.repositoryHead = execFileWithoutTransportToken('git', ['rev-parse', 'HEAD'], { cwd: PATHS.repoRoot, encoding: 'utf8' }).trim(); } catch { /* reported below */ }
   let psIdentity = null;
   try { psIdentity = listenerIdentity(port); } catch { pair.daemon.processIdentityError = 'listener PID/start time unavailable'; }
   pair.daemon.processBefore = psIdentity;

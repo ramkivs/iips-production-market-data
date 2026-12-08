@@ -17,6 +17,12 @@ The current checkout HEAD, working-tree status, build stamp and emitted-JS disk 
 
 The local transport bearer is not included in the artifacts, and existing secret-scanning protections remain in force. A token's presence does not authorize a request. The ordinary daemon launcher and runtime configuration are unchanged.
 
+### Optional DPAPI child wrapper
+
+`Invoke-W17R1WithDpapi.ps1` is an offline-prepared Windows PowerShell 5.1 wrapper for the existing transport credential. Its default preflight checks file presence only: it neither decrypts a credential nor starts a child or makes a request. A future separately authorized run requires both `-Execute` and `-AuthorizeR1Pair`, an existing explicitly identified capture directory and a new output path. The wrapper fixes the candidate window to INFY 25–27 November 2026, passes the credential in the R1 child's environment, omits preload and unrelated credential variables, removes the transport token from R1's Git and PowerShell helper environments, suppresses child output, and restores no parent environment because it never changes it. It does not create or rotate a token. It zeros the BSTR and disposes the SecureString; managed strings cannot be guaranteed erased immediately.
+
+The wrapper's local static tests do not prove Windows behavior; the mocked Windows PowerShell tests must pass on the target platform before considering its use. The separate existing secure preflight prompt remains unchanged. A child error or interrupted run is not permission to repeat a request.
+
 ## Current status and next steps
 
 The continuity checks and local build-evidence treatment were changed offline for the owner's explicitly single-user, local non-production scope. No daemon was restarted, no credentials were read for a capture, and no vendor request was made. R1 remains **OPEN**, and W-17 remains **`NOT_VENDOR_QUALIFIED`**; a test of the tooling is not an R1 observation. R2-V, R2-I and broader C10 remain separate.
