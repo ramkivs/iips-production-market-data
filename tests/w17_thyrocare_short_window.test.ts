@@ -53,3 +53,19 @@ it('W-17 UDiFF byte verifier and adversarial synthetic tests run without network
     else assert.match(p.stderr, /Ran 9 tests/);
   }
 });
+
+it('W-17 short-window comparator passes synthetic and retained-source checks', (t) => {
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of ['PATH', 'SystemRoot', 'WINDIR', 'SystemDrive', 'PATHEXT', 'TEMP', 'TMP', 'HOME', 'USERPROFILE']) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  const python = (process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python']).find((name) => {
+    const p = spawnSync(name, ['--version'], { env, encoding: 'utf8', timeout: 10000 });
+    return p.status === 0;
+  });
+  if (!python) { t.skip('Python unavailable; comparator tests must run in Python-enabled CI'); return; }
+  const script = resolve('evidence/dhan-w17-e4/scripts/thyrocare/test_w17_short_window_compare.py');
+  const p: SpawnSyncReturns<string> = spawnSync(python, ['-I', script], { env, encoding: 'utf8', timeout: 30000 });
+  assert.equal(p.status, 0, `${p.stdout}\n${p.stderr}`);
+  assert.match(p.stderr, /Ran 9 tests/);
+});
