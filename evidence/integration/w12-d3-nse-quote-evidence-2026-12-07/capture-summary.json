@@ -1,0 +1,202 @@
+[
+  {
+    "symbol": "ECOSMOBLTY",
+    "finalPageUrl": "https://www.nseindia.in/get-quote/equity/ECOSMOBLTY/Ecos-(India)-Mobility-&-Hospitality-Limited",
+    "captures": {
+      "getSymbolData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=EQ&symbol=ECOSMOBLTY",
+        "file": "ECOSMOBLTY.getSymbolData.raw.json",
+        "byteLength": 2536,
+        "sha256": "e40f814ddd53b854812a874d8459e218f51888ffd62b9cca9c2681a9f481b3bb",
+        "capturedUTC": "2026-12-07T20:56:45Z",
+        "hints": {
+          "equityResponse[0].metaData.isinCode": "INE06HJ01020",
+          "equityResponse[0].metaData.symbol": "ECOSMOBLTY",
+          "equityResponse[0].metaData.symbolStatus": "NM",
+          "equityResponse[0].metaData.isCasSymbol": false,
+          "equityResponse[0].priceInfo.isINav": "False",
+          "equityResponse[0].secInfo.pdSectorInd": "-",
+          "equityResponse[0].secInfo.pdSectorPe": "11.03",
+          "equityResponse[0].secInfo.pdSymbolPe": "11.03",
+          "equityResponse[0].secInfo.basicIndustry": "Road Transport",
+          "equityResponse[0].secInfo.macro": "Services",
+          "equityResponse[0].secInfo.sector": "Services",
+          "equityResponse[0].secInfo.industryInfo": "Transport Services"
+        }
+      },
+      "getMetaData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getMetaData&symbol=ECOSMOBLTY",
+        "file": "ECOSMOBLTY.getMetaData.raw.json",
+        "byteLength": 420,
+        "sha256": "c8b516de95c0c684ddb2e81c86951e4f1ddff1608079004af39841713f405483",
+        "capturedUTC": "2026-12-07T20:56:45Z",
+        "hints": {
+          "symbol": "ECOSMOBLTY",
+          "isin": "INE06HJ01020",
+          "isHybridSymbol": "false",
+          "parentSymbol": "ECOSMOBLTY"
+        }
+      },
+      "getRegDetails": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getRegDetails&symbol=ECOSMOBLTY",
+        "file": "ECOSMOBLTY.getRegDetails.raw.json",
+        "byteLength": 120,
+        "sha256": "5989798dde16215ce0d38b348635ba839bc2edf616393a4c793077b81b83d96e",
+        "capturedUTC": "2026-12-07T20:56:45Z",
+        "hints": {
+          "[0].symbol": "ECOSMOBLTY"
+        }
+      }
+    }
+  },
+  {
+    "symbol": "GATEWAY",
+    "finalPageUrl": "https://www.nseindia.in/get-quote/equity/GATEWAY/Gateway-Distriparks-Limited",
+    "captures": {
+      "getSymbolData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=EQ&symbol=GATEWAY",
+        "file": "GATEWAY.getSymbolData.raw.json",
+        "byteLength": 2494,
+        "sha256": "6f8f7d8aa91d5867e01e2de713a3c75cd5057768e6b3fe83d2a8d840efc1c5f3",
+        "capturedUTC": "2026-12-07T20:56:53Z",
+        "hints": {
+          "equityResponse[0].metaData.isinCode": "INE079J01017",
+          "equityResponse[0].metaData.symbol": "GATEWAY",
+          "equityResponse[0].metaData.symbolStatus": "NM",
+          "equityResponse[0].metaData.isCasSymbol": false,
+          "equityResponse[0].priceInfo.isINav": "False",
+          "equityResponse[0].secInfo.pdSectorInd": "-",
+          "equityResponse[0].secInfo.pdSectorPe": "11.81",
+          "equityResponse[0].secInfo.pdSymbolPe": "11.85",
+          "equityResponse[0].secInfo.basicIndustry": "Logistics Solution Provider",
+          "equityResponse[0].secInfo.macro": "Services",
+          "equityResponse[0].secInfo.sector": "Services",
+          "equityResponse[0].secInfo.industryInfo": "Transport Services"
+        }
+      },
+      "getMetaData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getMetaData&symbol=GATEWAY",
+        "file": "GATEWAY.getMetaData.raw.json",
+        "byteLength": 397,
+        "sha256": "1b207dee3d6164211a1e4a6253ed915eefe411cc90527766740dd24db875fd2b",
+        "capturedUTC": "2026-12-07T20:56:53Z",
+        "hints": {
+          "symbol": "GATEWAY",
+          "isin": "INE079J01017",
+          "isHybridSymbol": "false",
+          "parentSymbol": "GATEWAY"
+        }
+      },
+      "getRegDetails": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getRegDetails&symbol=GATEWAY",
+        "file": "GATEWAY.getRegDetails.raw.json",
+        "byteLength": 117,
+        "sha256": "172462c2b73de8342df7e910a5e9d1047cb430a97e65df6dd8b382cc953814cd",
+        "capturedUTC": "2026-12-07T20:56:53Z",
+        "hints": {
+          "[0].symbol": "GATEWAY"
+        }
+      }
+    }
+  },
+  {
+    "symbol": "GPPL",
+    "finalPageUrl": "https://www.nseindia.in/get-quote/equity/GPPL/Gujarat-Pipavav-Port-Limited",
+    "captures": {
+      "getSymbolData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=EQ&symbol=GPPL",
+        "file": "GPPL.getSymbolData.raw.json",
+        "byteLength": 2739,
+        "sha256": "5de91d7e38b65ddd29f09c623c24bb75f81756c58c9454f3437309769882228a",
+        "capturedUTC": "2026-12-07T20:57:01Z",
+        "hints": {
+          "equityResponse[0].metaData.isinCode": "INE517F01014",
+          "equityResponse[0].metaData.symbol": "GPPL",
+          "equityResponse[0].metaData.symbolStatus": "NM",
+          "equityResponse[0].metaData.isCasSymbol": false,
+          "equityResponse[0].priceInfo.isINav": "False",
+          "equityResponse[0].secInfo.pdSectorInd": "NIFTY INFRASTRUCTURE                              ",
+          "equityResponse[0].secInfo.pdSectorPe": "14.3",
+          "equityResponse[0].secInfo.pdSymbolPe": "14.75",
+          "equityResponse[0].secInfo.basicIndustry": "Port & Port services",
+          "equityResponse[0].secInfo.macro": "Services",
+          "equityResponse[0].secInfo.sector": "Services",
+          "equityResponse[0].secInfo.industryInfo": "Transport Infrastructure"
+        }
+      },
+      "getMetaData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getMetaData&symbol=GPPL",
+        "file": "GPPL.getMetaData.raw.json",
+        "byteLength": 396,
+        "sha256": "cb8eb500d73b680fed6d7fa619b7ae9f9446e2e868bd94b96ac6a0d04061ac46",
+        "capturedUTC": "2026-12-07T20:57:01Z",
+        "hints": {
+          "symbol": "GPPL",
+          "isin": "INE517F01014",
+          "isHybridSymbol": "false",
+          "parentSymbol": "GPPL"
+        }
+      },
+      "getRegDetails": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getRegDetails&symbol=GPPL",
+        "file": "GPPL.getRegDetails.raw.json",
+        "byteLength": 114,
+        "sha256": "f9acbf9f46f5904ce89069d2911eff9b3f930f1b3ef78f52b034dd1f69a4d655",
+        "capturedUTC": "2026-12-07T20:57:01Z",
+        "hints": {
+          "[0].symbol": "GPPL"
+        }
+      }
+    }
+  },
+  {
+    "symbol": "IGIL",
+    "finalPageUrl": "https://www.nseindia.in/get-quote/equity/IGIL/International-Gemological-Institute-Limited",
+    "captures": {
+      "getSymbolData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=EQ&symbol=IGIL",
+        "file": "IGIL.getSymbolData.raw.json",
+        "byteLength": 2898,
+        "sha256": "a62ae0ef068028d337503d3b3a4409a4b24f17a6411a73a0123aef22b060ad58",
+        "capturedUTC": "2026-12-07T20:57:10Z",
+        "hints": {
+          "equityResponse[0].metaData.isinCode": "INE0Q9301021",
+          "equityResponse[0].metaData.symbol": "IGIL",
+          "equityResponse[0].metaData.symbolStatus": "NM",
+          "equityResponse[0].metaData.isCasSymbol": false,
+          "equityResponse[0].priceInfo.isINav": "False",
+          "equityResponse[0].secInfo.pdSectorInd": "-",
+          "equityResponse[0].secInfo.pdSectorPe": "32.47",
+          "equityResponse[0].secInfo.pdSymbolPe": "32.47",
+          "equityResponse[0].secInfo.basicIndustry": "Diversified Commercial Services",
+          "equityResponse[0].secInfo.macro": "Services",
+          "equityResponse[0].secInfo.sector": "Services",
+          "equityResponse[0].secInfo.industryInfo": "Commercial Services & Supplies"
+        }
+      },
+      "getMetaData": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getMetaData&symbol=IGIL",
+        "file": "IGIL.getMetaData.raw.json",
+        "byteLength": 407,
+        "sha256": "39717ef1b8b7d31bd21ec2dc8351b33d562578ba75f237e6b125d3d55d36f72f",
+        "capturedUTC": "2026-12-07T20:57:09Z",
+        "hints": {
+          "symbol": "IGIL",
+          "isin": "INE0Q9301021",
+          "isHybridSymbol": "false",
+          "parentSymbol": "IGIL"
+        }
+      },
+      "getRegDetails": {
+        "url": "https://www.nseindia.in/api/NextApi/apiClient/GetQuoteApi?functionName=getRegDetails&symbol=IGIL",
+        "file": "IGIL.getRegDetails.raw.json",
+        "byteLength": 175,
+        "sha256": "c2f087df3450b3a3d8329ebcc4384f9fd6836851913d6837c0ad43cbda9369e8",
+        "capturedUTC": "2026-12-07T20:57:10Z",
+        "hints": {
+          "[0].symbol": "IGIL"
+        }
+      }
+    }
+  }
+]
