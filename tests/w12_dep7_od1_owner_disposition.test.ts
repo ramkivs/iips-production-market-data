@@ -144,15 +144,16 @@ describe('W12 DEP7-OD-1 — owner disposition (retain) is recorded fail-closed a
     assert.match(text, /b555fd28/);
   });
 
-  it('DEP7-OD1-09: the IPD completion tracker records OD-1 as CLOSED by dated reference and leaves OD-3 open', () => {
+  it('DEP7-OD1-09: the IPD completion tracker records OD-1 as CLOSED by dated reference and carries a dated state for OD-2/OD-3', () => {
     const text = read(TRACKER);
     assert.match(text, /\| `DEP7-OD-1` universe scope .* \| \*\*CLOSED 2026-12-08 — RATIFIED \(retain\)\*\*/);
     assert.match(text, /W12-DEP7-OD1-OWNER-DISPOSITION-2026-12-08\.md/);
     // OD-2 was open when this suite was written; it was rendered the same day by a separate owner disposition
-    // (Treatment A). The OD-1 row above is what this test governs — the OD-2 row must simply carry a dated
-    // state, never silently revert to undecided.
+    // (Treatment A). OD-3 was rendered the same day by a separate owner disposition (Alternative B). The OD-1
+    // row above is what this test governs — the OD-2 and OD-3 rows must simply carry a dated state, never
+    // silently revert to undecided.
     assert.match(text, /DEP7-OD-2` ARKADE roster composition \| \*\*(AWAITING OWNER|CLOSED 2026-12-08 — TREATMENT A)/);
-    assert.match(text, /DEP7-OD-3` INFY account representation \| \*\*AWAITING OWNER\*\*/);
+    assert.match(text, /DEP7-OD-3` INFY account representation \| \*\*(AWAITING OWNER|CLOSED 2026-12-08 — ALTERNATIVE B)/);
     assert.match(text, /## 7\. Dated addendum — `DEP7-OD-1` disposition rendered \(2026-12-08\)/);
   });
 

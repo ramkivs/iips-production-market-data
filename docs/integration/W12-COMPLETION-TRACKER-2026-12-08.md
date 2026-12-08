@@ -54,7 +54,7 @@
 | `DEP-9` unmeasurable sector population (Option B) | **CLOSED** | IPD #274/#275/#276; IRR #714 `fef7fc8e`; tracker §16.405 |
 | `DEP7-OD-1` universe scope (Radhika/Univastu/NSE India) | **CLOSED 2026-12-08 — RATIFIED (retain)** | `W12-DEP7-OD1-OWNER-DISPOSITION-2026-12-08.md` — §9-C declination ratified; universe retained at 2,390; three ISINs explicitly excluded; future expansion only via a separate new authorization act |
 | `DEP7-OD-2` ARKADE roster composition | **CLOSED 2026-12-08 — TREATMENT A (retain 65)** | `W12-DEP7-OD2-OWNER-DISPOSITION-2026-12-08.md` — `ARKADE` (`INE0QRL01017`) stays in the universe, **not** admitted as the 66th holding; population 65 and universe 2,390 unchanged; absence accepted for roster purposes, no sale inferred |
-| `DEP7-OD-3` INFY account representation | **AWAITING OWNER** | as above |
+| `DEP7-OD-3` INFY account representation | **CLOSED 2026-12-08 — ALTERNATIVE B (account representation confirmed by owner attestation)** | `W12-DEP7-OD3-OWNER-DISPOSITION-2026-12-08.md` — `INFY` (`INE009A01021`, `EQ_INFY_IN`) attested held in another account, outside the Dhan demat account represented by the 2026-11-06 export; `INFY` retained in the accepted 65-holding population; population 65 and universe 2,390 unchanged; owner attestation, not independently verified broker evidence; contract `D7` remains open pending dated account evidence |
 
 ## 2. Strand B — valuation methodology (IRR)
 
@@ -132,3 +132,39 @@ completeness.
   record was modified; no new universe authorization is implied.
 - Record: `W12-DEP7-OD2-OWNER-DISPOSITION-2026-12-08.md`. Pinned by
   `tests/w12_dep7_od2_owner_disposition.test.ts` (alongside the earlier strands' pins).
+
+
+## 9. Dated addendum — `DEP7-OD-3` disposition rendered (2026-12-08)
+
+- `DEP7-OD-3` (`INFY` account representation) is **CLOSED — ALTERNATIVE B (2026-12-08)**: the **owner
+  attests** that `INFY` (`INE009A01021`, `EQ_INFY_IN`) is **held in another account, outside the Dhan demat
+  account represented by the 2026-11-06 export**, and directs that `INFY` be **retained in the accepted
+  65-holding population** with this account representation recorded.
+- **This is an owner attestation, not independently verified broker evidence.** No artifact for the other
+  account exists in either repository and none is admitted, invented or inferred by this addendum; the other
+  account is **unidentified by design** — no account number, custodian, broker, holder or instrument detail
+  is recorded.
+- **Two observations preserved separately, not reconciled into a narrative:** (1) the 2026-11-06 Dhan demat
+  export (`source.csv`, `2dc1d1fb…`) carries no `INFY` row by ISIN or name (likewise the 2026-11-05 web-UI
+  surface `c44e3cdb…` and the observed-row decomposition `bfd0496e…` — all grep-verified); (2) the stored
+  portfolio state records a `DHAN`-labelled `INFY` row — revision 4 `MERGE` 2026-11-22T15:19:56.714Z (65
+  holdings; `INFY` 10 @ avg 1053.86, LTP 1096.40, value 10,964.00, weight 2.2868 %), capture
+  2026-11-26T04:43:41.135Z (`5c53e6ba…3e5b`); revision 5 re-baselined 2026-12-03; W13 evaluation
+  2026-12-01T16:49:34.631Z (`30:INFY`, `VALUED`); published sanitized capture at IRR
+  `evidence/stl-w02-w12-publication` @ `cb3ea285…`. Neither observation is edited; neither is reconciled
+  into a sale/purchase/transfer/account-change narrative; the account-change history is **not inferred and
+  remains unproven**.
+- **Carried unchanged:** the accepted **65-holding** population (overlay `3621fead…`), the **2,390**
+  authorized universe (`b555fd28…`), the reconciliation arithmetic (matched 64 / export-only 4 /
+  population-only 1; net 3 / gross 5), `B-06` **OPEN**, eligibility **`NOT_ASSERTED`**, `DEP7-OD-1`
+  closed-not-reopened (ratified), `DEP7-OD-2` closed-not-reopened (Treatment A), and the REL-1 identity of
+  `INFY` (`IN:CIN:L85110KA1981PLC013115`; sector `Technology`; overlay record unchanged). No snapshot,
+  manifest, overlay, reconciliation artifact or historical record was modified; no new universe
+  authorization is implied; **no exactly-once broker-byte claim is enabled by this addendum** — contract
+  `D7` remains **OPEN** pending dated account evidence (an admitted, dated artifact evidencing the other
+  account's `INFY` position) and its exactly-once broker-byte gate.
+- Dated statements in this tracker written before 2026-12-08T18:00Z that leave `DEP7-OD-3` as **AWAITING
+  OWNER** / **undecided and untouched** were accurate when written and are preserved verbatim; this addendum
+  supersedes them **for OD-3 only**.
+- Record: `W12-DEP7-OD3-OWNER-DISPOSITION-2026-12-08.md`. Pinned by
+  `tests/w12_dep7_od3_owner_disposition.test.ts`.

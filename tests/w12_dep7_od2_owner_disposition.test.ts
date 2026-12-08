@@ -179,7 +179,9 @@ describe('DEP7-OD-2 — the disposition says what it does and does not do', () =
     );
     assert.match(tracker, /## 8\. Dated addendum — `DEP7-OD-2` disposition rendered \(2026-12-08\)/);
     assert.match(tracker, /`DEP7-OD-1` universe scope .* \*\*CLOSED 2026-12-08 — RATIFIED \(retain\)\*\*/s);
-    assert.match(tracker, /`DEP7-OD-3` INFY account representation \| \*\*AWAITING OWNER\*\*/);
+    // OD-3 was rendered the same day by a separate owner disposition (Alternative B); the row must carry a
+    // dated state, never silently revert to undecided. The OD-2 row and §8 addendum above are unaffected.
+    assert.match(tracker, /`DEP7-OD-3` INFY account representation \| \*\*(AWAITING OWNER|CLOSED 2026-12-08 — ALTERNATIVE B)/);
     assert.match(tracker, /`tests\/w12_dep7_od2_owner_disposition\.test\.ts`/);
   });
 });
