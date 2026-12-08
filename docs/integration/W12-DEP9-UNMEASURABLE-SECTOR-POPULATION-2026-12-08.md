@@ -10,8 +10,10 @@ for this reconciliation.**
 `cdbcdb6fc6484c050d17b83416f77b860fb8f7f8`). The export report states the measurability partition and its
 denominator as a first-class fact, fail-closed, with `null` and `UNCLASSIFIED` still distinct and no sector
 assigned to anything.
-**IRR side: IMPLEMENTED AND SUBMITTED in PR #714 — merge NOT verified.** It is not described as merged and
-not claimed end-to-end complete; see §6 and §8.2. Dependency state: **SUBMITTED**, not CLOSED.
+**IRR side: IMPLEMENTED AND MERGED** — PR #714, merge commit
+`fef7fc8e2d332e460455e595aad7c11486a8026a`, which **is** IRR's authoritative `main` head (verified
+read-only on 2026-12-08: `compare fef7fc8e...main` → `identical`, ahead 0 / behind 0). Dependency state:
+**CLOSED** across both repositories. See §6, §8.2 and §10.3.
 
 ---
 
@@ -121,24 +123,35 @@ code; the frozen vocabulary; the IRR repository; any existing coverage calculati
 **IPD.** The provisioning gate (`evaluateLoaderGate`) compares populations by scalar (`issuers`,
 `securities`, `listings`, `corporate actions`) and is unaffected by additive report fields.
 
-**IRR — submitted, not merged.** Because the identity files are byte-identical, IRR ingests exactly what
+**IRR — merged and verified.** Because the identity files are byte-identical, IRR ingests exactly what
 it ingested before: the roster still carries 5 canonical sectors, 4 `UNCLASSIFIED` and 56 `null` in the
 ODR-only profile. The IRR half of Option B — admitting the unmeasurable population into valuation coverage
-*with disclosure*, instead of refusing it outright or zero-filling it — is **implemented and submitted in
-IRR PR #714**.
+*with disclosure*, instead of refusing it outright or zero-filling it — is **implemented and merged** in
+IRR PR #714, merge commit `fef7fc8e2d332e460455e595aad7c11486a8026a`.
 
-That submission is **not merged**, and it is **not verified against IRR's authoritative `main` by this
-record**. The IRR repository was not accessed for this reconciliation, so PR #714's content, its CI state
-and its end-to-end behaviour are recorded from its submission notice only. They are not established here,
-and nothing in this document is to be read as cross-repository acceptance of them.
+**What the merged IRR tree contains.** `iips-platform/src/investment/ingestion/sectorPopulation.ts` (new —
+the consumption and validation authority), `coverage/measure.ts` (`unmeasurablePopulation` on
+`CoverageReport`, additive, `reportVersion` stays 1), `cli/ingest.ts` (the admission gate replacing the
+bare vocabulary refusal), `cli/verify-installed-dataset.ts`, the served read model
+(`investmentCoverage.ts`) and the frontend coverage page, the 19-test suite
+`tests/investment/w12Dep9UnmeasurablePopulation.test.ts`, and IRR's own record
+`docs/integration/W12-DEP9-UNMEASURABLE-SECTOR-POPULATION-IRR-2026-12-08.md`.
 
-What *is* established here is the DEP-6 baseline the IRR change builds on: at IRR `main` `d0656b0a` (the
-DEP-6 merge), valuation ingestion refused these issuers rather than zero-filling them. That observation
-predates PR #714 and is not a statement about PR #714's content.
+**The guarantees, stated as the merged tests assert them** — not inferred from a green pipeline:
 
-What the IPD half changes, independently of #714's merge state, is that the refusal can no longer be
-mistaken for a coverage statement: the export reports the population and its denominator explicitly, so a
-consumer must name the population it is reporting on. That half is merged and verified (§7).
+| Guarantee | Carried by (merged tests) |
+| --- | --- |
+| **Admission** — `'UNCLASSIFIED'` and `null` holdings are admitted to valuation ingestion when a `sector-population.json` declaration is supplied and the roster does not contradict it | `the governed mixed dataset is admitted end-to-end and carried verbatim`; `6 measurable / 59 unmeasurable (4 UNCLASSIFIED + 55 null) are admitted and reported separately` |
+| **Denominator** — IRR consumes IPD's `totalIssuers` / `measurableIssuerCount` / `unmeasurableIssuerCount` verbatim and never re-derives them; with no declaration the report carries `null` rather than a reconstructed number | `parseSectorPopulation consumes the IPD-exported partition verbatim (bare form)`; the nested `coverage.sectors` fragment form; `the coverage report carries the IPD-exported denominator and the two counts` |
+| **Disclosure** — the population is printed unconditionally with the denominator, the measurable/unmeasurable split, both states separately, and one line per admitted holding; the vocabulary line no longer claims every issuer carries a canonical sector | `the render discloses the denominator, the exclusions and each absence state` |
+| **Refusal** — no declaration ⇒ `GOVERNED_ABSENCE_REQUIRES_POPULATION_REPORT` naming every absence-state issuer, nothing written; roster/declaration contradiction ⇒ `SECTOR_POPULATION_MISMATCH`; broken invariant ⇒ `SECTOR_POPULATION_INVARIANT`; and unknown marker, non-integer or negative count, two declarations and genuine defects are each refused | `an absence-state roster WITHOUT a declaration is refused, naming every admission`; `a roster that contradicts the declaration is refused, and nothing is written`; the four `parseSectorPopulation` refusal cases; `two bundles each carrying a declaration are refused, not summed`; `a genuine defect (typo) is still refused…` |
+| **No zero-fill, no dilution** — sector measurements reach the measurable holdings only and are byte-identical to a run without the unmeasurable holdings; an absence state never reaches an engine (`SECTOR_UNMEASURABLE`, refused by name) | `measurable measurements are byte-identical to a bundle without the unmeasurable holdings (no zero-fill, no dilution)` |
+
+**Two different kinds of evidence, kept apart.** The guarantees above are **implementation evidence**: the
+merged tests assert them, and this record's author re-ran that suite on the merged tree — **19 / 19 pass** —
+together with DEP-6's 10 pins and 43 read-path checks (§10.3). They are **not** a claim about production
+data, a live ingestion run, the served endpoint, or IRR behaviour on any dataset other than the governed
+fixtures those tests build. Nothing here was exercised against a real ingestion bundle.
 
 ## 7. Verification
 
@@ -164,12 +177,12 @@ so no existing test moved from pass to fail.
 1. **No sector was assigned.** The population is reported, not resolved. Assigning sectors to the
    unmeasurable population is **Option A — DEP-9's vocabulary decision** — and remains unapproved and
    undone; `Services` remains outside the 13.
-2. **IRR-side admission with disclosure** (§6) — **implemented and submitted in IRR PR #714; merge not
-   verified.** Scope as submitted: valuation ingestion accepts the unmeasurable population as a named
-   population, reports it beside the measurable coverage, and neither refuses the run outright nor
-   zero-fills. Open on this record: the merge into IRR's authoritative `main`, and independent
-   verification of the behaviour against that `main`. Until both are recorded, this item is **SUBMITTED**,
-   not closed — the code exists as a proposal, and this record does not claim it is in force.
+2. **IRR-side admission with disclosure** (§6) — **CLOSED.** Implemented and merged: IRR PR #714, merge
+   commit `fef7fc8e2d332e460455e595aad7c11486a8026a`, which is IRR's authoritative `main` (verified
+   read-only; §10.3). Valuation ingestion admits the unmeasurable population as a named population,
+   reports it beside the measurable coverage with the IPD-exported denominator, and neither refuses the
+   run outright nor zero-fills. §6 names the test that carries each guarantee, and states what remains
+   unverified.
 3. The 55 `null` and 4 `UNCLASSIFIED` holdings remain exactly as governed; nothing about them changed.
    (55 `null` is the REL-1-preserved profile; the ODR-only profile carries 56. Both are counted in §4.)
 
@@ -205,13 +218,51 @@ is not byte-reproducible on refetch; no live NSE request was made for or during 
 Completion of *custody* is not completion of *transport provenance*, and this record does not claim the
 latter.
 
-**10.3 IRR DEP-9 implementation — SUBMITTED, MERGE NOT VERIFIED.** IRR PR **#714** implements the
-admission-with-disclosure half described in §6 and §8.2. It was **not** verified against IRR's
-authoritative `main` for this record, and the IRR repository was not accessed. It is not merged on the
-evidence of this record, and it is not end-to-end complete: the IPD half is merged and verified, the IRR
-half is a submitted proposal pending its own merge and independent verification.
+**10.3 IRR DEP-9 implementation — MERGED AND VERIFIED.** IRR PR **#714**, merge commit
+**`fef7fc8e2d332e460455e595aad7c11486a8026a`**, merged `2026-12-08T08:49:44Z`, base `main`, 32 files,
+`+9,669 / −55`. Verified read-only against the IRR repository on 2026-12-08:
+
+| Check | Result |
+| --- | --- |
+| PR state | **MERGED** |
+| Merge commit is IRR's authoritative `main` head | **yes** — `commits/main` → `fef7fc8e…`; `compare fef7fc8e...main` → `identical`, ahead 0 / behind 0 |
+| Merged tree contains the implementation | `ingestion/sectorPopulation.ts`, `coverage/measure.ts`, `cli/ingest.ts`, `cli/verify-installed-dataset.ts`, served read model, frontend coverage page |
+| Merged tree contains the integration record | `docs/integration/W12-DEP9-UNMEASURABLE-SECTOR-POPULATION-IRR-2026-12-08.md` |
+| Post-merge CI on the merge commit | Typecheck·Test·Build **success**; Windows runner **success**; Python compile·source/evidence/tracker **success** |
+| Frozen vocabulary in the merged tree | `SECTOR_NAMES` = exactly the 13 canonical names; `Services` **absent** |
+| DEP-9 suite, re-run on the merged tree by this record's author | **19 / 19 pass** |
+| DEP-6 pins · read-path vocabulary · roster lint, same tree | **10 / 10** · **43 / 43** · **19 checked, 0 failed** |
+| Full IID suite, same tree | 1,944 tests · 1,942 pass · **1 fail** · 1 skipped |
+
+**The one failure, named.** `S4-R3 candidate build — exact identity and package metadata` fails when the
+clone is not at the canonical path `/home/user/iips-review-recovered`, because that case pins an absolute
+path. It is **pre-existing and environmental**: the same case failed on IRR `main` `d0656b0a` — before
+PR #714 existed — at a non-canonical path, and it is unrelated to DEP-9. IRR's own record reports
+1,943 pass / 0 fail from its canonical checkout; that figure is **not restated here as this record's own
+measurement**, and this record's single failure is **not** treated as a DEP-9 regression.
+
+**Verified, and not verified.** Verified: the merge act, its presence as IRR `main`, the tree's contents,
+the CI gates on the merge commit, the frozen vocabulary, and the behaviour the merged tests assert (§6).
+Not verified: any production or live ingestion run, the served endpoint against real data, or IRR
+behaviour on datasets other than the governed test fixtures.
 
 **10.4 Option B decision preserved.** This reconciliation changes no decision. The 13-sector vocabulary
 remains frozen; `null` and `UNCLASSIFIED` remain distinct and are both reported as unmeasurable; there are
 no forced sector assignments and no zero-filling; existing measurable coverage calculations are unchanged;
 and **Option A is not a prerequisite** for anything recorded here.
+
+**10.5 Tracker reconciliation — by reference, not by edit.** The dependency tracker of record for this
+work stream is the §8 table in `docs/integration/W12-ODR-GROUP1-2026-12-06.md`, whose `DEP-9` row still
+reads *(Future work item) … until then, `UNCLASSIFIED` controls*. That document is **frozen and
+digest-pinned**: its SHA-256 `aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f` is
+asserted in `tests/w12_governed_overlay.test.ts` and `tests/w12_askautoltd_bse_listing_date.test.ts`, so
+editing it would break both pins and defeat the control the pins exist to enforce. It was therefore **not
+edited**; the `DEP-9` status is amended here, by reference, and the row stands as written.
+
+Its substance is not contradicted. Option B changed no sector value: the four `D3` `Services` holdings
+remain `UNCLASSIFIED`, so *"until then, `UNCLASSIFIED` controls"* remains true. What has changed is that
+the dependency is no longer future work — IPD PR #274 (`cdbcdb6`) and IRR PR #714 (`fef7fc8e`) are merged,
+and the population is now explicitly reported on both sides.
+
+The binary `IIPS_Production_Market_Data_Intelligence_Program_v1.0_TRACKER_INTEGRATION_ALIGNED.xlsx` was also
+left untouched: it is not reviewable in a diff and carries no `DEP-9` status of record.
