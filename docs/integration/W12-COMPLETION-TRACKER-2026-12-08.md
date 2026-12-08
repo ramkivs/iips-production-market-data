@@ -5,7 +5,7 @@
 | **Document ID** | `W12-COMPLETION-TRACKER-2026-12-08` |
 | **Date** | `2026-12-08` |
 | **Repository** | `ramkivs/iips-production-market-data` (IPD) |
-| **Base** | `main` @ `97c8194` (PR #280), updated through the `DEP-2`/`DEP-5` closure pass |
+| **Base** | `main` @ `feb2ae2` (PR #282), updated through the `DEP-2`/`DEP-5` closure pass and the `DEP7-OD-1` ratification |
 | **Status** | Working status register. **Complements — never replaces** the frozen ODR (`aced990c…`) and its §8 dependency register, which this document does not edit |
 
 > **Why this file exists.** W12 work in this estate spans three unrelated workstreams that share a label. A
@@ -52,7 +52,7 @@
 | `DEP-7` (ODR) superseding PA decisions | **CLOSED** | `pa_decisions_w12_supplement.json` (`b4de7ca2…`, base `mutated:false`); test pin `shell_security_master_surface.test.ts:122` |
 | `DEP-8` IRR frontend IPD pin upgrade | **OPEN** | Pin `0071980f…` is **198 commits behind** `97c8194`; `.ci/verify-ipd-pins.mjs` + 3 test pins must move together |
 | `DEP-9` unmeasurable sector population (Option B) | **CLOSED** | IPD #274/#275/#276; IRR #714 `fef7fc8e`; tracker §16.405 |
-| `DEP7-OD-1` universe scope (Radhika/Univastu/NSE India) | **AWAITING OWNER** | `W12-DEP7-68ROW-…` §8 |
+| `DEP7-OD-1` universe scope (Radhika/Univastu/NSE India) | **CLOSED 2026-12-08 — RATIFIED (retain)** | `W12-DEP7-OD1-OWNER-DISPOSITION-2026-12-08.md` — §9-C declination ratified; universe retained at 2,390; three ISINs explicitly excluded; future expansion only via a separate new authorization act |
 | `DEP7-OD-2` ARKADE roster composition | **AWAITING OWNER** | as above |
 | `DEP7-OD-3` INFY account representation | **AWAITING OWNER** | as above |
 
@@ -105,3 +105,11 @@ completeness.
 5. **Strand C:** historical leg remains blocked on `BLK-2` (E4 authorisation) and `BLK-4` (no live historical capability).
 
 **Pinned by:** `tests/w12_dep2_dep5_closure.test.ts`.
+
+
+## 7. Dated addendum — `DEP7-OD-1` disposition rendered (2026-12-08)
+
+- `DEP7-OD-1` (universe scope) is **CLOSED — RATIFIED (2026-12-08)**: the owner ratified the 2026-11-08 §9-C PA disposition — the existing refusal of universe expansion. The universe remains exactly **2,390** NSE CM EQ securities; the 65-holding population is unchanged; the §9-A reassessment outcomes (`e99989b9…`) stand; the three securities (`INE721I01024` National Stock Exchange of India; `INE583V01021` Radhika Jeweltech; `INE562X01013` Univastu) remain fail-closed `UNMAPPED_IDENTIFIER` and explicitly excluded.
+- Preserved: the deposit `b555fd28…`, manifest `7c5b6022…`, overlay-65 `3621fead…`, reconciliation arithmetic (net 3 / gross 5), B-06 **OPEN**, eligibility `NOT_ASSERTED`. No admission, alias, exception, mapping or eligibility bypass was created.
+- Future universe expansion remains possible **only** through a separate new PA authorization act (new deposition + full validation/acceptance); this ratification grants none.
+- `DEP7-OD-2` / `DEP7-OD-3` remain **AWAITING OWNER** and undecided. Pinned by `tests/w12_dep7_od1_owner_disposition.test.ts`.

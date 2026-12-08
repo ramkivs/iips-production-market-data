@@ -96,3 +96,17 @@ Per-test re-pins are **behaviour deltas, re-verified row-by-row against the auth
 
 **As-of manifest time:** 2026-11-08 (UTC). **Manual approval:** PA RAMAKAISHRAN, per the 2026-11-08 directive (this pass) —
 execution of an already-approved one-time replacement; no new authority is taken here.
+
+---
+
+## APPEND-ONLY ADDENDUM — `DEP7-OD-1` owner disposition: universe scope RATIFIED, universe retained (2026-12-08)
+
+Dated reference only; no prior content above is altered.
+
+- Owner decision rendered **2026-12-08** (verbatim record: `docs/integration/W12-DEP7-OD1-OWNER-DISPOSITION-2026-12-08.md`): **ratify the 2026-11-08 PA disposition under §9-C** (`IIPS_V3_D05_B06_68ROW_REASSESSMENT_2026-11-08.md`, "PA REVIEW DISPOSITION", 2026-11-08) — the refusal of universe expansion; the universe remains exactly **2,390** NSE CM EQ securities; the three exclusions remain explicit and fail-closed `UNMAPPED_IDENTIFIER`:
+  - `INE721I01024` — National Stock Exchange of India (no NSE listing; BSE ACTIVE group A scrip `544937`)
+  - `INE583V01021` — Radhika Jeweltech (NSE `BE`, `RADHIKAJWE`; BSE group `T` scrip `540125`)
+  - `INE562X01013` — Univastu (NSE `BE`, `UNIVASTU`; absent from BSE active-equity)
+- This is **a ratification of the existing refusal, not a new universe authorization**. No admission, alias, exception, mapping, or eligibility bypass was created; the deposit, manifest, overlay-65, rosters and all prior records are unchanged (`b555fd28…` / `7c5b6022…` / `3621fead…`).
+- **B-06 remains OPEN; eligibility remains `NOT_ASSERTED`.** A future universe expansion remains possible only through a separate new PA authorization act plus the complete validation and acceptance process (new deposition, revalidation, acceptance act) — never through this ratification.
+- Reconciliation arithmetic preserved: net difference 3, gross difference 5; the 65-holding population is unchanged. `DEP7-OD-2`/`DEP7-OD-3` were not decided.
