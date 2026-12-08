@@ -1,0 +1,2 @@
+# Preserve retained source file bytes across Git checkout and check-in.
+sec_bhavdata_full_*.csv -text
