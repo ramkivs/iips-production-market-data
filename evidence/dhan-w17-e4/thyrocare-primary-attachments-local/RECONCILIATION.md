@@ -1,6 +1,6 @@
 # Thyrocare primary-document attachments — local reconciliation
 
-These two user-supplied attachments are retained locally, not committed or published by this review. The user was asked to obtain the BSE notice attachment and NSE-hosted board filing. Their parsed contents are consistent with those cited sources, but the original retrieval/transport and byte-for-byte identity to the websites have not been independently established. The PDF metadata/signatures have not been cryptographically authenticated. The original site text was viewed via a page-extraction service; the raw website responses are not retained here.
+These two user-supplied attachments were initially retained locally and are included here at the owner's request. The user was asked to obtain the BSE notice attachment and NSE-hosted board filing. Their parsed contents are consistent with those cited sources, but the original retrieval/transport and byte-for-byte identity to the websites have not been independently established. The PDF metadata/signatures have not been cryptographically authenticated. The original site text was viewed via a page-extraction service; the raw website responses are not retained here.
 
 | Supplied PDF | Bytes | SHA-256 | Pages |
 |---|---:|---|---:|
