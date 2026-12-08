@@ -115,6 +115,7 @@ Write-Host 'MOCK_STAGE=starting'
 . '${psQuote(script)}'
 Write-Host 'MOCK_STAGE=loaded'
 $secured = ConvertTo-SecureString 'synthetic-r1-credential-5739' -AsPlainText -Force
+Write-Host 'MOCK_STAGE=secure-string'
 try { ConvertFrom-SecureString $secured | Set-Content -LiteralPath '${psQuote(tokenFile)}' -NoNewline } finally { $secured.Dispose() }
 Write-Host 'MOCK_STAGE=protected'
 $token = Get-R1ExistingTransportToken '${psQuote(tokenFile)}'
@@ -129,7 +130,7 @@ try {
 } finally { $token = $null; Remove-Item Env:\W17_UNRELATED_SECRET -ErrorAction SilentlyContinue }
 `;
     const env = {};
-    for (const key of ['SystemRoot', 'WINDIR', 'SystemDrive', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOME', 'OS']) {
+    for (const key of ['SystemRoot', 'WINDIR', 'SystemDrive', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOME', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'COMSPEC', 'OS']) {
       if (process.env[key]) env[key] = process.env[key];
     }
     const r = spawnSync(windowsPs, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', code], { encoding: 'utf8', env, timeout: 30000 });

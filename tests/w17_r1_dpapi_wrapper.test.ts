@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 
 it('W-17 R1 DPAPI wrapper synthetic safeguards are included in the guarded suite', () => {
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? '' };
-  for (const key of ['SystemRoot', 'WINDIR', 'SystemDrive', 'OS', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOME']) {
+  for (const key of ['SystemRoot', 'WINDIR', 'SystemDrive', 'OS', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOME', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'COMSPEC']) {
     if (process.env[key]) env[key] = process.env[key];
   }
   const result = spawnSync(process.execPath, ['--test', 'tests/w17_r1_dpapi_wrapper.test.mjs'], {
