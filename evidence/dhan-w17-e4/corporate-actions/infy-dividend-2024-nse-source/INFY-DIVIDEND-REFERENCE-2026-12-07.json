@@ -1,0 +1,50 @@
+{
+  "2024-05-30": {
+    "conditional_adjusted_ohlc_paise": {
+      "CLOSE": "1399.45",
+      "HIGH": "1421.41",
+      "LOW": "1393.67",
+      "OPEN": "1414.50"
+    },
+    "source_ohlc": {
+      "CLOSE": "1427.45",
+      "HIGH": "1449.85",
+      "LOW": "1421.55",
+      "OPEN": "1442.8"
+    },
+    "volume_unchanged": "9663150"
+  },
+  "2024-05-31": {
+    "source_and_event_only_ohlc_unchanged": {
+      "CLOSE": "1406.9",
+      "HIGH": "1436.75",
+      "LOW": "1400",
+      "OPEN": "1409.8"
+    },
+    "volume_unchanged": "37113815"
+  },
+  "assumptions": [
+    "isolated INR 20 final plus INR 8 special distribution",
+    "target endpoint 2024-05-31",
+    "no other applicable actions",
+    "raw exchange inputs, not classified provider inputs",
+    "cash-dividend price adjustment with unchanged share volume"
+  ],
+  "classification": "RETROSPECTIVE_CONDITIONAL_ARITHMETIC_NOT_PROVIDER_OBSERVATION_OR_D02_EXECUTION",
+  "distribution_inr": "28.00",
+  "factor": {
+    "denominator": "28549",
+    "numerator": "27989"
+  },
+  "listing": {
+    "exchange": "NSE",
+    "isin": "INE009A01021",
+    "series": "EQ"
+  },
+  "pit_event_status": "NOT_ESTABLISHED_FOR_2024_CUTOFF",
+  "previous_close": "1427.45",
+  "provider_2024_basis": "UNKNOWN_NO_MATCHED_OBSERVATION",
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "record_id": "W17-INFY-2024-CONDITIONAL-REFERENCE-V1",
+  "rounding": "exact rational then nearest paise, half up"
+}

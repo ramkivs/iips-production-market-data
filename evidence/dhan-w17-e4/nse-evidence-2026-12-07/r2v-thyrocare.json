@@ -1,0 +1,619 @@
+{
+  "schemaVersion": 1,
+  "workItem": "W-17",
+  "preparedOn": "2026-12-07",
+  "qualification": "NOT_VENDOR_QUALIFIED",
+  "promotion": "WITHHELD",
+  "scope": "Exchange evidence preparation only; not an acceptance or vendor qualification decision.",
+  "securityIdentityBasis": {
+    "path": "evidence/dhan-w17-e4/target-identity.json",
+    "sha256": "05649ddb90f86ee35526d2668a7c2263166d1fee46a39ede10a4ea8d2e572210",
+    "sha256Verification": "RECOMPUTED_FROM_RETAINED_FILE"
+  },
+  "calendarBaseline": {
+    "path": "calendars/ipd-equity-2026.v2026-12-03.7.json",
+    "sha256": "f8e214e48a39d5ddb366b16bacab3bb0f81ab57e67ea287b19ce846e443abb56",
+    "sha256Verification": "RECOMPUTED_FROM_RETAINED_FILE"
+  },
+  "sourceFieldMapping": {
+    "open": "OPEN_PRICE",
+    "high": "HIGH_PRICE",
+    "low": "LOW_PRICE",
+    "close": "CLOSE_PRICE",
+    "volume": "TTL_TRD_QNTY",
+    "date": "DATE1"
+  },
+  "comparisonPolicy": "Compare every returned candle by date and listing against official source OHLCV exactly at source precision; volume exact. No sampling, tolerance substitution, or rounding away differences.",
+  "accessLimitation": "NSE archives are outside this environment's outbound host allowlist. Direct TLS attempt for 2026-11-26 failed before an HTTP response; an independent page fetch returned HTTP 500. Other dates were not individually attempted. This is an access limitation, not an NSE absence or non-trading finding.",
+  "activity": {
+    "vendorAccess": false,
+    "vendorRequests": 0,
+    "capturesRun": false,
+    "governanceChanged": false
+  },
+  "r2I": "BLOCKED_PENDING_ELIGIBLE_IN_RETENTION_INFY_EVENT",
+  "recordId": "W17-R2V-NSE-EVIDENCE-MANIFEST-2026-12-07",
+  "gate": "R2-V",
+  "status": "INCOMPLETE",
+  "identity": {
+    "symbol": "THYROCARE",
+    "series": "EQ",
+    "exchange": "NSE",
+    "segment": "NSE_EQ",
+    "isin": "INE594H01019",
+    "securityId": "17032",
+    "isinEvidence": "Existing target identity only; neither exchange row nor official symbol/series/ISIN linkage verified in this session."
+  },
+  "frozenExpectations": {
+    "path": "evidence/dhan-w17-e4/corporate-actions/thyrocare-bonus-2025-11-28-frozen-expectations.json",
+    "sha256": "c03acf3c8b6d629713cb1b27e14e923b23f2d7888e2f2f165135be77c62e3221",
+    "sha256Verification": "RECOMPUTED_FROM_RETAINED_FILE"
+  },
+  "window": {
+    "fromDate": "2025-11-14",
+    "toDate": "2025-12-12",
+    "interval": "1D",
+    "expectedSessions": [
+      "2025-11-14",
+      "2025-11-17",
+      "2025-11-18",
+      "2025-11-19",
+      "2025-11-20",
+      "2025-11-21",
+      "2025-11-24",
+      "2025-11-25",
+      "2025-11-26",
+      "2025-11-27",
+      "2025-11-28",
+      "2025-12-01",
+      "2025-12-02",
+      "2025-12-03",
+      "2025-12-04",
+      "2025-12-05",
+      "2025-12-08",
+      "2025-12-09",
+      "2025-12-10",
+      "2025-12-11",
+      "2025-12-12"
+    ]
+  },
+  "corporateAction": {
+    "type": "BONUS_EQUITY",
+    "ratio": "2:1",
+    "exDate": "2025-11-28",
+    "frozenPriceFactor": "1/3",
+    "basis": "Frozen expectations; no event or adjustment correctness adjudication performed."
+  },
+  "sessions": [
+    {
+      "sessionDateIst": "2025-11-14",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_14112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-17",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_17112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-18",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_18112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-19",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_19112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-20",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_20112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-21",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_21112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-24",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_24112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-25",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_25112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-26",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_26112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-27",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_27112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-11-28",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_28112025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-01",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_01122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-02",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_02122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-03",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_03122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-04",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_04122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-05",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_05122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-08",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_08122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-09",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_09122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-10",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_10122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-11",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_11122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    },
+    {
+      "sessionDateIst": "2025-12-12",
+      "selection": {
+        "symbol": "THYROCARE",
+        "series": "EQ",
+        "dateField": "DATE1"
+      },
+      "candidateSourceUrl": "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_12122025.csv",
+      "sourceAccess": "NOT_ATTEMPTED_IN_THIS_SESSION",
+      "exchangeRecordStatus": "NOT_AVAILABLE_IN_WORKSPACE",
+      "rawSourceFile": null,
+      "fileSha256": null,
+      "sourceRow": null,
+      "ohlcvSourceText": null,
+      "sourcePrecision": null,
+      "validation": {
+        "sourceFileDigest": "NOT_VERIFIED",
+        "symbolSeriesDate": "NOT_VERIFIED",
+        "isinToListing": "NOT_VERIFIED_FROM_OFFICIAL_SOURCE",
+        "ohlcv": "NOT_VERIFIED"
+      },
+      "reconciliationStatus": "BLOCKED_NO_VERIFIED_SOURCE"
+    }
+  ],
+  "missingCompleteVerifiableSourceDates": [
+    "2025-11-14",
+    "2025-11-17",
+    "2025-11-18",
+    "2025-11-19",
+    "2025-11-20",
+    "2025-11-21",
+    "2025-11-24",
+    "2025-11-25",
+    "2025-11-26",
+    "2025-11-27",
+    "2025-11-28",
+    "2025-12-01",
+    "2025-12-02",
+    "2025-12-03",
+    "2025-12-04",
+    "2025-12-05",
+    "2025-12-08",
+    "2025-12-09",
+    "2025-12-10",
+    "2025-12-11",
+    "2025-12-12"
+  ],
+  "datesWithNoPriorRetainedOhlcv": [
+    "2025-11-14",
+    "2025-11-17",
+    "2025-11-18",
+    "2025-11-19",
+    "2025-11-20",
+    "2025-11-21",
+    "2025-11-24",
+    "2025-11-25",
+    "2025-11-26",
+    "2025-11-27",
+    "2025-11-28",
+    "2025-12-01",
+    "2025-12-02",
+    "2025-12-03",
+    "2025-12-04",
+    "2025-12-05",
+    "2025-12-08",
+    "2025-12-09",
+    "2025-12-10",
+    "2025-12-11",
+    "2025-12-12"
+  ],
+  "summary": "No official per-security rows or source files obtained for the 21 frozen sessions. Candidate URLs are untested, not proof that reports exist or do not exist."
+}

@@ -5,3 +5,4 @@
 *.tsx text eol=lf
 *.md text eol=lf
 *.csv text eol=lf
+evidence/integration/w12-askautoltd-bse-listing-date-2026-12-07/*.html -text -eol

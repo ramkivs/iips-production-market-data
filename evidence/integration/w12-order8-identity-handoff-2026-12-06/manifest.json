@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "IPD_W12_ORDER8_IDENTITY_HANDOFF_MANIFEST_V1",
+  "generatedDate": "2026-12-06",
+  "status": "STAGED_FOR_IRR_PREFLIGHT_NOT_INSTALLED",
+  "mappingVersion": "IPD-IRR-IDENTITY-EXPORT-MAPPING-2",
+  "deliveryScope": "PORTFOLIO_SUBSET",
+  "holdingCount": 65,
+  "irrProposalReference": {
+    "repository": "ramkivs/iips-review-recovered",
+    "branch": "arena/89059f91-iips-review-recovered",
+    "commit": "639f4a4f593e371f1f77760f8e999e8918bd7532",
+    "proposalFile": "docs/integration/W12-ELIGIBLE-ROSTER-PROPOSED-2026-12-06.json",
+    "proposalSha256": "bb06eead04e2dcdd3e5f17951b54ce76054ccb4e0b38884a0915bc8ddc822d0e",
+    "coreIdentityFieldDiffs": 0
+  },
+  "inputs": {
+    "d05AuthenticatedUniverseJson": {
+      "path": "evidence/operator_drop/d05_security_master_authenticated_universe_2026-11-08.json",
+      "batchId": "BATCH-D05-REPLACEMENT-AUTHENTICATED-UNIVERSE-2026-11-08-001",
+      "sha256": "b555fd28589a03ea5cbb11c92f880468bcc4b63f449b853a18542aca5817d4c4",
+      "byteLength": 1964407,
+      "recordCount": 2390,
+      "withheldCount": 2
+    },
+    "dhanP7QualificationManifest": {
+      "path": "evidence/dhan-p7/qualification-manifest.json",
+      "role": "CORROBORATION_ONLY",
+      "generatedAtUtc": "2026-11-15T15:13:23.620Z",
+      "sha256": "69a918f78791114e8fb036ddfd2a2005facdddf785a7496bc28f541fd4964769",
+      "byteLength": 4726767,
+      "qualifiedRecords": 4680
+    },
+    "controllingOdr": {
+      "path": "docs/integration/W12-ODR-GROUP1-2026-12-06.md",
+      "sha256": "aced990cbbd0526c006a7eccaf7be5843e6e66c48a1c42fca3a1363391fab11f",
+      "byteLength": 44519
+    },
+    "w12GovernedOverlay": {
+      "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+      "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346",
+      "byteLength": 251448,
+      "mutated": false
+    },
+    "w12OverlayManifest": {
+      "path": "evidence/integration/w12-governed-overlay-2026-12-06/manifest.json",
+      "sha256": "e6107b59c761b67bff145c1b15cb03b8ec0524aed85feb859ed3d94050868707",
+      "byteLength": 3757,
+      "mutated": false
+    },
+    "issuerKeySupplement": {
+      "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_issuer_key_supplement_v1.json",
+      "schemaVersion": "IPD_IRR_ISSUER_KEY_SUPPLEMENT_V1",
+      "sha256": "8546bd8fd8cd4b916b38eaae4893315cb630b74a683d901bc8bf39af429b70bb",
+      "byteLength": 21736,
+      "entryCount": 64
+    },
+    "sectorMappingSupplement": {
+      "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_sector_mapping_supplement_v1.json",
+      "schemaVersion": "IPD_IRR_SECTOR_MAPPING_SUPPLEMENT_V1",
+      "sha256": "e01f297433c7c740251a8a20bad0dc14ceeb0e366a8a330fb5cc8c155e714f76",
+      "byteLength": 22099,
+      "entryCount": 65
+    },
+    "listingVariantSupplement": {
+      "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_irr_listing_variant_supplement_v1.json",
+      "schemaVersion": "IPD_IRR_LISTING_VARIANT_SUPPLEMENT_V1",
+      "sha256": "2845f552dce8e3289fada463434cf73dc3f681038896e599b874f7da91c2d6a3",
+      "byteLength": 1517,
+      "entryCount": 1
+    },
+    "scopeIsins": {
+      "path": "evidence/integration/w12-order8-identity-handoff-2026-12-06/scope-65-isins.txt",
+      "sha256": "0f9dd16cb545eba862b10dd7c9e28008b0d5e049664af7e7649f0e99411b80c1",
+      "byteLength": 845,
+      "count": 65
+    }
+  },
+  "handoffFiles": {
+    "identity/eligible-roster.json": {
+      "sha256": "2274784bece6045a9b9ad943f09a616b0782c527dbae25afd578768ff21a136b",
+      "byteLength": 38407,
+      "issuerCount": 65,
+      "securityCount": 65
+    },
+    "identity/listing-map.json": {
+      "sha256": "5bf86195bf3a17c230857e0af7e24a7d9db3078abaf07024bff5e3f53fa65cc2",
+      "byteLength": 35896,
+      "entryCount": 65,
+      "entriesWithSeriesVariants": 1
+    },
+    "identity/corporate-actions.json": {
+      "sha256": "d6bc14d1b676260bb0f1c2280e62956d3f6a7e07b9b9265a73b49f821185ffcd",
+      "byteLength": 70,
+      "actionCount": 0
+    }
+  },
+  "provisioningReport": {
+    "path": "evidence/integration/w12-order8-identity-handoff-2026-12-06/provisioning-report.json",
+    "sha256": "e01e963cb65c3ed7e7d47bb31a210538bb83e2c1972de9f1c3879bc3e9a069d0",
+    "byteLength": 10598
+  },
+  "authorityBoundary": "Generated and staged only. IRR loader validation, provision-identity --preflight, --execute, installation, --verify-only, runtime probes, and activation were NOT executed."
+}
