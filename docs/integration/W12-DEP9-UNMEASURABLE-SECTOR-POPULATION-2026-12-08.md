@@ -135,10 +135,17 @@ task. It is stated in §8 as remaining work with its exact scope; it is not clai
 | Types | `npx tsc --noEmit` | 0 errors |
 | New suite | `node --test dist/tests/w12_dep9_unmeasurable_sector_population.test.js` | **12 / 12 pass** |
 | Touched suites | `irr_identity_source_export` + `w12_governed_overlay` | **76 / 76 pass** |
-| Full suite | `npm test` (build-then-test, guarded runner) | **2,936 tests · 2,916 pass · 0 fail · 20 skipped** |
+| Full suite | `npm test` (build-then-test, guarded runner) | **2,943 tests · 2,923 pass · 0 fail · 20 skipped** |
 
-Baseline before the change was 2,924 / 2,904 / 0 fail / 20 skipped. The delta is exactly +12 tests and
-+12 passes: the new suite, and no test moved from pass to fail.
+**Provenance of the base.** The branch was cut from a `main` that predated merged W12/W17 work (`main` had
+advanced to `d6f7388`, which had itself added ~504 lines to the same exporter and ~464 to the contracts
+module). The branch is therefore merged up to `main` `d6f7388` **before** the gates above, and the change
+sits on top of that base: the exporter diff against `main` is `+139 / −4` and nothing else. The pre-change
+run on the older branch base was 2,924 / 2,904 / 0 fail / 20 skipped; the post-merge run above is a
+different tree and is also failure-free.
+
+Of the 2,943 tests, 12 are this change's new suite. The remaining 2,931 executed unchanged and all passed,
+so no existing test moved from pass to fail.
 
 ## 8. What remains open
 
