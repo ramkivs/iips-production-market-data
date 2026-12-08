@@ -5,7 +5,7 @@
 | **Document ID** | `W12-COMPLETION-TRACKER-2026-12-08` |
 | **Date** | `2026-12-08` |
 | **Repository** | `ramkivs/iips-production-market-data` (IPD) |
-| **Base** | `main` @ `feb2ae2` (PR #282), updated through the `DEP-2`/`DEP-5` closure pass and the `DEP7-OD-1` ratification |
+| **Base** | `main` @ `a244328` (PR #281), updated through the `DEP-2`/`DEP-5` closure pass, the Dhan `W-12` recovery and the `DEP7-OD-1` / `DEP7-OD-2` ratifications |
 | **Status** | Working status register. **Complements — never replaces** the frozen ODR (`aced990c…`) and its §8 dependency register, which this document does not edit |
 
 > **Why this file exists.** W12 work in this estate spans three unrelated workstreams that share a label. A
@@ -53,7 +53,7 @@
 | `DEP-8` IRR frontend IPD pin upgrade | **OPEN** | Pin `0071980f…` is **198 commits behind** `97c8194`; `.ci/verify-ipd-pins.mjs` + 3 test pins must move together |
 | `DEP-9` unmeasurable sector population (Option B) | **CLOSED** | IPD #274/#275/#276; IRR #714 `fef7fc8e`; tracker §16.405 |
 | `DEP7-OD-1` universe scope (Radhika/Univastu/NSE India) | **CLOSED 2026-12-08 — RATIFIED (retain)** | `W12-DEP7-OD1-OWNER-DISPOSITION-2026-12-08.md` — §9-C declination ratified; universe retained at 2,390; three ISINs explicitly excluded; future expansion only via a separate new authorization act |
-| `DEP7-OD-2` ARKADE roster composition | **AWAITING OWNER** | as above |
+| `DEP7-OD-2` ARKADE roster composition | **CLOSED 2026-12-08 — TREATMENT A (retain 65)** | `W12-DEP7-OD2-OWNER-DISPOSITION-2026-12-08.md` — `ARKADE` (`INE0QRL01017`) stays in the universe, **not** admitted as the 66th holding; population 65 and universe 2,390 unchanged; absence accepted for roster purposes, no sale inferred |
 | `DEP7-OD-3` INFY account representation | **AWAITING OWNER** | as above |
 
 ## 2. Strand B — valuation methodology (IRR)
@@ -112,4 +112,23 @@ completeness.
 - `DEP7-OD-1` (universe scope) is **CLOSED — RATIFIED (2026-12-08)**: the owner ratified the 2026-11-08 §9-C PA disposition — the existing refusal of universe expansion. The universe remains exactly **2,390** NSE CM EQ securities; the 65-holding population is unchanged; the §9-A reassessment outcomes (`e99989b9…`) stand; the three securities (`INE721I01024` National Stock Exchange of India; `INE583V01021` Radhika Jeweltech; `INE562X01013` Univastu) remain fail-closed `UNMAPPED_IDENTIFIER` and explicitly excluded.
 - Preserved: the deposit `b555fd28…`, manifest `7c5b6022…`, overlay-65 `3621fead…`, reconciliation arithmetic (net 3 / gross 5), B-06 **OPEN**, eligibility `NOT_ASSERTED`. No admission, alias, exception, mapping or eligibility bypass was created.
 - Future universe expansion remains possible **only** through a separate new PA authorization act (new deposition + full validation/acceptance); this ratification grants none.
-- `DEP7-OD-2` / `DEP7-OD-3` remain **AWAITING OWNER** and undecided. Pinned by `tests/w12_dep7_od1_owner_disposition.test.ts`.
+- `DEP7-OD-2` / `DEP7-OD-3` remained **AWAITING OWNER** and undecided at that date; `DEP7-OD-2` was rendered later the same day (§8). Pinned by `tests/w12_dep7_od1_owner_disposition.test.ts`.
+
+## 8. Dated addendum — `DEP7-OD-2` disposition rendered (2026-12-08)
+
+- `DEP7-OD-2` (roster composition) is **CLOSED — TREATMENT A (retain the 65-holding population, 2026-12-08)**: the
+  owner directed that `ARKADE DEVELOPERS` (`INE0QRL01017`, `EQ_ARKADE_IN`) **not** be added as the 66th holding.
+  The population stays at **65** (overlay `3621fead…` unchanged) and the universe at **2,390** (`b555fd28…`
+  unchanged); `ARKADE` remains in the universe and outside the population.
+- **Two observations stay distinct, both unedited:** the 2026-11-06 broker export shows **30 shares**
+  (`source.csv` `2dc1d1fb…`, physical line 26 / `exportRowIndex` 25), while the later **2026-11-26 revision-4**
+  capture basis (roster of record `outcomes-65.csv`, `90a864c8…`, 65 rows, zero `ARKADE` occurrences) carries no
+  `ARKADE` position. **No sale, transfer, closure or corporate action is inferred** — the historical reason is
+  recorded as unproven.
+- **Carried unchanged:** the reconciliation arithmetic (68 = 64 + 3 outside scope + 1 in scope not on roster;
+  65 = 64 + `INFY`; net 3 / gross 5), the `OUTSIDE_ACCEPTED_POPULATION__IN_SCOPE_NOT_IN_IRR_W15_ROSTER`
+  classification, `B-06` **OPEN**, eligibility **`NOT_ASSERTED`**, `DEP7-OD-1` closed-not-reopened, and
+  `DEP7-OD-3` undecided and untouched. No snapshot, manifest, overlay, reconciliation artifact or historical
+  record was modified; no new universe authorization is implied.
+- Record: `W12-DEP7-OD2-OWNER-DISPOSITION-2026-12-08.md`. Pinned by
+  `tests/w12_dep7_od2_owner_disposition.test.ts` (alongside the earlier strands' pins).
