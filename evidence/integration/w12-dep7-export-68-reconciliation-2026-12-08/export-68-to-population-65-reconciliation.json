@@ -1,0 +1,1687 @@
+{
+  "schema": "IPD_W12_DEP7_EXPORT_RECONCILIATION_V1",
+  "task": "DEP-7 — reconcile the 68-row Dhan broker export against the accepted 65-holding W12 population",
+  "asOf": "2026-12-08",
+  "repository": "ramkivs/iips-production-market-data",
+  "authority": {
+    "population": "IRR W15 outcomes-65.csv (sha256 90a864c8e51de22eeb25edd28c635eea0a0db30e22a7fa820237d7d29b118eb0), joined by exact ISIN to the IPD D05 2026-11-08 master and carried into evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+    "populationInThisRepo": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json (65 records)",
+    "universeScope": "AD-W1-AUTH-2026-01 / BATCH-D05-REPLACEMENT-AUTHENTICATED-UNIVERSE-2026-11-08-001 (NSE CM EQ, with the governed D5/D6 exceptions)",
+    "note": "This record changes no population, identity, classification or custody decision. It reconciles two artifacts and states which differences need an owner decision."
+  },
+  "inputs": [
+    {
+      "role": "broker export (68 rows, ISIN-bearing, authoritative for this reconciliation)",
+      "path": "evidence/operator_drop/wave2-2026-11-06/source.csv",
+      "sha256": "2dc1d1fba6e183cfa657652d0dab98daac570df6e3ef3adbbc8f2a397fcabd0d",
+      "bytes": 5463
+    },
+    {
+      "role": "observed Dhan UI surface (68 rows, no ISIN/exchange)",
+      "path": "evidence/integration/ws-a-dhan-68-row/dhan-web-ui-summary-68-reconstructed.csv",
+      "sha256": "c44e3cdb06e2d49f88c46d61867444f8a301cdf71a068b0e3aa1d748e6d52f31"
+    },
+    {
+      "role": "observed-row evidence (names, digit strings, decompositions)",
+      "path": "evidence/integration/ws-a-dhan-68-row/rows.json",
+      "sha256": "bfd0496e080fdd2c01f1033cf9adf2e33a218c589b9154bb5ae9ff5532a8c4d0"
+    },
+    {
+      "role": "authenticated identity outcomes for the ISIN-free surface",
+      "path": "evidence/integration/ws-a-dhan-68-row/identity-outcomes-authenticated-2026-11-08.json",
+      "sha256": "4712ebb2ef217c9ad80afd7f529648a1fb3eb386720677d71f6fca4fbb52fe13"
+    },
+    {
+      "role": "authenticated D05 universe (2,390 records, immutable)",
+      "path": "evidence/operator_drop/d05_security_master_authenticated_universe_2026-11-08.json",
+      "sha256": "b555fd28589a03ea5cbb11c92f880468bcc4b63f449b853a18542aca5817d4c4"
+    },
+    {
+      "role": "accepted 65-holding governed overlay",
+      "path": "evidence/integration/w12-governed-overlay-2026-12-06/w12_governed_overlay_65.json",
+      "sha256": "3621fead221e395899efd3dbe6c61caad4a3354441f77883ec1f80d660685346"
+    }
+  ],
+  "listingSource": {
+    "container": "evidence/D05-Wave3/D05_Wave3_EQ_Source_and_Evidence_Bundle_2026-11-07.zip",
+    "containerSha256": "6332b050132a160e89e5906d131e12535ac1105d4b781330fa63f0e0af1d41f4",
+    "members": {
+      "nse": "01_source_material/NSE/EQUITY_L(1).csv",
+      "bse": "01_source_material/BSE/BSE_ACTIVE_EQUITY_CLEANED.csv"
+    },
+    "note": "Both members are registered in the DEP-4 source-custody manifest with per-member SHA-256 verified against the container SHA256SUMS.txt."
+  },
+  "crossArtifactJoin": {
+    "exportRows": 68,
+    "uiRows": 68,
+    "oneToOneNameJoins": 68,
+    "distinctNormalizedNamesInExport": 68,
+    "duplicateIsinsInExport": 0,
+    "note": "The ISIN-free UI surface and the ISIN-bearing export are the same 68 positions: 68/68 join 1:1 by exact normalized display name, 68 distinct names, no duplicates. Three quantity fields differ by digit-boundary de-concatenation of the observed digit string (documented in rows.json), which affects no name and no ISIN."
+  },
+  "rows": [
+    {
+      "exportRowIndex": 1,
+      "brokerName": "Himadri Speciality Chemical",
+      "isin": "INE019C01026",
+      "quantityAsExported": "15",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "HSCL",
+      "basis": "exact ISIN INE019C01026 → accepted overlay record HSCL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "HSCL",
+        "bseGroup": "A",
+        "bseSecurityCode": "500184",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "HSCL",
+        "companyId": "EQ_HSCL_IN",
+        "cin": "L90490MH1986PLC796526"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 2,
+      "brokerName": "Vishal Mega Mart",
+      "isin": "INE01EA01019",
+      "quantityAsExported": "100",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "VMM",
+      "basis": "exact ISIN INE01EA01019 → accepted overlay record VMM",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "VMM",
+        "bseGroup": "A",
+        "bseSecurityCode": "544307",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "VMM",
+        "companyId": "EQ_VMM_IN",
+        "cin": "L73577MH1987PLC821684"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 3,
+      "brokerName": "Bank of Baroda",
+      "isin": "INE028A01039",
+      "quantityAsExported": "100",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "BANKBARODA",
+      "basis": "exact ISIN INE028A01039 → accepted overlay record BANKBARODA",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "BANKBARODA",
+        "bseGroup": "A",
+        "bseSecurityCode": "532134",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "BANKBARODA",
+        "companyId": "EQ_BANKBARODA_IN",
+        "cin": "L98097MH2016PLC861113"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 4,
+      "brokerName": "Jamna Auto Industries",
+      "isin": "INE039C01032",
+      "quantityAsExported": "33",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "JAMNAAUTO",
+      "basis": "exact ISIN INE039C01032 → accepted overlay record JAMNAAUTO",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "JAMNAAUTO",
+        "bseGroup": "A",
+        "bseSecurityCode": "520051",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "JAMNAAUTO",
+        "companyId": "EQ_JAMNAAUTO_IN",
+        "cin": "L72977MH1980PLC889961"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 5,
+      "brokerName": "Suzlon Energy",
+      "isin": "INE040H01021",
+      "quantityAsExported": "70",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "SUZLON",
+      "basis": "exact ISIN INE040H01021 → accepted overlay record SUZLON",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "SUZLON",
+        "bseGroup": "A",
+        "bseSecurityCode": "532667",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "SUZLON",
+        "companyId": "EQ_SUZLON_IN",
+        "cin": "L81574MH1996PLC745480"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 6,
+      "brokerName": "Fineotex Chemical",
+      "isin": "INE045J01034",
+      "quantityAsExported": "100",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "FCL",
+      "basis": "exact ISIN INE045J01034 → accepted overlay record FCL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "FCL",
+        "bseGroup": "B",
+        "bseSecurityCode": "533333",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "FCL",
+        "companyId": "EQ_FCL_IN",
+        "cin": "L96503MH1982PLC582618"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 7,
+      "brokerName": "Vardhman Special Steels",
+      "isin": "INE050M01012",
+      "quantityAsExported": "15",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "VSSL",
+      "basis": "exact ISIN INE050M01012 → accepted overlay record VSSL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "VSSL",
+        "bseGroup": "B",
+        "bseSecurityCode": "534392",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "VSSL",
+        "companyId": "EQ_VSSL_IN",
+        "cin": "L92452MH2013PLC209234"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 8,
+      "brokerName": "Bharat Coking Coal",
+      "isin": "INE05XR01022",
+      "quantityAsExported": "300",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "BHARATCOAL",
+      "basis": "exact ISIN INE05XR01022 → accepted overlay record BHARATCOAL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "BHARATCOAL",
+        "bseGroup": "B",
+        "bseSecurityCode": "544678",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "BHARATCOAL",
+        "companyId": "EQ_BHARATCOAL_IN",
+        "cin": "L82073MH1985PLC488573"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 9,
+      "brokerName": "ECOS Mobility & Hospitality",
+      "isin": "INE06HJ01020",
+      "quantityAsExported": "100",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "ECOSMOBLTY",
+      "basis": "exact ISIN INE06HJ01020 → accepted overlay record ECOSMOBLTY",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ECOSMOBLTY",
+        "bseGroup": "B",
+        "bseSecurityCode": "544239",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ECOSMOBLTY",
+        "companyId": "EQ_ECOSMOBLTY_IN",
+        "cin": "L97424MH1990PLC519030"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 10,
+      "brokerName": "Siyaram Silk Mills",
+      "isin": "INE076B01028",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "SIYSIL",
+      "basis": "exact ISIN INE076B01028 → accepted overlay record SIYSIL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "SIYSIL",
+        "bseGroup": "B",
+        "bseSecurityCode": "503811",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "SIYSIL",
+        "companyId": "EQ_SIYSIL_IN",
+        "cin": "L92718MH1989PLC398605"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 11,
+      "brokerName": "Gateway Distriparks",
+      "isin": "INE079J01017",
+      "quantityAsExported": "90",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "GATEWAY",
+      "basis": "exact ISIN INE079J01017 → accepted overlay record GATEWAY",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "GATEWAY",
+        "bseGroup": "B",
+        "bseSecurityCode": "543489",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "GATEWAY",
+        "companyId": "EQ_GATEWAY_IN",
+        "cin": "L97750MH1991PLC910279"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 12,
+      "brokerName": "Paradeep Phosphates",
+      "isin": "INE088F01024",
+      "quantityAsExported": "20",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "PARADEEP",
+      "basis": "exact ISIN INE088F01024 → accepted overlay record PARADEEP",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "PARADEEP",
+        "bseGroup": "A",
+        "bseSecurityCode": "543530",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "PARADEEP",
+        "companyId": "EQ_PARADEEP_IN",
+        "cin": "L97889MH1998PLC945175"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 13,
+      "brokerName": "Jai Balaji Industries",
+      "isin": "INE091G01026",
+      "quantityAsExported": "110",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "JAIBALAJI",
+      "basis": "exact ISIN INE091G01026 → accepted overlay record JAIBALAJI",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "JAIBALAJI",
+        "bseGroup": "A",
+        "bseSecurityCode": "532976",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "JAIBALAJI",
+        "companyId": "EQ_JAIBALAJI_IN",
+        "cin": "L90045MH2007PLC320024"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 14,
+      "brokerName": "IDFC First Bank",
+      "isin": "INE092T01019",
+      "quantityAsExported": "50",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "IDFCFIRSTB",
+      "basis": "exact ISIN INE092T01019 → accepted overlay record IDFCFIRSTB",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "IDFCFIRSTB",
+        "bseGroup": "A",
+        "bseSecurityCode": "539437",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "IDFCFIRSTB",
+        "companyId": "EQ_IDFCFIRSTB_IN",
+        "cin": "L98022MH2004PLC603752"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 15,
+      "brokerName": "Sigma Solve",
+      "isin": "INE0A0S01028",
+      "quantityAsExported": "70",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "SIGMA",
+      "basis": "exact ISIN INE0A0S01028 → accepted overlay record SIGMA",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "SIGMA",
+        "bseGroup": "B",
+        "bseSecurityCode": "543917",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "SIGMA",
+        "companyId": "EQ_SIGMA_IN",
+        "cin": "L96271MH1992PLC788028"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 16,
+      "brokerName": "Jio Platforms",
+      "isin": "INE0BJO01010",
+      "quantityAsExported": "12",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "JPL",
+      "basis": "exact ISIN INE0BJO01010 → accepted overlay record JPL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "JPL",
+        "bseGroup": "A",
+        "bseSecurityCode": "545004",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "JPL",
+        "companyId": "EQ_JPL_IN",
+        "cin": "L94113MH2015PLC700192"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 17,
+      "brokerName": "Oswal Pumps",
+      "isin": "INE0BYP01024",
+      "quantityAsExported": "35",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "OSWALPUMPS",
+      "basis": "exact ISIN INE0BYP01024 → accepted overlay record OSWALPUMPS",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "OSWALPUMPS",
+        "bseGroup": "B",
+        "bseSecurityCode": "544418",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "OSWALPUMPS",
+        "companyId": "EQ_OSWALPUMPS_IN",
+        "cin": "L99136MH1994PLC943727"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 18,
+      "brokerName": "RateGain Travel",
+      "isin": "INE0CLI01024",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "RATEGAIN",
+      "basis": "exact ISIN INE0CLI01024 → accepted overlay record RATEGAIN",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "RATEGAIN",
+        "bseGroup": "A",
+        "bseSecurityCode": "543417",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "RATEGAIN",
+        "companyId": "EQ_RATEGAIN_IN",
+        "cin": null
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 19,
+      "brokerName": "GMR Power & Urban Infra",
+      "isin": "INE0CU601026",
+      "quantityAsExported": "110",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "GMRP&UI",
+      "basis": "exact ISIN INE0CU601026 → accepted overlay record GMRP&UI",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "GMRP&UI",
+        "bseGroup": "A",
+        "bseSecurityCode": "543490",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "GMRP&UI",
+        "companyId": "EQ_GMRPUI_IN",
+        "cin": "L88150MH2005PLC442450"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 20,
+      "brokerName": "Blue Jet Healthcare",
+      "isin": "INE0KBH01020",
+      "quantityAsExported": "15",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "BLUEJET",
+      "basis": "exact ISIN INE0KBH01020 → accepted overlay record BLUEJET",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "BLUEJET",
+        "bseGroup": "A",
+        "bseSecurityCode": "544009",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "BLUEJET",
+        "companyId": "EQ_BLUEJET_IN",
+        "cin": "L91168MH1999PLC996166"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 21,
+      "brokerName": "EPack Prefab Technologies",
+      "isin": "INE0MLS01022",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "EPACKPEB",
+      "basis": "exact ISIN INE0MLS01022 → accepted overlay record EPACKPEB",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "EPACKPEB",
+        "bseGroup": "B",
+        "bseSecurityCode": "544540",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "EPACKPEB",
+        "companyId": "EQ_EPACKPEB_IN",
+        "cin": "L87045MH2016PLC388811"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 22,
+      "brokerName": "Kross",
+      "isin": "INE0O6601022",
+      "quantityAsExported": "5",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "KROSS",
+      "basis": "exact ISIN INE0O6601022 → accepted overlay record KROSS",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "KROSS",
+        "bseGroup": "B",
+        "bseSecurityCode": "544253",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "KROSS",
+        "companyId": "EQ_KROSS_IN",
+        "cin": "L95403MH2007PLC513391"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 23,
+      "brokerName": "EMS",
+      "isin": "INE0OV601013",
+      "quantityAsExported": "15",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "EMSLIMITED",
+      "basis": "exact ISIN INE0OV601013 → accepted overlay record EMSLIMITED",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "EMSLIMITED",
+        "bseGroup": "B",
+        "bseSecurityCode": "543983",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "EMSLIMITED",
+        "companyId": "EQ_EMSLIMITED_IN",
+        "cin": "L84643MH2005PLC183768"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 24,
+      "brokerName": "International Gemological Institute",
+      "isin": "INE0Q9301021",
+      "quantityAsExported": "15",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "IGIL",
+      "basis": "exact ISIN INE0Q9301021 → accepted overlay record IGIL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "IGIL",
+        "bseGroup": "A",
+        "bseSecurityCode": "544311",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "IGIL",
+        "companyId": "EQ_IGIL_IN",
+        "cin": "L90652MH2017PLC411627"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 25,
+      "brokerName": "Arkade Developers",
+      "isin": "INE0QRL01017",
+      "quantityAsExported": "30",
+      "classification": "OUTSIDE_ACCEPTED_POPULATION__IN_SCOPE_NOT_IN_IRR_W15_ROSTER",
+      "acceptedHoldingSymbol": null,
+      "basis": "NSE EQ ARKADE and present in the authenticated D05 master as ARKADE, but absent from the IRR W15 65-holding roster the accepted population derives from",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ARKADE",
+        "bseGroup": "B",
+        "bseSecurityCode": "544261",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ARKADE",
+        "companyId": "EQ_ARKADE_IN",
+        "cin": "L84073MH1994PLC633213"
+      },
+      "decisionRequired": "ROSTER_COMPOSITION_CONFIRMATION"
+    },
+    {
+      "exportRowIndex": 26,
+      "brokerName": "Steelcast",
+      "isin": "INE124E01038",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "STEELCAS",
+      "basis": "exact ISIN INE124E01038 → accepted overlay record STEELCAS",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "STEELCAS",
+        "bseGroup": "B",
+        "bseSecurityCode": "513517",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "STEELCAS",
+        "companyId": "EQ_STEELCAS_IN",
+        "cin": "L93400MH2000PLC322000"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 27,
+      "brokerName": "KP Energy",
+      "isin": "INE127T01021",
+      "quantityAsExported": "40",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "KPEL",
+      "basis": "exact ISIN INE127T01021 → accepted overlay record KPEL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "KPEL",
+        "bseGroup": "B",
+        "bseSecurityCode": "539686",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "KPEL",
+        "companyId": "EQ_KPEL_IN",
+        "cin": "L96561MH1985PLC675235"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 28,
+      "brokerName": "KM Sugar Mills",
+      "isin": "INE157H01023",
+      "quantityAsExported": "142",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "KMSUGAR",
+      "basis": "exact ISIN INE157H01023 → accepted overlay record KMSUGAR",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "KMSUGAR",
+        "bseGroup": "B",
+        "bseSecurityCode": "532673",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "KMSUGAR",
+        "companyId": "EQ_KMSUGAR_IN",
+        "cin": "L92740MH2008PLC586969"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 29,
+      "brokerName": "Salasar Techno Engineering",
+      "isin": "INE170V01027",
+      "quantityAsExported": "336",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "SALASAR",
+      "basis": "exact ISIN INE170V01027 → accepted overlay record SALASAR",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "SALASAR",
+        "bseGroup": "B",
+        "bseSecurityCode": "540642",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "SALASAR",
+        "companyId": "EQ_SALASAR_IN",
+        "cin": "L74072MH2009PLC488664"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 30,
+      "brokerName": "Elecon Engineering Company",
+      "isin": "INE205B01031",
+      "quantityAsExported": "22",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "ELECON",
+      "basis": "exact ISIN INE205B01031 → accepted overlay record ELECON",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ELECON",
+        "bseGroup": "A",
+        "bseSecurityCode": "505700",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ELECON",
+        "companyId": "EQ_ELECON_IN",
+        "cin": "L89608MH2018PLC871770"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 31,
+      "brokerName": "Canara Robeco Asset Management Company",
+      "isin": "INE218I01013",
+      "quantityAsExported": "55",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "CRAMC",
+      "basis": "exact ISIN INE218I01013 → accepted overlay record CRAMC",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "CRAMC",
+        "bseGroup": "B",
+        "bseSecurityCode": "544580",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "CRAMC",
+        "companyId": "EQ_CRAMC_IN",
+        "cin": "L95094MH2012PLC700196"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 32,
+      "brokerName": "Credo Brands Marketing (Mufti)",
+      "isin": "INE220Q01020",
+      "quantityAsExported": "30",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "MUFTI",
+      "basis": "exact ISIN INE220Q01020 → accepted overlay record MUFTI",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "MUFTI",
+        "bseGroup": "B",
+        "bseSecurityCode": "544058",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "MUFTI",
+        "companyId": "EQ_MUFTI_IN",
+        "cin": "L71858MH1986PLC642564"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 33,
+      "brokerName": "Grauer & Weil",
+      "isin": "INE266D01021",
+      "quantityAsExported": "50",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "GRAUWEIL",
+      "basis": "exact ISIN INE266D01021 → accepted overlay record GRAUWEIL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "GRAUWEIL",
+        "bseGroup": "B",
+        "bseSecurityCode": "505710",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "GRAUWEIL",
+        "companyId": "EQ_GRAUWEIL_IN",
+        "cin": "EXEMPT-STRUCT-GRAUWEIL"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 34,
+      "brokerName": "Vishnu Chemicals",
+      "isin": "INE270I01022",
+      "quantityAsExported": "15",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "VISHNU",
+      "basis": "exact ISIN INE270I01022 → accepted overlay record VISHNU",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "VISHNU",
+        "bseGroup": "B",
+        "bseSecurityCode": "516072",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "VISHNU",
+        "companyId": "EQ_VISHNU_IN",
+        "cin": "L74035MH1989PLC497226"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 35,
+      "brokerName": "Ajax Engineering",
+      "isin": "INE274Y01021",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "AJAXENGG",
+      "basis": "exact ISIN INE274Y01021 → accepted overlay record AJAXENGG",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "AJAXENGG",
+        "bseGroup": "B",
+        "bseSecurityCode": "544356",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "AJAXENGG",
+        "companyId": "EQ_AJAXENGG_IN",
+        "cin": "L98623MH1997PLC639090"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 36,
+      "brokerName": "DAM Capital Advisors",
+      "isin": "INE284H01025",
+      "quantityAsExported": "150",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "DAMCAPITAL",
+      "basis": "exact ISIN INE284H01025 → accepted overlay record DAMCAPITAL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "DAMCAPITAL",
+        "bseGroup": "B",
+        "bseSecurityCode": "544316",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "DAMCAPITAL",
+        "companyId": "EQ_DAMCAPITAL_IN",
+        "cin": "L71154MH2003PLC376852"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 37,
+      "brokerName": "Waaree Renewable Technologies",
+      "isin": "INE299N01021",
+      "quantityAsExported": "20",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "WAAREERTL",
+      "basis": "exact ISIN INE299N01021 → accepted overlay record WAAREERTL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "WAAREERTL",
+        "bseGroup": "A",
+        "bseSecurityCode": "534618",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "WAAREERTL",
+        "companyId": "EQ_WAAREERTL_IN",
+        "cin": "L95969MH2018PLC524804"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 38,
+      "brokerName": "Panama Petrochem",
+      "isin": "INE305C01029",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "PANAMAPET",
+      "basis": "exact ISIN INE305C01029 → accepted overlay record PANAMAPET",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "PANAMAPET",
+        "bseGroup": "B",
+        "bseSecurityCode": "524820",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "PANAMAPET",
+        "companyId": "EQ_PANAMAPET_IN",
+        "cin": "L91854MH2016PLC778741"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 39,
+      "brokerName": "Premier Polyfilm",
+      "isin": "INE309M01020",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "PREMIERPOL",
+      "basis": "exact ISIN INE309M01020 → accepted overlay record PREMIERPOL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "PREMIERPOL",
+        "bseGroup": "B",
+        "bseSecurityCode": "514354",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "PREMIERPOL",
+        "companyId": "EQ_PREMIERPOL_IN",
+        "cin": "L96035MH1991PLC767361"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 40,
+      "brokerName": "Precision Wires India",
+      "isin": "INE372C01037",
+      "quantityAsExported": "5",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "PRECWIRE",
+      "basis": "exact ISIN INE372C01037 → accepted overlay record PRECWIRE",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "PRECWIRE",
+        "bseGroup": "B",
+        "bseSecurityCode": "523539",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "PRECWIRE",
+        "companyId": "EQ_PRECWIRE_IN",
+        "cin": "L90425MH2007PLC447087"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 41,
+      "brokerName": "AGI Greenpac",
+      "isin": "INE415A01038",
+      "quantityAsExported": "2",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "AGI",
+      "basis": "exact ISIN INE415A01038 → accepted overlay record AGI",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "AGI",
+        "bseGroup": "B",
+        "bseSecurityCode": "500187",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "AGI",
+        "companyId": "EQ_AGI_IN",
+        "cin": "L85548MH1981PLC810536"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 42,
+      "brokerName": "Arihant Capital Markets",
+      "isin": "INE420B01036",
+      "quantityAsExported": "50",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "ARIHANTCAP",
+      "basis": "exact ISIN INE420B01036 → accepted overlay record ARIHANTCAP",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ARIHANTCAP",
+        "bseGroup": "B",
+        "bseSecurityCode": "511605",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ARIHANTCAP",
+        "companyId": "EQ_ARIHANTCAP_IN",
+        "cin": "L97525MH1980PLC136821"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 43,
+      "brokerName": "Ashoka Buildcon",
+      "isin": "INE442H01029",
+      "quantityAsExported": "100",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "ASHOKA",
+      "basis": "exact ISIN INE442H01029 → accepted overlay record ASHOKA",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ASHOKA",
+        "bseGroup": "A",
+        "bseSecurityCode": "533271",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ASHOKA",
+        "companyId": "EQ_ASHOKA_IN",
+        "cin": "L78548MH2007PLC199531"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 44,
+      "brokerName": "IIFL Capital Services",
+      "isin": "INE489L01022",
+      "quantityAsExported": "15",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "IIFLCAPS",
+      "basis": "exact ISIN INE489L01022 → accepted overlay record IIFLCAPS",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "IIFLCAPS",
+        "bseGroup": "A",
+        "bseSecurityCode": "542773",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "IIFLCAPS",
+        "companyId": "EQ_IIFLCAPS_IN",
+        "cin": "L86137MH2005PLC291839"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 45,
+      "brokerName": "ASK Automotive",
+      "isin": "INE491J01022",
+      "quantityAsExported": "7",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "ASKAUTOLTD",
+      "basis": "exact ISIN INE491J01022 → accepted overlay record ASKAUTOLTD",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ASKAUTOLTD",
+        "bseGroup": "B",
+        "bseSecurityCode": "544022",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ASKAUTOLTD",
+        "companyId": "EQ_ASKAUTOLTD_IN",
+        "cin": "L96396MH1989PLC942269"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 46,
+      "brokerName": "Engineers India",
+      "isin": "INE510A01028",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "ENGINERSIN",
+      "basis": "exact ISIN INE510A01028 → accepted overlay record ENGINERSIN",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ENGINERSIN",
+        "bseGroup": "A",
+        "bseSecurityCode": "532178",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ENGINERSIN",
+        "companyId": "EQ_ENGINERSIN_IN",
+        "cin": "L74526MH2014PLC400570"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 47,
+      "brokerName": "Gujarat Pipavav Port",
+      "isin": "INE517F01014",
+      "quantityAsExported": "160",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "GPPL",
+      "basis": "exact ISIN INE517F01014 → accepted overlay record GPPL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "GPPL",
+        "bseGroup": "A",
+        "bseSecurityCode": "533248",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "GPPL",
+        "companyId": "EQ_GPPL_IN",
+        "cin": "L75891MH2015PLC372163"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 48,
+      "brokerName": "Rajoo Engineers",
+      "isin": "INE535F01024",
+      "quantityAsExported": "200",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "RAJOOENG",
+      "basis": "exact ISIN INE535F01024 → accepted overlay record RAJOOENG",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "RAJOOENG",
+        "bseGroup": "B",
+        "bseSecurityCode": "522257",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "RAJOOENG",
+        "companyId": "EQ_RAJOOENG_IN",
+        "cin": "L97151MH2005PLC669963"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 49,
+      "brokerName": "GHCL",
+      "isin": "INE539A01019",
+      "quantityAsExported": "27",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "GHCL",
+      "basis": "exact ISIN INE539A01019 → accepted overlay record GHCL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "GHCL",
+        "bseGroup": "A",
+        "bseSecurityCode": "500171",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "GHCL",
+        "companyId": "EQ_GHCL_IN",
+        "cin": "L78264MH1989PLC367327"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 50,
+      "brokerName": "Emami",
+      "isin": "INE548C01032",
+      "quantityAsExported": "25",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "EMAMILTD",
+      "basis": "exact ISIN INE548C01032 → accepted overlay record EMAMILTD",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "EMAMILTD",
+        "bseGroup": "A",
+        "bseSecurityCode": "531162",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "EMAMILTD",
+        "companyId": "EQ_EMAMILTD_IN",
+        "cin": "L73544MH1982PLC334221"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 51,
+      "brokerName": "Landmark Cars",
+      "isin": "INE559R01029",
+      "quantityAsExported": "20",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "LANDMARK",
+      "basis": "exact ISIN INE559R01029 → accepted overlay record LANDMARK",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "LANDMARK",
+        "bseGroup": "B",
+        "bseSecurityCode": "543714",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "LANDMARK",
+        "companyId": "EQ_LANDMARK_IN",
+        "cin": "L97054MH1986PLC822903"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 52,
+      "brokerName": "Univastu",
+      "isin": "INE562X01013",
+      "quantityAsExported": "20",
+      "classification": "OUTSIDE_ACCEPTED_POPULATION__OUTSIDE_AUTHORIZED_UNIVERSE_SCOPE",
+      "acceptedHoldingSymbol": null,
+      "basis": "NSE series BE (not EQ) under symbol UNIVASTU; the authorized universe is NSE CM EQ, so fail-closed UNMAPPED_IDENTIFIER applies (B-06 row 52)",
+      "listingEvidence": {
+        "nseSeries": "BE",
+        "nseSymbol": "UNIVASTU",
+        "bseGroup": null,
+        "bseSecurityCode": null,
+        "bseStatus": null
+      },
+      "authenticatedMaster": {
+        "present": false,
+        "nseSymbol": null,
+        "companyId": null,
+        "cin": null
+      },
+      "decisionRequired": "UNIVERSE_SCOPE_EXPANSION"
+    },
+    {
+      "exportRowIndex": 53,
+      "brokerName": "Arrow Greentech",
+      "isin": "INE570D01018",
+      "quantityAsExported": "12",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "ARROWGREEN",
+      "basis": "exact ISIN INE570D01018 → accepted overlay record ARROWGREEN",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "ARROWGREEN",
+        "bseGroup": "B",
+        "bseSecurityCode": "516064",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "ARROWGREEN",
+        "companyId": "EQ_ARROWGREEN_IN",
+        "cin": "L72699MH1980PLC443530"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 54,
+      "brokerName": "International Conveyors",
+      "isin": "INE575C01027",
+      "quantityAsExported": "100",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "INTLCONV",
+      "basis": "exact ISIN INE575C01027 → accepted overlay record INTLCONV",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "INTLCONV",
+        "bseGroup": "B",
+        "bseSecurityCode": "509709",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "INTLCONV",
+        "companyId": "EQ_INTLCONV_IN",
+        "cin": "L82485MH1990PLC281978"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 55,
+      "brokerName": "J Kumar Infraprojects",
+      "isin": "INE576I01022",
+      "quantityAsExported": "20",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "JKIL",
+      "basis": "exact ISIN INE576I01022 → accepted overlay record JKIL",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "JKIL",
+        "bseGroup": "B",
+        "bseSecurityCode": "532940",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "JKIL",
+        "companyId": "EQ_JKIL_IN",
+        "cin": "L94788MH2012PLC990938"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 56,
+      "brokerName": "Radhika Jeweltech",
+      "isin": "INE583V01021",
+      "quantityAsExported": "100",
+      "classification": "OUTSIDE_ACCEPTED_POPULATION__OUTSIDE_AUTHORIZED_UNIVERSE_SCOPE",
+      "acceptedHoldingSymbol": null,
+      "basis": "NSE series BE (not EQ) under symbol RADHIKAJWE; the authorized universe is NSE CM EQ, so fail-closed UNMAPPED_IDENTIFIER applies (B-06 row 56)",
+      "listingEvidence": {
+        "nseSeries": "BE",
+        "nseSymbol": "RADHIKAJWE",
+        "bseGroup": "T",
+        "bseSecurityCode": "540125",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": false,
+        "nseSymbol": null,
+        "companyId": null,
+        "cin": null
+      },
+      "decisionRequired": "UNIVERSE_SCOPE_EXPANSION"
+    },
+    {
+      "exportRowIndex": 57,
+      "brokerName": "Thyrocare Technologies",
+      "isin": "INE594H01019",
+      "quantityAsExported": "13",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "THYROCARE",
+      "basis": "exact ISIN INE594H01019 → accepted overlay record THYROCARE",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "THYROCARE",
+        "bseGroup": "A",
+        "bseSecurityCode": "539871",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "THYROCARE",
+        "companyId": "EQ_THYROCARE_IN",
+        "cin": "L84677MH1998PLC778334"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 58,
+      "brokerName": "Sharda Motor",
+      "isin": "INE597I01028",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "SHARDAMOTR",
+      "basis": "exact ISIN INE597I01028 → accepted overlay record SHARDAMOTR",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "SHARDAMOTR",
+        "bseGroup": "B",
+        "bseSecurityCode": "535602",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "SHARDAMOTR",
+        "companyId": "EQ_SHARDAMOTR_IN",
+        "cin": "L73268MH1990PLC888179"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 59,
+      "brokerName": "Titagarh Rail Systems",
+      "isin": "INE615H01020",
+      "quantityAsExported": "4",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "TITAGARH",
+      "basis": "exact ISIN INE615H01020 → accepted overlay record TITAGARH",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "TITAGARH",
+        "bseGroup": "A",
+        "bseSecurityCode": "532966",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "TITAGARH",
+        "companyId": "EQ_TITAGARH_IN",
+        "cin": "L73172MH2019PLC435046"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 60,
+      "brokerName": "Geekay Wires",
+      "isin": "INE669X01032",
+      "quantityAsExported": "160",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "GEEKAYWIRE",
+      "basis": "exact ISIN INE669X01032 → accepted overlay record GEEKAYWIRE",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "GEEKAYWIRE",
+        "bseGroup": null,
+        "bseSecurityCode": null,
+        "bseStatus": null
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "GEEKAYWIRE",
+        "companyId": "EQ_GEEKAYWIRE_IN",
+        "cin": "L98056MH2000PLC871235"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 61,
+      "brokerName": "Indraprastha Medical Corporation",
+      "isin": "INE681B01017",
+      "quantityAsExported": "40",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "INDRAMEDCO",
+      "basis": "exact ISIN INE681B01017 → accepted overlay record INDRAMEDCO",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "INDRAMEDCO",
+        "bseGroup": "A",
+        "bseSecurityCode": "532150",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "INDRAMEDCO",
+        "companyId": "EQ_INDRAMEDCO_IN",
+        "cin": "L98854MH1997PLC881957"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 62,
+      "brokerName": "National Stock Exchange of India",
+      "isin": "INE721I01024",
+      "quantityAsExported": "8",
+      "classification": "OUTSIDE_ACCEPTED_POPULATION__OUTSIDE_AUTHORIZED_UNIVERSE_SCOPE",
+      "acceptedHoldingSymbol": null,
+      "basis": "no NSE listing for INE721I01024 in the pinned NSE master; the authorized universe is NSE CM EQ, so fail-closed UNMAPPED_IDENTIFIER applies (B-06 row 62)",
+      "listingEvidence": {
+        "nseSeries": null,
+        "nseSymbol": null,
+        "bseGroup": "A",
+        "bseSecurityCode": "544937",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": false,
+        "nseSymbol": null,
+        "companyId": null,
+        "cin": null
+      },
+      "decisionRequired": "UNIVERSE_SCOPE_EXPANSION"
+    },
+    {
+      "exportRowIndex": 63,
+      "brokerName": "Websol Energy System",
+      "isin": "INE855C01023",
+      "quantityAsExported": "100",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "WEBELSOLAR",
+      "basis": "exact ISIN INE855C01023 → accepted overlay record WEBELSOLAR",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "WEBELSOLAR",
+        "bseGroup": "A",
+        "bseSecurityCode": "517498",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "WEBELSOLAR",
+        "companyId": "EQ_WEBELSOLAR_IN",
+        "cin": "L74481MH2001PLC934111"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 64,
+      "brokerName": "Pudumjee Paper Products",
+      "isin": "INE865T01018",
+      "quantityAsExported": "50",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "PDMJEPAPER",
+      "basis": "exact ISIN INE865T01018 → accepted overlay record PDMJEPAPER",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "PDMJEPAPER",
+        "bseGroup": "B",
+        "bseSecurityCode": "539785",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "PDMJEPAPER",
+        "companyId": "EQ_PDMJEPAPER_IN",
+        "cin": "L95044MH2019PLC950264"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 65,
+      "brokerName": "Matrimony.com",
+      "isin": "INE866R01028",
+      "quantityAsExported": "20",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "MATRIMONY",
+      "basis": "exact ISIN INE866R01028 → accepted overlay record MATRIMONY",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "MATRIMONY",
+        "bseGroup": "B",
+        "bseSecurityCode": "540704",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "MATRIMONY",
+        "companyId": "EQ_MATRIMONY_IN",
+        "cin": "L80831MH1980PLC449239"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 66,
+      "brokerName": "Monarch Networth Capital",
+      "isin": "INE903D01011",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "MONARCH",
+      "basis": "exact ISIN INE903D01011 → accepted overlay record MONARCH",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "MONARCH",
+        "bseGroup": "B",
+        "bseSecurityCode": "511551",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "MONARCH",
+        "companyId": "EQ_MONARCH_IN",
+        "cin": "L85336MH1999PLC230179"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 67,
+      "brokerName": "Shakti Pumps",
+      "isin": "INE908D01010",
+      "quantityAsExported": "7",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "SHAKTIPUMP",
+      "basis": "exact ISIN INE908D01010 → accepted overlay record SHAKTIPUMP",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "SHAKTIPUMP",
+        "bseGroup": "A",
+        "bseSecurityCode": "531431",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "SHAKTIPUMP",
+        "companyId": "EQ_SHAKTIPUMP_IN",
+        "cin": "L81749MH2016PLC602089"
+      },
+      "decisionRequired": null
+    },
+    {
+      "exportRowIndex": 68,
+      "brokerName": "Genus Power Infrastructures",
+      "isin": "INE955D01029",
+      "quantityAsExported": "10",
+      "classification": "MATCHED_TO_ACCEPTED_HOLDING",
+      "acceptedHoldingSymbol": "GENUSPOWER",
+      "basis": "exact ISIN INE955D01029 → accepted overlay record GENUSPOWER",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "GENUSPOWER",
+        "bseGroup": "A",
+        "bseSecurityCode": "530343",
+        "bseStatus": "Active"
+      },
+      "authenticatedMaster": {
+        "present": true,
+        "nseSymbol": "GENUSPOWER",
+        "companyId": "EQ_GENUSPOWER_IN",
+        "cin": "L77604MH2001PLC640929"
+      },
+      "decisionRequired": null
+    }
+  ],
+  "populationOnly": [
+    {
+      "nseSymbol": "INFY",
+      "isin": "INE009A01021",
+      "companyName": "Infosys Limited",
+      "classification": "ACCEPTED_HOLDING_WITHOUT_EXPORT_ROW",
+      "basis": "no row in the 68-row export carries INE009A01021 or the name Infosys; the accepted identity is the preserved REL-1 record (CIN L85110KA1981PLC013115), not a position in this Dhan demat export",
+      "listingEvidence": {
+        "nseSeries": "EQ",
+        "nseSymbol": "INFY"
+      },
+      "decisionRequired": "ACCOUNT_REPRESENTATION_CONFIRMATION"
+    }
+  ],
+  "summary": {
+    "exportRows": 68,
+    "matchedToAccepted": 64,
+    "outsideAcceptedPopulation": 4,
+    "outsideAuthorizedUniverseScope": 3,
+    "inScopeNotInRoster": 1,
+    "duplicates": 0,
+    "unresolvedIdentity": 0,
+    "acceptedPopulation": 65,
+    "populationOnlyRows": 1,
+    "arithmetic": {
+      "grossDifference": 5,
+      "netDifference": 3,
+      "identity": "68 export rows = 64 matched + 3 out of universe scope + 1 in scope but not on the roster; 65 accepted holdings = 64 matched + 1 without an export row; net 3 = (4 export-only) − (1 population-only)"
+    },
+    "notAThreeRowDrop": "There is no evidence that 3 rows were dropped from the 68 to produce 65. The two populations are built from different sources (a Dhan demat statement of 2026-11-06 versus IRR W15 active holdings), and their symmetric difference is 5 rows with a net count difference of 3."
+  },
+  "effects": {
+    "identity": "none — all 64 matched rows bind on exact ISIN to the accepted record; no ambiguous or conflicting identity",
+    "isin": "none — 64/64 exact ISIN match, no ISIN correction indicated, no ISIN supplied by any artifact for a holding that lacks one",
+    "cin": "none — the 4 surplus rows carry no accepted CIN either way; ARKADE has an authenticated master CIN but is not on the roster, so no CIN decision follows",
+    "symbol": "none — no symbol conflict; the 3 out-of-scope rows keep their exchange symbols in the listing evidence only",
+    "brokerAccountRepresentation": "present — the export is a single Dhan demat snapshot (2026-11-06); INFY has no position in it although it is one of the 65",
+    "populationScope": "present and located — 3 rows fall outside the authorized NSE CM EQ universe scope, 1 row is in scope but not on the IRR roster"
+  },
+  "ownerDecisionsRequired": [
+    {
+      "id": "DEP7-OD-1",
+      "question": "Should the authorized universe scope be expanded to admit RADHIKA JEWELTECH (INE583V01021, NSE BE), UNIVASTU (INE562X01013, NSE BE) and NATIONAL STOCK EXCHANGE OF INDIA (INE721I01024, BSE-only, no NSE listing)?",
+      "currentPosition": "All three fail closed UNMAPPED_IDENTIFIER under AD-W1-AUTH-2026-01; the B-06 root-cause record states that bringing them in requires a new governance decision on universe scope, not a technical fix.",
+      "notAssumed": "No universe widening is performed or implied here."
+    },
+    {
+      "id": "DEP7-OD-2",
+      "question": "Is ARKADE DEVELOPERS (INE0QRL01017) correctly absent from the IRR W15 65-holding roster, or is it an omission? It is NSE EQ, present in the authenticated D05 master (EQ_ARKADE_IN), and held in the 2026-11-06 export.",
+      "currentPosition": "No repository artifact records why the roster excludes it; IPD holds no roster derivation record beyond the IRR hash reference.",
+      "notAssumed": "The population is not altered; ARKADE is not added to the 65 and no holding is removed."
+    },
+    {
+      "id": "DEP7-OD-3",
+      "question": "Confirm the account representation of INFY: it is one of the 65 and carries the preserved REL-1 identity, yet it has no position in this Dhan demat export. Is it held in another account, or outside the exported demat?",
+      "currentPosition": "The export is documented as reconciled by the owner against the Dhan Demat statement as of 2026-11-06; no INFY row exists in it by ISIN or by name.",
+      "notAssumed": "No INFY position, quantity or account is inferred."
+    }
+  ]
+}
