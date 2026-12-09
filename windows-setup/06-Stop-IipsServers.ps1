@@ -99,7 +99,10 @@ function Get-IipsVerifiedIrrLauncher {
     param([int] $ListenerPid, [string] $Label, [object[]] $Records)
     $listener = Get-CimInstance Win32_Process -Filter "ProcessId = $ListenerPid" -ErrorAction SilentlyContinue
     if ($null -eq $listener -or $null -eq $listener.CreationDate -or [string]::IsNullOrWhiteSpace([string]$listener.CommandLine)) { return $null }
-    $entry = if ($Label -eq 'irr-transport') { 'executive-transport.ts' } elseif ($Label -eq 'irr-frontend') { 'vite' } else { return $null }
+    $entry = $null
+    if ($Label -eq 'irr-transport') { $entry = 'executive-transport.ts' }
+    if ($Label -eq 'irr-frontend') { $entry = 'vite' }
+    if ($null -eq $entry) { return $null }
     $listenerCmd = ([string]$listener.CommandLine).ToLowerInvariant()
     if (-not $listenerCmd.Contains($entry)) { return $null }
 
