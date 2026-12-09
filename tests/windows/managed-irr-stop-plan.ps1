@@ -33,6 +33,8 @@ Reset-Fake; $script:fake[103].ParentProcessId=99; Assert-Plan $false 'recorded P
 Reset-Fake; $script:fake[101].CreationDate=$base.AddSeconds(4); Assert-Plan $false 'reused PID newer than child'
 Reset-Fake; $script:records[0].ManifestWrittenUtc=$base.AddSeconds(-1); Assert-Plan $false 'launcher newer than manifest'
 Reset-Fake; $script:records[0].IrrRoot=Join-Path $env:SystemDrive 'other'; Assert-Plan $false 'different root'
+Reset-Fake; $script:records[0].IrrRoot=$root.Substring(0,$root.Length-1); Assert-Plan $false 'root prefix is not a directory'
+Reset-Fake; $script:fake[102].Name='cmd.exe'; $script:fake[102].CommandLine='npm.cmd run server:dev'; $script:records += [pscustomobject]@{Label='irr-transport';Pid=102;IrrRoot=$root;ManifestWrittenUtc=$base.AddSeconds(3)}; Assert-Plan $false 'ambiguous launchers'
 Reset-Fake; $script:fake[101].Name='browser.exe'; Assert-Plan $false 'not cmd launcher'
 Reset-Fake; $script:fake[101].CommandLine='cmd /c npm.cmd run dev'; Assert-Plan $false 'wrong script'
 Reset-Fake; $script:fake[103].CommandLine='node unrelated'; Assert-Plan $false 'wrong listener'
