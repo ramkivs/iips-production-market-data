@@ -1,0 +1,49 @@
+# Proposed NSE/BSE year-end 2026 calendar — NOT ACTIVATED
+
+**Status:** unreviewed offline draft, not an operational approval, deployment, daemon restart, or vendor qualification. Source-review cutoff: 2026-12-07. It is deliberately outside `calendars/` and no configuration is changed. **This placement, name and status are advisory, not technical activation guards:** the normal calendar parser accepts this JSON if explicitly pointed at it. Do not configure it without an explicit operational decision, renewed exchange-notice review, and acceptance of the limitations below. Nothing here proves which calendar a running process has loaded.
+
+## Artifact and coverage
+
+- `proposed-equity-calendar.json`, version `2026-12-07.8-PROPOSAL-NOT-ACTIVATED`, SHA-256 `9f2b20704a5f6f67c9f5eb4ffd028c68a6d04e67a23a41e5ccb940c07004ccf7`.
+- Derived from unchanged `calendars/ipd-equity-2026.v2026-12-03.7.json`, SHA-256 `f8e214e48a39d5ddb366b16bacab3bb0f81ab57e67ea287b19ce846e443abb56`. All 111 existing day objects are preserved exactly as JSON values, including sparse holidays, historical rows and November 8 live Muhurat sessions. Existing source records are retained; old extension metadata is retained under `priorCoverageExtension`. No old snapshot was modified.
+- Adds 26 NSE rows (December 5–31 except the pre-existing December 25 holiday) and 40 BSE rows (November 20–December 31 except the pre-existing November 24 and December 25 holidays). There is an explicit row for each venue on each of the 61 dates from November 1 through December 31: 42 OPEN, 19 CLOSED for each, including retained November 8. The new BSE rows before December 7 follow the previously accepted BSE bounded regular/CAS/post-close model; historical weekdays are scheduled by rule, not proven traded by a daily report.
+- December 7 onward non-holiday weekdays are **forward scheduled**, not evidence that they occurred or that any security traded. Ordinary weekends are modelled closed; NSE December 5 is supported by the mock notice below. For BSE December 5, closure follows the weekend model, not proof from a definitive actual mock notice. Specific live exceptions override the model when adequately evidenced; the prior November 8 exception is retained. Holiday inventories and circular searches are not proof that every exceptional session or unscheduled halt has been identified.
+- Coverage before November 1 remains sparse, including the retained NSE 2025 backfill; coverage is not claimed for every date earlier in 2026. No 2027 rows are generated. Beyond the last explicit date, a session evaluation spanning a missing date fails `MISSING_COVERAGE`. A separately sourced, reviewed and versioned 2027 calendar will be needed; do not infer it from this draft.
+
+## Session modelling and material limitations
+
+For new ordinary rows on and after December 7, the proposal models the exchange-wide **possible trade-time envelope** in IST: continuous trading `09:15–15:30`, possible CAS matching `15:38–15:45`, and post-close `15:50–16:00`. NSE's FAQ specifies random order-entry closure in the last two minutes of 15:36–15:40 and matching immediately thereafter; BSE explicitly gives 15:38–15:45 for matching/confirmation. In the draft, 15:38 is the earliest *possible*, not guaranteed, matching time. The per-security eligibility list, random closure time, matching outcome, special pre-open, trading halts, and other special mechanisms are not representable in this schema. Order-entry-only and transition intervals are deliberately excluded. Pre-December-7 BSE rows retain the existing exchange-wide `09:15–15:35` and `15:50–16:00` approximation, not a claim that all securities trade continuously in that window.
+
+This is **not universally conservative for freshness**: a venue-level envelope can accept a timestamp even when the particular security was not trading; excluding order-entry or buffers pauses the freshness clock and may keep an older quote eligible longer than elapsed time would. Conversely, excluded special sessions can reject legitimate observations. The runtime does not inspect `evidenceGrade`, `qualification`, or this warning and does not enforce the proposal status. Review these consequences before any use; neither a covered result nor an LTP establishes a live trade, security-level tradability, official final close, or quote/vendor qualification. Existing parser/evaluator semantics admit an observation exactly at a session close, while `sessionState` at that instant is CLOSED unless another interval begins then.
+
+A future exchange notice, emergency halt, amendment or live weekend session could invalidate the explicit rows. The archive review below is bounded and does not establish the absence of all such notices. Independently recheck both exchange equity notices and the security/session implications before using or maintaining this proposal, and repeat monitoring while dates are prospective. Rebuild a separately reviewed version if required; do not silently edit an activated snapshot.
+
+## Official source register and review scope
+
+Retrieved with exchange-source web tools for this draft, through the source-review cutoff. Links below point to official exchange material; underlying PDF/page bytes were not saved or hashed, so no byte-level source hash is claimed. Preserved base sources retain their own historical retrieval claims.
+
+| Exchange/source | Finding and restriction |
+| --- | --- |
+| [NSE/CMTR/71775, 12 Dec 2025](https://nsearchives.nseindia.com/content/circulars/CMTR71775.pdf) | NSE CM annual holiday inventory lists November 24 and December 25. It also identifies November 8 Muhurat; it is not a complete future exceptional-session guarantee. |
+| [BSE 20251212-8, 12 Dec 2025](https://www.bseindia.com/markets/MarketInfo/DispNewNoticesCirculars.aspx?page=20251212-8) | Independently lists November 24 and December 25 for equity and says holidays can change by separate notice. |
+| [NSE/CMTR/77754, 3 Dec 2026](https://nsearchives.nseindia.com/content/circulars/CMTR77754.pdf) | December 5 is CM mock trading with no fund pay-in/pay-out; it says the CAS changes go live December 7. Mock times are not live-market hours. |
+| [NSE CAS 2.0 FAQ, version 1, applicable 7 Dec 2026](https://nsearchives.nseindia.com/web/mediaattachment/2026-11/FAQs_for_CM_and_FO_FOR_CAS_2.0_20261109152618.pdf) | CTS to 15:30; CAS order entry and random closure, matching immediately thereafter through 15:45; post-close 15:50–16:00; eligibility/exception conditions. FAQ warns it is a summary and not to rely solely on it. Referenced circular NSE/CMTR/77355 ZIP was not independently read here; its contents are not claimed. |
+| [BSE 20261117-35, 17 Nov 2026](https://www.bseindia.com/downloads/UploadDocs/Notices/20261117-35/20261117-35.pdf) | Revised equity CAS, effective December 7: CTS ends 15:30, possible matching/confirmation 15:38–15:45, post-close 15:50–16:00; security eligibility and halt exceptions are material. |
+| [BSE 20260801-1, 1 Aug 2026](https://www.bseindia.com/downloads/UploadDocs/Notices/20260801-1/20260801-1.pdf) | Earlier CTS/CAS/post-close hours underlying the retained pre-December-7 BSE envelope; union is not a security-specific schedule. |
+| [BSE equity master circular](https://www.bseindia.com/Downloads/UploadDocs/Notices/Attach/Equity_Master_Circular%24b0cfd71f-2ac1-4205-b6c5-5085f322e1ae.pdf) | Search-indexed section 2.7 indicates December 5 as a mock date, subject to detailed separate notices. The page reader covers only the first 30 pages of this 77-page PDF, so section 2.7 was **not directly read** in the fetched PDF; index snippet is not confirmation of an actual mock or absence of live activity. |
+| [BSE 20261207-34, 7 Dec 2026](https://www.bseindia.com/downloads/UploadDocs/Notices/20261207-34/20261207-34.pdf) | New security admitted for dealing from December 8 with a security-specific special pre-open, not an exchange-wide special-session amendment or evidence of an already completed session. |
+| [NSE CMTR listing, 20 Nov–7 Dec](https://www.nseindia.com/api/circulars?fromDate=20-11-2026&toDate=07-12-2026&dept=CMTR); [NSE MSD listing, same dates](https://www.nseindia.com/api/circulars?fromDate=20-11-2026&toDate=07-12-2026&dept=MSD) | Bounded dated notice-index screening; an index/search does not prove all departments, later notices, amended notices, or all exceptional sessions were exhausted. BSE notice review was not exhaustive. |
+
+## Offline reproduction and checks
+
+From repository root:
+
+```sh
+python3 evidence/dhan-w17-e4/calendar-proposal-2026-12-07/generate-proposal.py --check
+npm run build:tsc
+node --test dist/tests/proposed_2026_year_end_calendar.test.js dist/tests/w22_bse_bounded_calendar.test.js dist/tests/w22_real_calendar.test.js dist/tests/w06_calendar_regrade.test.js
+```
+
+Observed: TypeScript build succeeded; **42 tests passed, 0 failed, 0 skipped**, including 5 new proposal tests and 37 existing focused tests; deterministic generator `--check` passed. Tests use only local files and synthetic observations: base hash/object preservation, explicit daily coverage for both exchanges, holiday/weekend and NSE mock treatment, November 8 retention, revised session endpoints and inclusivity, age and daily-close counting across Christmas, missing/unknown gaps, and 2027 fail-closed behavior. They do not validate that an exchange will actually open or a particular security will trade. Full repository suite, Windows execution and a running daemon were not tested as part of this proposal. No Dhan request was made.
+
+`generate-proposal.py` is a narrow, offline, pinned-base generator for this draft, not the NSE-only extension generator. Its proposed grade labels are informational, not the governed regrade ladder; do not use the NSE-only generator to claim BSE coverage or treat draft grades as automatically compatible with future regrade workflows.
