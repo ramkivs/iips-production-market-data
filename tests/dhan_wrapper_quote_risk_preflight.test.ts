@@ -46,7 +46,7 @@ test('wrapper defaults to inheritance and validates enabled policy before manage
  assert.ok(wrapper.indexOf('    Assert-QuoteRiskLaunchStatus') > stop);
  assert.match(wrapper,/v1\/freshness/);
  assert.match(wrapper,/-CalendarPath alone does not configure the daemon/);
- assert.equal((wrapper.match(/  Restore-QuoteRiskLaunchEnvironment\n  Restore-OperatorTransportTokenEnvironment/g)??[]).length,2);
+ assert.equal((wrapper.match(/  Restore-QuoteRiskLaunchEnvironment\n  Restore-DhanEgressLaunchEnvironment\n  Restore-OperatorTransportTokenEnvironment/g)??[]).length,2);
 });
 
 test('Windows PowerShell launch environment is explicitly set and restored without starting services', {skip:process.platform!=='win32'},()=>{
@@ -148,4 +148,51 @@ Write-Output 'PASS'
   assert.equal(r.status,0,`${r.stdout}\n${r.stderr}`); assert.match(r.stdout,/PASS/);
   assert.equal(readFileSync(capture,'utf8'),'prior capture');
  } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('blocked egress preflight precedes stop and conflicting live operations fail closed',()=>{
+ assert.match(wrapper,/\[ValidateSet\('INHERIT','BLOCKED'\)\]\[string\]\$DhanEgressMode='INHERIT'/);
+ const check=wrapper.indexOf('& $NodeExecutable $egressProbe');
+ const stop=wrapper.indexOf("RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1')");
+ assert.ok(check>0 && check<stop);
+ assert.match(wrapper,/\$RotateAccessToken -or \$ArmCapture -or \$AuthorizeLiveQuote/);
+ assert.match(wrapper,/SetEnvironmentVariable\('IIPS_DHAN_VAULT_BACKEND','disabled','Process'\)/);
+ assert.ok(wrapper.indexOf('Assert-DhanEgressBlockedStatus\n',stop)>stop);
+});
+
+test('Windows blocked egress environment and observation checks fail closed', {skip:process.platform!=='win32'},()=>{
+ const envStart=wrapper.indexOf('function Set-DhanEgressLaunchEnvironment {');
+ const envEnd=wrapper.indexOf('# Preserve pre-existing capture state',envStart);
+ const assertStart=wrapper.indexOf('function Assert-DhanEgressBlockedStatus {');
+ const assertEnd=wrapper.indexOf('\ntry {\n  Write-Host',assertStart);
+ assert.ok(envStart>=0 && envEnd>envStart && assertStart>=0 && assertEnd>assertStart);
+ const program=`$ErrorActionPreference='Stop'
+${wrapper.slice(envStart,envEnd)}
+${wrapper.slice(assertStart,assertEnd)}
+[Environment]::SetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY','DEFAULT','Process')
+[Environment]::SetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND','windows-dpapi','Process')
+$DhanEgressMode='BLOCKED'; Set-DhanEgressLaunchEnvironment
+if ($env:IIPS_DHAN_EGRESS_POLICY -ne 'BLOCKED' -or $env:IIPS_DHAN_VAULT_BACKEND -ne 'disabled') { throw 'blocked environment mismatch' }
+$child = & (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -Command '"$env:IIPS_DHAN_EGRESS_POLICY/$env:IIPS_DHAN_VAULT_BACKEND"'
+if ($LASTEXITCODE -ne 0 -or $child -ne 'BLOCKED/disabled') { throw 'child inheritance mismatch' }
+Restore-DhanEgressLaunchEnvironment
+if ($env:IIPS_DHAN_EGRESS_POLICY -ne 'DEFAULT' -or $env:IIPS_DHAN_VAULT_BACKEND -ne 'windows-dpapi') { throw 'restore mismatch' }
+function Record { param($id,$state,$detail) }
+function Get-DaemonStartupDiagnosticLine { return $script:line }
+function Invoke-RestMethod { param($Uri,$Method,$Headers,$TimeoutSec,$ErrorAction)
+ if ($Uri -ne 'http://127.0.0.1:8791/v1/diagnostics' -or $Method -ne 'Get') { throw 'not observation only' }
+ return $script:diag
+}
+$env:IIPS_MARKET_DATA_TRANSPORT_TOKEN='synthetic'
+$script:line='[ipd-market-data-daemon] listening on x (vaultBackendSelector=disabled, vendorEgress=DISABLED_PRE_ACCESS, dhanEgressPolicy=BLOCKED, x=y)'
+$script:diag=[pscustomobject]@{vendorEgressMode='DISABLED_PRE_ACCESS';liveCredentialResolutionSupported=$false}
+Assert-DhanEgressBlockedStatus
+$script:diag.vendorEgressMode='IPD_SERVER_HTTPS'
+$failed=$false;try { Assert-DhanEgressBlockedStatus } catch { $failed=$true };if(-not $failed){throw 'bad diagnostics accepted'}
+$script:diag.vendorEgressMode='DISABLED_PRE_ACCESS';$script:line='old daemon line'
+$failed=$false;try { Assert-DhanEgressBlockedStatus } catch { $failed=$true };if(-not $failed){throw 'old daemon accepted'}
+Write-Output 'PASS'`;
+ const ps=join(process.env.SystemRoot ?? 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ const r=spawnSync(ps,['-NoProfile','-NonInteractive','-Command',program],{encoding:'utf8'});
+ assert.equal(r.status,0,`${r.stdout}\n${r.stderr}`); assert.match(r.stdout,/PASS/);
 });

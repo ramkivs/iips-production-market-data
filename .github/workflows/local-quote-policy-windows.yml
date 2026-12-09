@@ -5,6 +5,8 @@ on:
       - operator-scripts/Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1
       - windows-setup/06-Stop-IipsServers.ps1
       - tests/windows/managed-irr-stop-plan.ps1
+      - scripts/check-blocked-dhan-egress.mjs
+      - tests/dhan_blocked_egress.test.ts
       - scripts/check-local-quote-risk-policy.mjs
       - tests/dhan_wrapper_quote_risk_preflight.test.ts
       - src/providers/dhan/dhan_local_daemon.ts
@@ -44,8 +46,8 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content -LiteralPath $log
           $raw = [IO.File]::ReadAllText($log)
-          if ($code -eq 0 -and ($raw -notmatch '(?m)^# pass 5\s*$' -or $raw -notmatch '(?m)^# skipped 0\s*$')) {
-            Write-Output '::error::Expected five passing tests with no Windows skips.'
+          if ($code -eq 0 -and ($raw -notmatch '(?m)^# pass 7\s*$' -or $raw -notmatch '(?m)^# skipped 0\s*$')) {
+            Write-Output '::error::Expected seven passing tests with no Windows skips.'
             $code = 1
           }
           if ($code -ne 0) {
@@ -54,3 +56,7 @@ jobs:
             Write-Output "::error title=Windows wrapper test output::$detail"
           }
           exit $code
+      - name: Test daemon egress guard with synthetic credentials and provider
+        run: node --test dist/tests/dhan_blocked_egress.test.js
+      - name: Test selected clean build egress preflight
+        run: node scripts/check-blocked-dhan-egress.mjs .

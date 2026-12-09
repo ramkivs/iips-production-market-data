@@ -17,6 +17,7 @@ param(
   [string]$EvidenceRoot='G:\IIPS-Evidence\Dhan-W06',
   [string]$CalendarPath='C:\iips-data\market-data\calendar\ipd-equity-2026.v2026-11-27.4.json',
   [ValidateSet('INHERIT','DISABLED','ENABLED')][string]$QuoteRiskMode='INHERIT',
+  [ValidateSet('INHERIT','BLOCKED')][string]$DhanEgressMode='INHERIT',
   [string]$RiskPolicyPath='',
   [string]$CapturePath='H:\IIPS\runtime\dhan-d18-depth-capture\agi-depth.json',
   [string]$AsOf=(Get-Date).ToString('yyyy-MM-dd'),
@@ -41,6 +42,26 @@ $calendarExplicit=$PSBoundParameters.ContainsKey('CalendarPath')
 $quoteRiskEnvApplied=$false
 $priorQuoteRiskPolicyPath=$null
 $priorTradingCalendarPath=$null
+$dhanEgressEnvApplied=$false
+$priorDhanEgressPolicy=$null
+$priorDhanVaultBackend=$null
+
+# Block this managed daemon's Dhan adapter; this is not an OS-wide firewall.
+function Set-DhanEgressLaunchEnvironment {
+  if ($DhanEgressMode -ne 'BLOCKED') { return }
+  $script:priorDhanEgressPolicy = [Environment]::GetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY','Process')
+  $script:priorDhanVaultBackend = [Environment]::GetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND','Process')
+  $script:dhanEgressEnvApplied = $true
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY','BLOCKED','Process')
+  # Independent fail-closed layer: no Dhan credential backend in this launch.
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND','disabled','Process')
+}
+function Restore-DhanEgressLaunchEnvironment {
+  if (-not $script:dhanEgressEnvApplied) { return }
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY',$script:priorDhanEgressPolicy,'Process')
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND',$script:priorDhanVaultBackend,'Process')
+  $script:dhanEgressEnvApplied = $false
+}
 
 # Preserve pre-existing capture state; arming would otherwise clear an old capture.
 function Assert-CaptureStateSafeForStart {
@@ -348,6 +369,11 @@ function Assert-StartupForwardsCapture {
 
   $daemonBlock=[regex]::Match($startSrc,'(?s)\$daemonEnv\s*=\s*@\{(?<body>.*?)\}')
   if(-not $daemonBlock.Success){throw 'Could not identify the managed daemon environment block in 03-Start-IipsServers.ps1.'}
+  if ($DhanEgressMode -eq 'BLOCKED' -and (
+    $daemonBlock.Groups['body'].Value -match 'IIPS_DHAN_EGRESS_POLICY|IIPS_DHAN_VAULT_BACKEND' -or
+    $startSrc -match '(?i)\$env:IIPS_DHAN_(EGRESS_POLICY|VAULT_BACKEND)\s*=')) {
+    throw 'Managed startup overrides a blocked Dhan egress setting; no services were stopped.'
+  }
   if($daemonBlock.Groups['body'].Value -match 'IIPS_DHAN_DEPTH_CAPTURE_|IIPS_DHAN_.*CAPTURE'){
     throw 'Managed startup explicitly overrides D-18 capture variables in $daemonEnv; review before restarting.'
   }
@@ -427,7 +453,7 @@ function Save-Evidence {
   $digest = (Get-FileHash -LiteralPath $summaryPath -Algorithm SHA256).Hash
   [System.IO.File]::WriteAllText($hashPath, ($digest + [Environment]::NewLine), $utf8NoBom)
 }
-function Assert-DaemonCredentialReadiness {
+function Get-DaemonStartupDiagnosticLine {
   # Use the exact stderr log recorded for the daemon in the newest managed PID manifest.
   # The supplied startup script reads the daemon's bind diagnostic from stderr, not stdout.
   $manifests = @(Get-ChildItem -LiteralPath $LogRoot -Filter 'iips-pids-*.json' -File -ErrorAction Stop |
@@ -444,6 +470,10 @@ function Assert-DaemonCredentialReadiness {
     Where-Object { $_ -match '\[ipd-market-data-daemon\] listening on' } |
     Select-Object -Last 1
   if($null -eq $line) { throw 'The daemon bind/readiness diagnostic is absent from its managed stderr log.' }
+  return [string]$line
+}
+function Assert-DaemonCredentialReadiness {
+  $line = Get-DaemonStartupDiagnosticLine
   if($line -match 'CREDENTIALS_EXPIRED|providerState=EXPIRED') {
     throw 'Daemon still reports expired credentials. Do not arm or quote.'
   }
@@ -451,10 +481,34 @@ function Assert-DaemonCredentialReadiness {
     throw 'Daemon credential readiness is not CONFIGURED/CREDENTIALS_RESOLVED. Do not arm or quote.'
   }
 }
+function Assert-DhanEgressBlockedStatus {
+  $line = Get-DaemonStartupDiagnosticLine
+  if ($line -notmatch '(?:^|[,( ]+)dhanEgressPolicy=BLOCKED(?:[,)]|$)' -or
+      $line -notmatch '(?:^|[,( ]+)vaultBackendSelector=disabled(?:[,)]|$)' -or
+      $line -notmatch '(?:^|[,( ]+)vendorEgress=DISABLED_PRE_ACCESS(?:[,)]|$)') {
+    throw 'Managed daemon did not report the requested Dhan egress block; services may still be running.'
+  }
+  try {
+    $d = Invoke-RestMethod -Uri 'http://127.0.0.1:8791/v1/diagnostics' -Method Get -Headers @{Authorization="Bearer $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN"} -TimeoutSec 10 -ErrorAction Stop
+  } catch { throw 'Local daemon egress diagnostics could not be checked; services may still be running.' }
+  $mode=$d.PSObject.Properties['vendorEgressMode']
+  $resolution=$d.PSObject.Properties['liveCredentialResolutionSupported']
+  if ($null -eq $mode -or $mode.Value -ne 'DISABLED_PRE_ACCESS' -or $null -eq $resolution -or $resolution.Value -ne $false) {
+    throw 'Local diagnostics did not confirm blocked Dhan egress and disabled vault; services may still be running.'
+  }
+  Record '09E' 'PASS' 'Managed daemon reports BLOCKED Dhan egress and disabled vault. This is not an OS firewall or a restriction on other processes.'
+}
 try {
   Write-Host "IIPS Dhan/W06 workflow - $runId" -ForegroundColor White
   Stage '01' 'Verify both credentials and actual token expiry'
   Need $IPDRepoRoot 'IPD repository' 'Container'
+  if ($DhanEgressMode -eq 'BLOCKED' -and ($RotateAccessToken -or $ArmCapture -or $AuthorizeLiveQuote -or -not [string]::IsNullOrWhiteSpace($ActualTokenExpiryUtc))) {
+    throw 'BLOCKED Dhan egress cannot be combined with token rotation, arming or a live quote; no services were stopped.'
+  }
+  $expiry=$null
+  if ($DhanEgressMode -eq 'BLOCKED') {
+    Record '01' 'READY' 'Dhan credentials are not read or verified in blocked mode; no renewal is requested.'
+  } else {
   try{$expiry=Verify-Credentials}catch{
     $verifyMessage=$_.Exception.Message
     if($verifyMessage -notlike 'TOKEN_EXPIRED:*'){throw}
@@ -485,6 +539,7 @@ try {
     Record '01R' 'PASS' "Expired access token renewed and independently verified; new expiry $expiry"
   }
   Record '01' 'PASS' "Both v1 entries PRESENT_OK; token expiry $expiry"
+  }
 
   Stage '02' 'Set approved non-secret environment parameters'
   $env:IIPS_DHAN_VAULT_BACKEND='windows-dpapi';$env:IIPS_DHAN_VAULT_PROVIDER='WINDOWS_DPAPI'
@@ -494,6 +549,7 @@ try {
   $env:IIPS_DHAN_SECRET_VERSION='v1';$env:IIPS_DHAN_SECRET_STATUS='ACTIVE';$env:IIPS_DHAN_ACCESS_TOKEN_EXPIRES_AT=$expiry
   $env:IIPS_DHAN_DEPTH_CAPTURE_PATH=$CapturePath;$env:IIPS_DHAN_DEPTH_CAPTURE_LABEL='D-18 AGI Greenpac NSE_EQ 1412, one live quote'
   $env:IIPS_DHAN_DEPTH_CAPTURE_SEGMENT='NSE_EQ';$env:IIPS_DHAN_DEPTH_CAPTURE_SECURITY_ID='1412'
+  Set-DhanEgressLaunchEnvironment
 
   # The managed startup script requires the token in its launching process.
   # Load the existing DPAPI-protected value only when this invocation will start
@@ -524,6 +580,15 @@ try {
   Need (Join-Path $IPDRepoRoot 'dist\src\providers\dhan\dhan_local_daemon.js') 'Compiled daemon'
   Need (Join-Path $IPDRepoRoot 'dist\src\providers\dhan\dhan_depth_capture.js') 'Compiled D-18 capture module'
   Record '03' 'PASS' 'Required repositories and compiled entrypoints present'
+  if ($DhanEgressMode -eq 'BLOCKED') {
+    $egressProbe = Join-Path $IPDRepoRoot 'scripts\check-blocked-dhan-egress.mjs'
+    Need $egressProbe 'Blocked Dhan egress synthetic preflight'
+    $probeResult = & $NodeExecutable $egressProbe $IPDRepoRoot
+    if ($LASTEXITCODE -ne 0 -or ($probeResult -join "`n").Trim() -ne 'BLOCKED_EGRESS_SYNTHETIC_PREFLIGHT_OK') {
+      throw 'Selected build did not pass blocked Dhan egress synthetic preflight; no services were stopped.'
+    }
+    Record '03E' 'PASS' 'Selected build passed an isolated synthetic loopback Dhan egress block test; not an OS firewall.'
+  }
 
   Stage '04' 'Verify calendar file and digest'
   Need $CalendarPath 'Trading calendar'
@@ -600,9 +665,14 @@ try {
   $prep=Join-Path $WindowsSetupRoot '07-Prepare-DepthCapture.ps1';Need $prep 'Existing D-18 helper'
   if($StartServices){
     RunPs $prep @('-Verify','-CapturePath',$CapturePath,'-CaptureSegment','NSE_EQ','-CaptureSecurityId','1412','-Label','D-18 AGI Greenpac NSE_EQ 1412, one live quote','-MarketDataPort','8791','-LogRoot',$LogRoot,'-NoPause')
-    Assert-DaemonCredentialReadiness
+    if ($DhanEgressMode -eq 'BLOCKED') {
+      Assert-DhanEgressBlockedStatus
+      Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership; Dhan egress is blocked and credentials are not verified.'
+    } else {
+      Assert-DaemonCredentialReadiness
+      Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership and latest daemon startup log reports CONFIGURED/CREDENTIALS_RESOLVED'
+    }
     Assert-QuoteRiskLaunchStatus
-    Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership and latest daemon startup log reports CONFIGURED/CREDENTIALS_RESOLVED'
   }else{Record '09-10' 'BLOCKED' 'Daemon ownership not verified because service start was not requested'}
 
   Stage '11' 'Arm one-shot capture only when explicitly requested'
@@ -614,12 +684,16 @@ try {
   else{Record '11' 'BLOCKED' 'No marker present; not armed by this invocation'}
 
   Stage '12' 'Final credential, marker, calendar and session gate'
+  if ($DhanEgressMode -eq 'BLOCKED') {
+    Record '12' 'BLOCKED' 'Dhan egress is blocked; credentials were not checked and no live quote was authorized.'
+  } else {
   $expiry=Verify-Credentials
   if($AuthorizeLiveQuote){
     if(-not $StartServices -or -not $ArmCapture -or -not(Test-Path "$CapturePath.arm")){throw 'Live quote requires managed services and an armed one-shot marker.'}
     if((Get-Date).ToString('yyyy-MM-dd') -ne $AsOf){throw "AsOf $AsOf is not today's local date."}
     Record '12' 'PASS' "Final gate passed; token expiry $expiry; no NSE time-of-day restriction"
   }else{Record '12' 'BLOCKED' 'Live quote not authorized; no request sent'}
+  }
 
   Stage '13-15' 'Run the existing W06 quote/freshness measurement exactly once'
   if($AuthorizeLiveQuote){
@@ -633,6 +707,7 @@ try {
   }else{Record '13-15' 'BLOCKED' 'No quote/freshness call made; -AuthorizeLiveQuote is required'}
 
   Restore-QuoteRiskLaunchEnvironment
+  Restore-DhanEgressLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
   $transportToken = $null
   Stage '16' 'Preserve run evidence and integrity digest'
@@ -647,6 +722,7 @@ try {
 }catch{
   $failure = $_
   Restore-QuoteRiskLaunchEnvironment
+  Restore-DhanEgressLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
   $transportToken = $null
   Record $stage 'BLOCKED' $failure.Exception.Message
