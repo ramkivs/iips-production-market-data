@@ -69,7 +69,7 @@ $RiskPolicyPath='${pol}'
 [Environment]::SetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH','old-policy','Process')
 $QuoteRiskMode='ENABLED'; Set-QuoteRiskLaunchEnvironment
 if ($env:IIPS_TRADING_CALENDAR_PATH -ne $CalendarPath -or $env:IIPS_QUOTE_RISK_POLICY_PATH -ne $RiskPolicyPath) { throw 'enabled environment mismatch' }
-$child = & (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -Command '[Environment]::GetEnvironmentVariable("IIPS_QUOTE_RISK_POLICY_PATH","Process")'
+$child = & (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -Command '$env:IIPS_QUOTE_RISK_POLICY_PATH'
 if ($LASTEXITCODE -ne 0 -or $child -ne $RiskPolicyPath) { throw 'child inheritance mismatch' }
 Restore-QuoteRiskLaunchEnvironment
 if ($env:IIPS_TRADING_CALENDAR_PATH -ne 'old-calendar' -or $env:IIPS_QUOTE_RISK_POLICY_PATH -ne 'old-policy') { throw 'enabled restore mismatch' }
