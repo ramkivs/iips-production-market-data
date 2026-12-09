@@ -1,6 +1,6 @@
 # Offline quote-risk implementation and compatibility review
 
-**Disposition: HOLD — do not activate or merge on the basis of this review.** This is a second pass by the same assistant that wrote the implementation, **not** an independent human or external review. It examines PR #295 at implementation `738559dc8b62579da35b38c382d226f966161e7a` plus documentation-only commit `f2f791068012433a71b2e27c66f1bb8a7fd9ea22`; the old consumer check uses main `fa446627c169443f536d74462ffcf11a525f51dd`. All quotes, times, calendar rows, policy rows and provider responses in the probe are synthetic. No daemon, credentials, live request or configuration change was involved. The daemon has no risk-policy activation path in this implementation.
+**Disposition: HOLD — do not activate or merge on the basis of this review.** This is a second pass by the same assistant that wrote the implementation, **not** an independent human or external review. It examines PR #295 at implementation `738559dc8b62579da35b38c382d226f966161e7a` plus documentation-only commit `f2f791068012433a71b2e27c66f1bb8a7fd9ea22`; the old consumer check uses main `fa446627c169443f536d74462ffcf11a525f51dd`. All quotes, times, calendar rows, policy rows and provider responses in the probe are synthetic. No daemon, credentials, live request or configuration change was involved. That pinned implementation had no daemon risk-policy activation path; a later local-only opt-in is documented in [local setup](../calendar-policy-local-setup/README.md).
 
 ## Remediation update — offline, still on hold
 

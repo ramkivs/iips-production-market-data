@@ -1,4 +1,5 @@
 import { parseTradingCalendar } from '../../quality/trading_calendar.js';
+import { parseQuoteRiskPolicy } from '../../quality/quote_risk_policy.js';
 import { DhanIdentityApiService } from './dhan_identity_api.js';
 /**
  * Institutional Investment Platform System (IIPS)
@@ -640,7 +641,28 @@ export async function startMarketDataDaemon(
   });
 
   const calendarPath = options.tradingCalendarPath ?? env['IIPS_TRADING_CALENDAR_PATH'];
-  const tradingCalendar = calendarPath ? parseTradingCalendar(JSON.parse(readFileSync(calendarPath, 'utf8'))) : undefined;
+  // Presence is an explicit opt-in. Blank, unreadable, malformed, mismatched or unbound
+  // policy configuration must fail startup, never silently run with policy disabled.
+  const policyPath = env['IIPS_QUOTE_RISK_POLICY_PATH'];
+  let tradingCalendar: ReturnType<typeof parseTradingCalendar> | undefined;
+  let quoteRiskPolicy: { policy: unknown; calendarBytes: Uint8Array } | undefined;
+  if (policyPath !== undefined) {
+    try {
+      if (!policyPath.trim() || !calendarPath || !calendarPath.trim()) throw new Error('INVALID_PATH');
+      const calendarBytes = readFileSync(calendarPath);
+      tradingCalendar = parseTradingCalendar(JSON.parse(calendarBytes.toString('utf8')));
+      const policy: unknown = JSON.parse(readFileSync(policyPath, 'utf8'));
+      parseQuoteRiskPolicy(policy, calendarBytes, tradingCalendar);
+      quoteRiskPolicy = { policy, calendarBytes };
+    } catch {
+      return {
+        ok: false, phase: 'configure', code: 'CONFIGURATION_INCOMPLETE',
+        error: 'Quote risk policy or its trading calendar could not be loaded and validated; daemon not started.',
+      };
+    }
+  } else {
+    tradingCalendar = calendarPath ? parseTradingCalendar(JSON.parse(readFileSync(calendarPath, 'utf8'))) : undefined;
+  }
   // W-23: resolve the state store. Explicit option wins; otherwise the env variable; otherwise
   // a path under IIPS_DATA_DIR; otherwise persistence is off rather than guessed.
   const stateStore = options.stateStore ?? resolveStateStore(env);
@@ -652,6 +674,7 @@ export async function startMarketDataDaemon(
 
   const service = new DhanMarketDataService({
     tradingCalendar,
+    ...(quoteRiskPolicy !== undefined ? { quoteRiskPolicy } : {}),
     client: apiClient,
     securityMaster,
     instrumentRegistry,
