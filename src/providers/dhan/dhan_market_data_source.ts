@@ -27,10 +27,11 @@ import {
 } from '../../spi/provider_spi.js';
 import { DhanApiClient } from './dhan_api_client.js';
 import { DHAN_PROVIDER_ID, DhanProviderConfig } from './dhan_config.js';
-import { selectDhanQuote } from './dhan_dto.js';
+import { parseDhanTradeTimeToUtcIso, selectDhanQuote } from './dhan_dto.js';
 import { DhanFailure, DhanProviderError } from './dhan_failures.js';
 import { DhanInstrumentRegistry } from './dhan_instrument_map.js';
 import { normalizeDhanQuoteToCanonical } from './dhan_normalizer.js';
+import { defaultDhanQuoteTiming, deferredQuoteEvaluationTime, type DhanQuoteTiming } from './dhan_quote_timing.js';
 import type { DhanProviderObservedState } from './dhan_provider_state_recorder.js';
 
 export interface DhanMarketDataSourceOptions {
@@ -39,6 +40,8 @@ export interface DhanMarketDataSourceOptions {
   instrumentRegistry: DhanInstrumentRegistry;
   /** Injected clock so envelopes and health are deterministic under test. */
   now?: () => Date;
+  /** Injected monotonic clock and timer; defaults use real time. */
+  quoteTiming?: DhanQuoteTiming;
 }
 
 export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload> {
@@ -48,6 +51,7 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
   private readonly instrumentRegistry: DhanInstrumentRegistry;
   private readonly now: () => Date;
   private readonly tradingCalendar?: TradingCalendar;
+  private readonly quoteTiming: DhanQuoteTiming;
   private lastFailure: DhanFailure | null = null;
 
   constructor(options: DhanMarketDataSourceOptions) {
@@ -55,6 +59,7 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
     this.client = options.client;
     this.instrumentRegistry = options.instrumentRegistry;
     this.now = options.now ?? (() => new Date());
+    this.quoteTiming = options.quoteTiming ?? defaultDhanQuoteTiming;
   }
 
   public getSourceClassification(): SourceClassification {
@@ -131,6 +136,7 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
     }
 
     const receivedAt = this.now().toISOString();
+    const receivedMono = this.tradingCalendar ? this.quoteTiming.monotonicNow() : 0;
     const latencyMs = callResult.value.metrics.latencyMs;
 
     const selected = selectDhanQuote(callResult.value.dto, mapping.exchangeSegment, mapping.dhanSecurityId);
@@ -143,7 +149,7 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
       throw this.fail(selected.failure);
     }
 
-    const normalized = normalizeDhanQuoteToCanonical({
+    let normalized = normalizeDhanQuoteToCanonical({
       tradingCalendar: this.tradingCalendar,
       quote: selected.value,
       mapping,
@@ -151,6 +157,22 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
       evaluatedAt: receivedAt,
       mode: query.asOf ? 'PIT' : 'SNAPSHOT',
     });
+
+    // Only the session-aware future-time rejection may be deferred. The same
+    // response is re-evaluated; malformed payloads and all other failures stay
+    // on their original paths. Legacy no-calendar behavior is unchanged.
+    if (!normalized.ok && normalized.failure.code === 'STALE_DATA_SUPPRESSED' && this.tradingCalendar) {
+      const tradeTime = parseDhanTradeTimeToUtcIso(selected.value.last_trade_time);
+      if (tradeTime.ok && Date.parse(tradeTime.value) > Date.parse(receivedAt)) {
+        const evaluatedAt = await deferredQuoteEvaluationTime(tradeTime.value, receivedAt, receivedMono, this.now, this.quoteTiming);
+        if (evaluatedAt) {
+          normalized = normalizeDhanQuoteToCanonical({
+            tradingCalendar: this.tradingCalendar, quote: selected.value, mapping, receivedAt,
+            evaluatedAt, mode: query.asOf ? 'PIT' : 'SNAPSHOT',
+          });
+        }
+      }
+    }
 
     if (!normalized.ok) {
       this.client.getStateRecorder().recordFailure({

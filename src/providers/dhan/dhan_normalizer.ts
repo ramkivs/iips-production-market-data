@@ -320,7 +320,9 @@ export function normalizeDhanQuoteToCanonical(
   if (freshness.suppressExecution) {
     return dhanFailure(
       'STALE_DATA_SUPPRESSED',
-      `Dhan quote age ${Math.round(freshness.ageSeconds)}s exceeds twice the D01 freshness threshold; execution suppressed`,
+      freshness.calendarIssue
+        ? `Dhan quote freshness unavailable: ${freshness.calendarIssue}; execution suppressed`
+        : `Dhan quote age ${Math.round(freshness.ageSeconds)}s exceeds twice the D01 freshness threshold; execution suppressed`,
       { field: 'last_trade_time' }
     );
   }

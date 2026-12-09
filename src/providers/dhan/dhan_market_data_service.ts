@@ -1,3 +1,4 @@
+import type { DhanQuoteTiming } from './dhan_quote_timing.js';
 import { parseTradingCalendar, type TradingCalendar } from '../../quality/trading_calendar.js';
 /**
  * Institutional Investment Platform System (IIPS)
@@ -984,6 +985,8 @@ export interface DhanMarketDataServiceOptions {
   concurrency?: DhanConcurrencyLimiter;
   coalescer?: DhanRequestCoalescer;
   now?: () => Date;
+  /** Injected timer and monotonic clock for deterministic quote timing tests. */
+  quoteTiming?: DhanQuoteTiming;
   /**
    * W-25: explicit per-domain freshness thresholds. Validated by the same rules as the
    * environment source and takes precedence over it. Omitted domains use the compiled
@@ -1095,6 +1098,7 @@ export class DhanMarketDataService {
       client: options.client,
       instrumentRegistry: options.instrumentRegistry,
       now: this.now,
+      quoteTiming: options.quoteTiming,
     });
     this.historical = new DhanHistoricalAdapter({
       tradingCalendar: this.tradingCalendar,
