@@ -119,7 +119,7 @@ function Get-IipsVerifiedIrrLauncher {
         $child = $parent
     }
 
-    $matches = @()
+    $foundLaunchers = @()
     foreach ($record in $Records) {
         if ($record.Label -ne $Label -or -not $chain.ContainsKey([int]$record.Pid)) { continue }
         $launcher = $chain[[int]$record.Pid]
@@ -133,10 +133,10 @@ function Get-IipsVerifiedIrrLauncher {
         if ($Label -eq 'irr-transport' -and $cmd -notmatch '(?i)server:dev') { continue }
         if ($Label -eq 'irr-frontend' -and $cmd -notmatch '(?i)\brun\b.*\bdev\b') { continue }
         if ([datetime]$launcher.CreationDate.ToUniversalTime() -gt [datetime]$record.ManifestWrittenUtc) { continue }
-        $matches += [pscustomobject]@{ Pid = [int]$launcher.ProcessId; Creation = [datetime]$launcher.CreationDate; ListenerPid = $ListenerPid; ListenerCreation = [datetime]$listener.CreationDate }
+        $foundLaunchers += [pscustomobject]@{ Pid = [int]$launcher.ProcessId; Creation = [datetime]$launcher.CreationDate; ListenerPid = $ListenerPid; ListenerCreation = [datetime]$listener.CreationDate }
     }
     # Duplicate manifests for the same launch are harmless; distinct launchers are ambiguous.
-    $unique = @($matches | Sort-Object Pid -Unique)
+    $unique = @($foundLaunchers | Sort-Object Pid -Unique)
     if ($unique.Count -ne 1) { return $null }
     return $unique[0]
 }
