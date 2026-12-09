@@ -9,11 +9,25 @@ import { stripTypeScriptTypes } from 'node:module';
 const calendarSource = await readFile('src/quality/trading_calendar.ts', 'utf8');
 const dataUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
 const calendarUrl = dataUrl(stripTypeScriptTypes(calendarSource));
+// Load the real new dependency graph too: a data: module cannot resolve relative imports.
+// Only type-only imports are removed; no evaluator or policy behavior is stubbed.
+let provenanceSource = await readFile('src/contracts/provenance.ts', 'utf8');
+const provenanceTypes = "import { QualityState, SourceClassification, VendorTier } from './types.js';";
+assert.ok(provenanceSource.includes(provenanceTypes));
+provenanceSource = provenanceSource.replace(provenanceTypes, '');
+const provenanceUrl = dataUrl(stripTypeScriptTypes(provenanceSource));
+let policySource = await readFile('src/quality/quote_risk_policy.ts', 'utf8');
+const policyProvenance = "from '../contracts/provenance.js'";
+const policyCalendar = "from './trading_calendar.js'";
+assert.ok(policySource.includes(policyProvenance) && policySource.includes(policyCalendar));
+policySource = policySource.replace(policyProvenance, `from '${provenanceUrl}'`).replace(policyCalendar, `from '${calendarUrl}'`);
+const policyUrl = dataUrl(stripTypeScriptTypes(policySource));
 let freshnessSource = await readFile('src/quality/freshness_evaluator.ts', 'utf8');
 const typesImport = "import { DataDomain, QualityState } from '../contracts/types.js';";
 const calendarImport = "from './trading_calendar.js'";
-assert.ok(freshnessSource.includes(typesImport) && freshnessSource.includes(calendarImport));
-freshnessSource = freshnessSource.replace(typesImport, '').replace(calendarImport, `from '${calendarUrl}'`);
+const policyImport = "from './quote_risk_policy.js'";
+assert.ok(freshnessSource.includes(typesImport) && freshnessSource.includes(calendarImport) && freshnessSource.includes(policyImport));
+freshnessSource = freshnessSource.replace(typesImport, '').replace(calendarImport, `from '${calendarUrl}'`).replace(policyImport, `from '${policyUrl}'`);
 const { evaluateFreshness } = await import(dataUrl(stripTypeScriptTypes(freshnessSource)));
 
 const session = {
