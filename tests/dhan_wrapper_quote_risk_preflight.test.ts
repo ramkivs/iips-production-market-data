@@ -173,8 +173,8 @@ ${wrapper.slice(assertStart,assertEnd)}
 [Environment]::SetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND','windows-dpapi','Process')
 $DhanEgressMode='BLOCKED'; Set-DhanEgressLaunchEnvironment
 if ($env:IIPS_DHAN_EGRESS_POLICY -ne 'BLOCKED' -or $env:IIPS_DHAN_VAULT_BACKEND -ne 'disabled') { throw 'blocked environment mismatch' }
-$child = & (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -Command '"$env:IIPS_DHAN_EGRESS_POLICY/$env:IIPS_DHAN_VAULT_BACKEND"'
-if ($LASTEXITCODE -ne 0 -or $child -ne 'BLOCKED/disabled') { throw 'child inheritance mismatch' }
+$child = & (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -Command '$env:IIPS_DHAN_EGRESS_POLICY; $env:IIPS_DHAN_VAULT_BACKEND'
+if ($LASTEXITCODE -ne 0 -or ($child -join '/') -ne 'BLOCKED/disabled') { throw 'child inheritance mismatch' }
 Restore-DhanEgressLaunchEnvironment
 if ($env:IIPS_DHAN_EGRESS_POLICY -ne 'DEFAULT' -or $env:IIPS_DHAN_VAULT_BACKEND -ne 'windows-dpapi') { throw 'restore mismatch' }
 function Record { param($id,$state,$detail) }
