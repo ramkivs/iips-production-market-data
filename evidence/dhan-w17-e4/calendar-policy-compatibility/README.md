@@ -23,21 +23,21 @@ D01 effective configured thresholds now propagate consistently through normaliza
 
 User-reported Windows result: the isolated archive matrix at new commit `20f1df65c8f795c06b935bcf411d956b2ffa13ce` against old `fa446627c169443f536d74462ffcf11a525f51dd` passed all six scenarios. The previous attempt failed because the old object and current matrix file were absent; its final PASS was invalid because individual interactive commands continued after exceptions. The subsequent isolated run shown by the user produced all six results and PASS. The prototype separately passed 9/9 on Windows. These are user-reported outputs, not independently inspected logs, deployed consumer tests, or activation approval.
 
-Example PowerShell 7: paste the **entire block at once**, from any checkout of this repository. It fetches the pinned Git objects and installs lockfile dependencies in a new temporary directory (GitHub and npm registry access needed); the matrix itself uses no sockets or credentials. No branch switch, daemon, vendor request, or worktree modification. A changed remote PR head stops the block for review instead of silently testing another commit.
+Example PowerShell 7: paste the **entire block at once**, from any checkout of this repository. It fetches the pinned Git objects and installs lockfile dependencies in a new temporary directory (GitHub and npm registry access needed); the matrix itself uses no sockets or credentials. No branch switch, daemon, vendor request, or worktree modification. It deliberately tests the pinned code commit, not a later PR head; verify and separately qualify any changes after it.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
-    $branch = 'arena/0cab034e-iips-production-market-data'
     $expected = '20f1df65c8f795c06b935bcf411d956b2ffa13ce'
     $oldCommit = 'fa446627c169443f536d74462ffcf11a525f51dd'
 
-    git fetch origin $branch
-    if ($LASTEXITCODE -ne 0) { throw 'Branch fetch failed' }
-    $fetched = (git rev-parse FETCH_HEAD).Trim()
-    if ($LASTEXITCODE -ne 0 -or $fetched -ne $expected) {
-        throw "PR head differs from expected: $fetched. Stop and review."
+    git cat-file -e "$expected^{commit}" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        git fetch origin $expected
+        if ($LASTEXITCODE -ne 0) { throw 'Pinned code commit fetch failed' }
     }
+    git cat-file -e "$expected^{commit}"
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned code commit is unavailable' }
     git cat-file -e "$oldCommit^{commit}" 2>$null
     if ($LASTEXITCODE -ne 0) {
         git fetch origin $oldCommit
@@ -83,7 +83,7 @@ Example PowerShell 7: paste the **entire block at once**, from any checkout of t
 }
 ```
 
-The pinned `20f1df6` matrix can also be extracted directly by commit after later documentation-only updates; the block intentionally checks the branch head and must be reviewed/updated if it has advanced. The temporary directory can be removed after review; remove only the explicitly created `$tmp`, never the checkout.
+The matrix is pinned to `20f1df6`; later changes need their own qualification. The temporary directory can be removed after review; remove only the explicitly created `$tmp`, never the checkout.
 
 ## Staged plan — proposals, not authorization
 
