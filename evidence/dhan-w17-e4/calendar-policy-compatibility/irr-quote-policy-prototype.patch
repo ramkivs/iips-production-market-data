@@ -1,0 +1,150 @@
+--- a/frontend/server/market-data/dhanMarketDataTransport.ts
++++ b/frontend/server/market-data/dhanMarketDataTransport.ts
+@@ -361,4 +361,9 @@
+   readonly completedTradingDays?: FreshnessStatus['completedTradingDays'];
+   readonly calendarIssue?: FreshnessStatus['calendarIssue'];
++  readonly quotePolicyMode?: FreshnessStatus['quotePolicyMode'];
++  readonly policyContractVersion?: FreshnessStatus['policyContractVersion'];
++  readonly policyAssessment?: FreshnessStatus['policyAssessment'];
++  readonly policyIssue?: FreshnessStatus['policyIssue'];
++  readonly policyVersion?: FreshnessStatus['policyVersion'];
+   /** W-19: D02 four-instant provenance evidence. */
+   readonly timestamps?: FreshnessStatus['timestamps'];
+--- a/frontend/server/market-data/dhanFreshnessRoutes.ts
++++ b/frontend/server/market-data/dhanFreshnessRoutes.ts
+@@ -166,4 +166,9 @@
+   readonly completedTradingDays?: IpdFreshnessStatus['completedTradingDays'];
+   readonly calendarIssue?: IpdFreshnessStatus['calendarIssue'];
++  readonly quotePolicyMode?: IpdFreshnessStatus['quotePolicyMode'];
++  readonly policyContractVersion?: IpdFreshnessStatus['policyContractVersion'];
++  readonly policyAssessment?: IpdFreshnessStatus['policyAssessment'];
++  readonly policyIssue?: IpdFreshnessStatus['policyIssue'];
++  readonly policyVersion?: IpdFreshnessStatus['policyVersion'];
+   /** W-19 D02 provenance fields, echoed verbatim when IPD reports them. */
+   readonly timestamps?: IpdFreshnessStatus['timestamps'];
+@@ -231,4 +236,9 @@
+     ...(status.completedTradingDays !== undefined ? { completedTradingDays: status.completedTradingDays } : {}),
+     ...(status.calendarIssue !== undefined ? { calendarIssue: status.calendarIssue } : {}),
++    ...(status.quotePolicyMode !== undefined ? { quotePolicyMode: status.quotePolicyMode } : {}),
++    ...(status.policyContractVersion !== undefined ? { policyContractVersion: status.policyContractVersion } : {}),
++    ...(status.policyAssessment !== undefined ? { policyAssessment: status.policyAssessment } : {}),
++    ...(status.policyIssue !== undefined ? { policyIssue: status.policyIssue } : {}),
++    ...(status.policyVersion !== undefined ? { policyVersion: status.policyVersion } : {}),
+     ...(status.timestamps !== undefined ? { timestamps: status.timestamps } : {}),
+     ...(status.timestampStates !== undefined ? { timestampStates: status.timestampStates } : {}),
+--- a/frontend/src/api/dhanMarketData.ts
++++ b/frontend/src/api/dhanMarketData.ts
+@@ -79,4 +79,11 @@
+    */
+   readonly evidenceAvailable: boolean;
++  /** Optional quote-policy evidence; absence means not reported, not disabled. */
++  readonly quotePolicyMode?: 'DISABLED' | 'BOUNDED_RISK_CONFIGURED';
++  readonly policyContractVersion?: 1;
++  readonly policyAssessment?: 'COVERED' | 'UNAVAILABLE';
++  readonly policyIssue?: 'INVALID_POLICY' | 'MISSING_POLICY_COVERAGE' | 'CAS_TIMESTAMP_BLOCKED';
++  readonly policyVersion?: string;
++  readonly ageBasis?: 'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS';
+   /** A plain-language explanation of what the status does and does not establish. */
+   readonly explanation: string;
+--- a/frontend/src/features/dhan/DhanFreshnessStatus.tsx
++++ b/frontend/src/features/dhan/DhanFreshnessStatus.tsx
+@@ -139,4 +139,16 @@
+         style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 13 }}
+       >
++        {status.domain === 'D01_QUOTES' && <>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Quote policy</dt>
++          <dd data-testid="dhan-freshness-policy-mode" style={{ margin: 0 }}>{status.quotePolicyMode ?? 'not reported'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Policy coverage for this observation</dt>
++          <dd data-testid="dhan-freshness-policy-assessment" style={{ margin: 0 }}>{status.policyAssessment ?? 'not assessed'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Policy version</dt>
++          <dd data-testid="dhan-freshness-policy-version" style={{ margin: 0 }}>{status.policyVersion ?? 'not reported'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Policy issue</dt>
++          <dd data-testid="dhan-freshness-policy-issue" style={{ margin: 0 }}>{status.policyIssue ?? 'none reported'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Age basis</dt>
++          <dd data-testid="dhan-freshness-age-basis" style={{ margin: 0 }}>{status.ageBasis ?? 'not reported'}</dd>
++        </>}
+         <dt style={{ color: 'var(--color-ink-secondary)' }}>Provider verdict</dt>
+         <dd data-testid="dhan-freshness-verdict" style={{ margin: 0 }}>{status.verdict}</dd>
+--- a/frontend/src/features/dhan/DhanFreshnessStatus.test.tsx
++++ b/frontend/src/features/dhan/DhanFreshnessStatus.test.tsx
+@@ -343,2 +343,18 @@
+   });
+ });
++
++describe('synthetic quote policy display', () => {
++  it('shows coverage and basis without treating configuration as coverage', () => {
++    const data = freshnessBody({ quotePolicyMode: 'BOUNDED_RISK_CONFIGURED', policyVersion: 'synthetic-v1', ageBasis: 'RISK_TIME' }).data;
++    render(<DhanFreshnessPanel status={data as never} failure={null} />);
++    expect(screen.getByTestId('dhan-freshness-policy-mode').textContent).toBe('BOUNDED_RISK_CONFIGURED');
++    expect(screen.getByTestId('dhan-freshness-policy-version').textContent).toBe('synthetic-v1');
++    expect(screen.getByTestId('dhan-freshness-policy-assessment').textContent).toBe('not assessed');
++    expect(screen.getByTestId('dhan-freshness-age-basis').textContent).toBe('RISK_TIME');
++  });
++  it('reports absence without claiming disabled policy', () => {
++    render(<DhanFreshnessPanel status={freshnessBody().data as never} failure={null} />);
++    expect(screen.getByTestId('dhan-freshness-policy-mode').textContent).toBe('not reported');
++    expect(screen.getByTestId('dhan-freshness-policy-assessment').textContent).toBe('not assessed');
++  });
++});
+--- /dev/null
++++ b/frontend/server/market-data/quotePolicyCompatibility.test.ts
+@@ -0,0 +1,50 @@
++/** Synthetic-only policy compatibility test; fake fetch, no services or credentials. */
++import { describe, it, expect } from 'vitest';
++import { validateDhanFreshnessStatus } from 'iips-production-market-data/dhan-server';
++import { readIpdFreshnessStatus } from './dhanMarketDataTransport';
++import { projectIpdFreshnessStatus } from './dhanFreshnessRoutes';
++import { syntheticFreshnessStatus, syntheticQuoteEnvelope } from './dhanSyntheticFixtures';
++import { consumeQuote } from './quoteConsumptionBoundary';
++
++const cfg={baseUrl:'http://127.0.0.1:8791',token:'synthetic-token',timeoutMs:1000,configured:true};
++const query={domain:'D01_QUOTES' as const,companyId:'SYNTH',exchangeSegment:'NSE_EQ' as const,securityId:'ISIN:INE000SYNTH1:EQ'};
++const common={...syntheticFreshnessStatus({calendarMode:'SESSION_CALENDAR_CONFIGURED',calendarAssessment:'COVERED'}),ageBasis:'RISK_TIME',sessionState:'OPEN',calendarVersion:'synthetic',quotePolicyMode:'BOUNDED_RISK_CONFIGURED',policyContractVersion:1,policyVersion:'synthetic-policy',policyAssessment:'COVERED'};
++const fake=(obj:unknown):typeof fetch=>async()=>new Response(JSON.stringify(obj),{status:200,headers:{'content-type':'application/json'}});
++
++describe('synthetic enabled quote policy at IRR transport and projection',()=>{
++ it('accepts risk time and retains policy evidence',async()=>{
++   expect(validateDhanFreshnessStatus(common)).not.toBeNull();
++   const result=await readIpdFreshnessStatus(cfg,query,fake(common));
++   expect(result.ok).toBe(true); if(!result.ok) throw new Error(result.code);
++   const view=projectIpdFreshnessStatus(result.status);
++   expect(view.ageBasis).toBe('RISK_TIME');expect(view.quotePolicyMode).toBe('BOUNDED_RISK_CONFIGURED');
++   expect(view.policyVersion).toBe('synthetic-policy');expect(view.policyAssessment).toBe('COVERED');
++ });
++ it('retains the blocked reason and never treats it as usable',async()=>{
++   const blocked={...common,ageBasis:undefined,verdict:'UNAVAILABLE',cacheState:'UNAVAILABLE',suppressExecution:true,eligibleForUse:false,policyAssessment:'UNAVAILABLE',policyIssue:'CAS_TIMESTAMP_BLOCKED'};
++   const result=await readIpdFreshnessStatus(cfg,query,fake(blocked));
++   expect(result.ok).toBe(true); if(!result.ok) throw new Error(result.code);
++   const view=projectIpdFreshnessStatus(result.status);
++   expect(view.policyIssue).toBe('CAS_TIMESTAMP_BLOCKED'); expect(view.suppressExecution).toBe(true);expect(view.freshness).toBe('UNAVAILABLE');
++ });
++ it('does not invent policy mode for legacy status',async()=>{
++   const result=await readIpdFreshnessStatus(cfg,query,fake(syntheticFreshnessStatus()));
++   expect(result.ok).toBe(true); if(!result.ok) throw new Error(result.code);
++   expect(projectIpdFreshnessStatus(result.status).quotePolicyMode).toBeUndefined();
++ });
++ it('preserves risk freshness in the actual IRR quote workflow',async()=>{
++   const fetchImpl:typeof fetch=async(input)=>{
++     const path=new URL(String(input)).pathname;
++     const body=path==='/v1/quotes' ? {ok:true,envelope:syntheticQuoteEnvelope({companyId:'SYNTH'}),freshness:'CURRENT'} : path==='/v1/freshness' ? common : {error:{code:'NOT_FOUND',message:'synthetic'}};
++     return new Response(JSON.stringify(body),{status:path==='/v1/quotes' || path==='/v1/freshness' ? 200 : 404,headers:{'content-type':'application/json'}});
++   };
++   const entry=await consumeQuote({companyId:'SYNTH',securityId:'ISIN:INE002A01018:EQ',exchangeSegment:'NSE_EQ'},{transport:{ok:true,config:cfg},fetchImpl});
++   expect(entry?.outcome).toBe('CURRENT');expect(entry?.freshnessStatusFailure).toBeNull();
++   expect(entry?.freshnessStatus?.policyAssessment).toBe('COVERED');expect(entry?.freshnessStatus?.ageBasis).toBe('RISK_TIME');
++ });
++ it('rejects inconsistent policy status',async()=>{
++   const result=await readIpdFreshnessStatus(cfg,query,fake({...common,policyAssessment:'UNAVAILABLE',policyIssue:'CAS_TIMESTAMP_BLOCKED'}));
++   expect(result.ok).toBe(false); if(result.ok) throw new Error('bad status accepted');
++   expect(result.code).toBe('MALFORMED_RESPONSE');
++ });
++});
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -36,5 +36,5 @@
+     "iips-broker-import": "github:ramkivs/iips-production-market-data#12a3d625d0ad603cb0bd9cea46bae314942ee40f",
+     "iips-np04-governed-persistence": "github:ramkivs/iips-production-market-data#2e11fa3b689d1a3674a5e4ba1f1de9a559e20494",
+-    "iips-production-market-data": "github:ramkivs/iips-production-market-data#97c8194b61a4afd27f54fcdc8ada198ca0891e83",
++    "iips-production-market-data": "github:ramkivs/iips-production-market-data#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30",
+     "react": "^18.3.1",
+     "react-dom": "^18.3.1",
