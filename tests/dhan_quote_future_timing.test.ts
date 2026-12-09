@@ -172,13 +172,22 @@ for (const traced of [false, true]) {
   });
 }
 
-test('real scheduler performs a bounded wait against the actual wall clock', async () => {
+test('real scheduler accepts only after the clock catches up, otherwise fails closed', async () => {
   const receipt = new Date(); const startMono = performance.now();
   const future = new Date(receipt.getTime() + 40).toISOString();
-  const result = await deferredQuoteEvaluationTime(future, receipt.toISOString(), startMono, () => new Date(), defaultDhanQuoteTiming);
-  // A very late scheduler may legitimately fail closed under load.
-  if (result === null) assert.ok(performance.now() - startMono > 1_000);
-  else assert.ok(Date.parse(result) >= Date.parse(future));
+  let observedWall = receipt.getTime(), observedMono = startMono;
+  const result = await deferredQuoteEvaluationTime(future, receipt.toISOString(), startMono,
+    () => { const d = new Date(); observedWall = d.getTime(); return d; },
+    { sleep: defaultDhanQuoteTiming.sleep, monotonicNow: () => { observedMono = performance.now(); return observedMono; } });
+  if (result !== null) {
+    assert.ok(Date.parse(result) >= Date.parse(future));
+  } else {
+    // Node timers can wake early, or a loaded runner can cross the one-second
+    // deadline. Both must reject; do not make this test assume scheduler precision.
+    const wallElapsed = observedWall - receipt.getTime(), monoElapsed = observedMono - startMono;
+    assert.ok(observedWall < Date.parse(future) || wallElapsed < 0 || monoElapsed < 0 ||
+      wallElapsed > 1_000 || monoElapsed > 1_000 || Math.abs(wallElapsed - monoElapsed) > 50);
+  }
 });
 
 test('exact one-second future lead is eligible, while longer leads are not', async () => {
