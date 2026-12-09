@@ -1,0 +1,279 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-VALIDATION",
+  "generatedAtUtc": "2026-12-08T20:43:52.763Z",
+  "observationPath": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\r2v-thyrocare-short-ae43a5f1f421425297d89b876c78e1b6\\observation.json",
+  "observationId": "W17-R2V-SHORT-381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+  "repositoryHead": "e253062de6350baf847920f84ed631ee3bc520e7",
+  "interval": "1D",
+  "classification": "SUCCESS",
+  "semanticStatus": "PASS",
+  "semanticFailures": [],
+  "overallStatus": "PASS",
+  "consistentWithClassification": true,
+  "wireValidation": {
+    "verdict": "PASS",
+    "pass": 23,
+    "fail": 0,
+    "blocked": 0
+  },
+  "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+  "rawVendorEvidence": {
+    "available": true,
+    "captureRoot": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\r2v-thyrocare-short-ae43a5f1f421425297d89b876c78e1b6",
+    "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+    "exchangeCount": 1,
+    "exchanges": [
+      {
+        "file": "raw-exchange-1.json",
+        "fileSha256": "fc4821666db5d4f4d3f5f4dd7593fac6fea522262c91126f29971987ab3446ad",
+        "exchangeSequence": 1,
+        "capturedAtUtc": "2026-12-08T20:43:50.965Z",
+        "outcome": "RESPONSE_RECEIVED",
+        "httpStatus": 200,
+        "requestBody": "{\"securityId\":\"17032\",\"exchangeSegment\":\"NSE_EQ\",\"instrument\":\"EQUITY\",\"expiryCode\":0,\"fromDate\":\"2025-11-27\",\"toDate\":\"2025-12-02\"}",
+        "requestBodySha256": "f172ab5b1911ca4e2507caa2edef72e5b3ae85b0deeabc490a6ec19b5192344f",
+        "responseBodySha256": "8ea087f6432b445bc1f337384912f6b5f27da484272c7356c18b525b797ebdae",
+        "responseBodyBytes": 200,
+        "parseableJson": true,
+        "redactedHeaderNames": [
+          "access-token",
+          "client-id"
+        ],
+        "digestVerification": {
+          "requestBodyMatches": true,
+          "responseBodyMatches": true,
+          "detail": "request verified, response verified"
+        },
+        "parseError": null
+      }
+    ],
+    "note": "captured bodies re-hash to their recorded digests"
+  },
+  "calendarAttribution": {
+    "status": "ATTRIBUTED",
+    "calendarPath": "H:\\IIPS\\iips-production-market-data\\calendars\\ipd-equity-2026.v2026-12-03.7.json",
+    "calendarVersion": "2026-12-03.7",
+    "coverage": {
+      "exchange": "NSE",
+      "segment": "NSE_EQ",
+      "startDate": "2026-11-01",
+      "endDate": "2026-12-04"
+    },
+    "dates": [
+      {
+        "date": "2025-11-27",
+        "attribution": "ATTRIBUTED_OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "DATED_REPORT_ARTIFACT",
+        "confirmsScheduledSession": true,
+        "confirmsTradedSession": true,
+        "reason": "explicit OPEN row for NSE on 2025-11-27"
+      },
+      {
+        "date": "2025-11-28",
+        "attribution": "ATTRIBUTED_OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "DATED_REPORT_ARTIFACT",
+        "confirmsScheduledSession": true,
+        "confirmsTradedSession": true,
+        "reason": "explicit OPEN row for NSE on 2025-11-28"
+      },
+      {
+        "date": "2025-11-29",
+        "attribution": "ATTRIBUTED_CLOSED",
+        "reason": "explicit CLOSED row for NSE on 2025-11-29"
+      },
+      {
+        "date": "2025-11-30",
+        "attribution": "ATTRIBUTED_CLOSED",
+        "reason": "explicit CLOSED row for NSE on 2025-11-30"
+      },
+      {
+        "date": "2025-12-01",
+        "attribution": "ATTRIBUTED_OPEN",
+        "dayKind": "ORDINARY_TRADING_DAY",
+        "evidenceGrade": "DATED_REPORT_ARTIFACT",
+        "confirmsScheduledSession": true,
+        "confirmsTradedSession": true,
+        "reason": "explicit OPEN row for NSE on 2025-12-01"
+      }
+    ],
+    "confirmsScheduledSessions": true,
+    "confirmsTradedSessions": false,
+    "claimsTradingSessionCompleteness": false
+  },
+  "qualification": {
+    "vendorStatus": "NOT_VENDOR_QUALIFIED",
+    "note": "Wire validation and calendar attribution are independent axes. A wire-level PASS does not qualify W-17 on its own, and attributable dates do not convert a failed or unobserved wire path into a qualified one. Qualification requires both an observed, contract-conforming response AND dates attributable to explicit calendar rows that are confirmed as traded sessions."
+  },
+  "summary": {
+    "total": 25,
+    "pass": 23,
+    "fail": 0,
+    "blocked": 0,
+    "info": 2,
+    "verdict": "PASS"
+  },
+  "checks": [
+    {
+      "id": "VL-OUT-01",
+      "title": "Observation executed against the daemon",
+      "status": "PASS",
+      "detail": "requestsIssued=1"
+    },
+    {
+      "id": "VL-OUT-02",
+      "title": "Daemon HTTP status recorded",
+      "status": "PASS",
+      "detail": "httpStatus=200 durationMs=n/a"
+    },
+    {
+      "id": "VL-OUT-03",
+      "title": "Response body retained with a digest and byte length",
+      "status": "PASS",
+      "detail": "bytes=4290 bodySha256=11f2e1fdf4737c50… recomputedCanonicalSha256=11f2e1fdf4737c50…"
+    },
+    {
+      "id": "VL-WIRE-01",
+      "title": "Outbound daemon-bound body captured and parseable",
+      "status": "PASS",
+      "detail": "{\"companyId\":\"EQ_THYROCARE_IN\",\"exchangeSegment\":\"NSE_EQ\",\"isin\":\"INE594H01019\",\"interval\":\"1D\",\"fromDate\":\"2025-11-27\",\"toDate\":\"2025-12-01\",\"forceRefresh\":true}"
+    },
+    {
+      "id": "VL-WIRE-02",
+      "title": "Sent identity equals the identity recorded in the observation",
+      "status": "PASS",
+      "detail": "companyId=EQ_THYROCARE_IN exchangeSegment=NSE_EQ isin=INE594H01019"
+    },
+    {
+      "id": "VL-WIRE-03",
+      "title": "Daemon-bound window matches the observation request",
+      "status": "PASS",
+      "detail": "daemon-bound fromDate=2025-11-27 toDate=2025-12-01 (caller-inclusive); recorded request 2025-11-27..2025-12-01; vendor-exclusive=2025-12-02"
+    },
+    {
+      "id": "VL-WIRE-04",
+      "title": "Requested interval is the authorized interval",
+      "status": "PASS",
+      "detail": "interval=1D"
+    },
+    {
+      "id": "VL-STR-00",
+      "title": "Result envelope is structurally a valid D02 result",
+      "status": "PASS",
+      "detail": "result.candles is an array, returnedCandleCount is an integer, coverageClaim is a string"
+    },
+    {
+      "id": "VL-STR-01",
+      "title": "Result envelope carries the D02 contract",
+      "status": "PASS",
+      "detail": "returnedCandleCount=3 coverageClaim=ACCESS_PENDING_UNVERIFIED"
+    },
+    {
+      "id": "VL-STR-02",
+      "title": "Returned date range stays inside the requested range",
+      "status": "PASS",
+      "detail": "3 candle(s) in Asia/Kolkata: 2025-11-27 … 2025-12-01 (requested 2025-11-27..2025-12-01)"
+    },
+    {
+      "id": "VL-STR-03",
+      "title": "Every candle carries the requested interval",
+      "status": "PASS",
+      "detail": "expected canonical '1d'"
+    },
+    {
+      "id": "VL-STR-04",
+      "title": "Candles are strictly increasing with no duplicate start",
+      "status": "PASS",
+      "detail": "3 start instant(s) checked"
+    },
+    {
+      "id": "VL-STR-05",
+      "title": "OHLCV fields present, finite and internally consistent",
+      "status": "PASS",
+      "detail": "high >= max(open,close), low <= min(open,close), high >= low, volume >= 0"
+    },
+    {
+      "id": "VL-STR-06",
+      "title": "Non-negative prices",
+      "status": "PASS",
+      "detail": "open/high/low/close all >= 0"
+    },
+    {
+      "id": "VL-STR-07",
+      "title": "Provenance content digest is recomputable from the retained candles",
+      "status": "PASS",
+      "detail": "sha256:9e7134c0c8c195bd23b3cb637fef809d51359962b8857c6dafdd32472ad91022"
+    },
+    {
+      "id": "VL-STR-08",
+      "title": "Completeness stated as returned count, not session coverage",
+      "status": "INFO",
+      "detail": "3 candle(s) returned for a 3-calendar-date request. This is a response size, NOT evidence that every trading session in the range was delivered."
+    },
+    {
+      "id": "VL-RAW-01",
+      "title": "Raw vendor exchange recoverable and digest-verified",
+      "status": "PASS",
+      "detail": "1 exchange(s) joined by 381ea50b-4eb1-4d3b-a91f-5d4f1d793309; e1=HTTP 200; digests match"
+    },
+    {
+      "id": "VL-RAW-02",
+      "title": "Captured vendor status agrees with the daemon-reported vendor status",
+      "status": "PASS",
+      "detail": "capture HTTP 200 vs daemon-reported 200"
+    },
+    {
+      "id": "VL-RAW-03",
+      "title": "Captured exchange carries no credential values",
+      "status": "PASS",
+      "detail": "credential headers present but redacted: access-token, client-id"
+    },
+    {
+      "id": "VL-CAL-01",
+      "title": "Every requested date attributed from explicit calendar rows",
+      "status": "PASS",
+      "detail": "all 5 requested date(s) attributed to explicit NSE rows (2025-11-27..2025-12-01; coverage to 2026-12-04)"
+    },
+    {
+      "id": "VL-CAL-03",
+      "title": "Attribution window is the complete inclusive caller range",
+      "status": "PASS",
+      "detail": "5 date(s) enumerated from 2025-11-27..2025-12-01 inclusive: 2025-11-27, 2025-11-28, 2025-11-29, 2025-11-30, 2025-12-01"
+    },
+    {
+      "id": "VL-CAL-04",
+      "title": "Requested, returned and attributable dates are reported separately",
+      "status": "INFO",
+      "detail": "requested 5 (2025-11-27, 2025-11-28, 2025-11-29, 2025-11-30, 2025-12-01); returned 3 (2025-11-27, 2025-11-28, 2025-12-01); returned within window 3; requested but not returned: 2025-11-29, 2025-11-30"
+    },
+    {
+      "id": "VL-CAL-02",
+      "title": "Calendar attribution is reported separately from vendor wire validity",
+      "status": "PASS",
+      "detail": "A wire pass does not make a date attributable, and an attributable date does not make the vendor response valid. Neither establishes trading-session completeness of the returned series."
+    },
+    {
+      "id": "VL-CAL-05",
+      "title": "Forward-session dates flagged as not yet re-confirmed",
+      "status": "PASS",
+      "detail": "no requested date relies on a forward-session grade"
+    },
+    {
+      "id": "VL-SEM-01",
+      "title": "Wire classification is not presented as a data-quality verdict",
+      "status": "PASS",
+      "detail": "classification=SUCCESS (what the wire did) / semanticStatus=PASS (whether the returned values survived validation)"
+    }
+  ],
+  "revalidationProvenance": {
+    "tool": "w17-validate.mjs",
+    "mode": "OFFLINE_VALIDATION",
+    "vendorRequestIssued": false,
+    "observationPath": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\r2v-thyrocare-short-ae43a5f1f421425297d89b876c78e1b6\\observation.json",
+    "observationSha256": "c1fee57a1c8a3b603512ac41040fbf61daa7bbbbbf8642c972001bdf98466282",
+    "rawCaptureDir": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\r2v-thyrocare-short-ae43a5f1f421425297d89b876c78e1b6",
+    "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309"
+  }
+}

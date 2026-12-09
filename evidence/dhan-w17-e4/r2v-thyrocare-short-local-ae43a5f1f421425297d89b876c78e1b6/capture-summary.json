@@ -1,0 +1,33 @@
+{
+  "recordId": "W17-R2V-SHORT-CAPTURE",
+  "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+  "outcome": "CAPTURE_EVIDENCE_RETAINED",
+  "vendorQualification": "NOT_VENDOR_QUALIFIED",
+  "r2v": "OPEN",
+  "r2i": "OPEN",
+  "rawChain": {
+    "ok": true,
+    "errors": [],
+    "count": 1,
+    "copied": 1,
+    "copyFailed": false,
+    "rawReadFailed": false,
+    "files": [
+      {
+        "sourceFile": "raw-exchange-381ea50b-4eb1-4d3b-a91f-5d4f1d793309-e1.json",
+        "sourceFileSha256": "fc4821666db5d4f4d3f5f4dd7593fac6fea522262c91126f29971987ab3446ad",
+        "copyFile": "raw-exchange-1.json",
+        "copySha256": "fc4821666db5d4f4d3f5f4dd7593fac6fea522262c91126f29971987ab3446ad"
+      }
+    ]
+  },
+  "scopeOk": true,
+  "digestOk": true,
+  "independentDigest": "sha256:9e7134c0c8c195bd23b3cb637fef809d51359962b8857c6dafdd32472ad91022",
+  "rawProjectionOk": true,
+  "offlineValidationStatus": "PASS",
+  "localRequestAttempts": 1,
+  "scriptRetries": 0,
+  "upstreamRetryNote": "Daemon may issue a bounded 401/403 retry; matching exchanges are retained individually.",
+  "limitations": "No vendor adjustment basis, complete applicable action history, source provenance, loaded daemon code/calendar or qualification established."
+}

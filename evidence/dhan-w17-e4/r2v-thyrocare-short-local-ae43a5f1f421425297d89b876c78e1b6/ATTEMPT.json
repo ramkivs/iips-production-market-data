@@ -1,0 +1,27 @@
+{
+  "recordId": "W17-R2V-SHORT-ATTEMPT",
+  "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+  "createdAtUtc": "2026-12-08T20:43:45.714Z",
+  "localRequestMayBeAttempted": true,
+  "request": {
+    "companyId": "EQ_THYROCARE_IN",
+    "exchangeSegment": "NSE_EQ",
+    "isin": "INE594H01019",
+    "interval": "1D",
+    "fromDate": "2025-11-27",
+    "toDate": "2025-12-01",
+    "forceRefresh": true
+  },
+  "evidence": {
+    "candidateSha256": "c2122f9cb403f95bf677b14cfa67476a91ee2f326045a0ed811712724e3be466",
+    "p7ManifestSha256": "69a918f78791114e8fb036ddfd2a2005facdddf785a7496bc28f541fd4964769",
+    "targetIdentitySha256": "05649ddb90f86ee35526d2668a7c2263166d1fee46a39ede10a4ea8d2e572210",
+    "zipSha256": [
+      "50cbae105af994e5e386bc0fe2f2b7e49a49edfe0cca582818fea37076923015",
+      "08a8a50ed9e38ae1ef10c4f6512f05a7127c71b3c22f5215302b8bc80b53e32d",
+      "da33465392856db9ceb4bc64f58212e19c4c2b6cc26118f3511676dae008b79f"
+    ],
+    "note": "Disk artifacts only; not proof of daemon-loaded code, mapping, calendar or capture configuration."
+  },
+  "vendorQualification": "NOT_VENDOR_QUALIFIED"
+}

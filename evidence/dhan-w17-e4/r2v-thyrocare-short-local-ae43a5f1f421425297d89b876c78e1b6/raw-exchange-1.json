@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-HTTP-RAW-EXCHANGE",
+  "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+  "exchangeSequence": 1,
+  "capturedAtUtc": "2026-12-08T20:43:50.965Z",
+  "outcome": "RESPONSE_RECEIVED",
+  "vendorStatus": "NOT_VENDOR_QUALIFIED",
+  "request": {
+    "method": "POST",
+    "pathSuffix": "/charts/historical",
+    "url": "https://api.dhan.co/v2/charts/historical",
+    "headers": [
+      {
+        "name": "Content-Type",
+        "value": "application/json"
+      },
+      {
+        "name": "Accept",
+        "value": "application/json"
+      },
+      {
+        "name": "access-token",
+        "value": "[REDACTED]"
+      },
+      {
+        "name": "client-id",
+        "value": "[REDACTED]"
+      }
+    ],
+    "redactedHeaderNames": [
+      "access-token",
+      "client-id"
+    ],
+    "body": "{\"securityId\":\"17032\",\"exchangeSegment\":\"NSE_EQ\",\"instrument\":\"EQUITY\",\"expiryCode\":0,\"fromDate\":\"2025-11-27\",\"toDate\":\"2025-12-02\"}",
+    "bodyBytes": 132,
+    "bodySha256": "f172ab5b1911ca4e2507caa2edef72e5b3ae85b0deeabc490a6ec19b5192344f",
+    "sentAtUtc": "2026-12-08T20:43:50.756Z",
+    "sentAtEpochMs": 1796762630756
+  },
+  "response": {
+    "receivedAtUtc": "2026-12-08T20:43:50.965Z",
+    "receivedAtEpochMs": 1796762630965,
+    "latencyMs": 209,
+    "httpStatus": 200,
+    "bodyText": "{\"open\":[500.13,510.0,489.0],\"high\":[502.26,518.6,492.0],\"low\":[490.0,482.0,482.5],\"close\":[491.7,495.7,485.0],\"volume\":[190639.0,1099016.0,292805.0],\"timestamp\":[1.7641818E9,1.7642682E9,1.7645274E9]}",
+    "bodyBytes": 200,
+    "bodySha256": "8ea087f6432b445bc1f337384912f6b5f27da484272c7356c18b525b797ebdae",
+    "parseableJson": true
+  },
+  "transportFailure": null
+}

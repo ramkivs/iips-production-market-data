@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "recordId": "DHAN-W17-E4-OBSERVATION",
+  "observationId": "W17-R2V-SHORT-381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+  "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+  "generatedAtUtc": "2026-12-08T20:43:51.012Z",
+  "repositoryHead": "e253062de6350baf847920f84ed631ee3bc520e7",
+  "vendorStatus": "NOT_VENDOR_QUALIFIED",
+  "invocation": {
+    "route": "POST /v1/historical",
+    "daemonBaseUrl": "http://127.0.0.1:8791",
+    "interval": "1D",
+    "authorizationFlag": "--execute --authorize-short-window",
+    "requestsIssued": 1,
+    "retried": false
+  },
+  "request": {
+    "identity": {
+      "companyId": "EQ_THYROCARE_IN",
+      "exchangeSegment": "NSE_EQ",
+      "isin": "INE594H01019",
+      "dhanSecurityId": "17032"
+    },
+    "daemonBoundBody": "{\"companyId\":\"EQ_THYROCARE_IN\",\"exchangeSegment\":\"NSE_EQ\",\"isin\":\"INE594H01019\",\"interval\":\"1D\",\"fromDate\":\"2025-11-27\",\"toDate\":\"2025-12-01\",\"forceRefresh\":true}",
+    "daemonBoundBodySha256": "f931a080a5820994c218220704b7b1b13670bdac7853874118525f129ac260ad",
+    "callerFromDate": "2025-11-27",
+    "callerToDate": "2025-12-01",
+    "vendorExclusiveToDate": "2025-12-02"
+  },
+  "response": {
+    "httpStatus": 200,
+    "contentType": "application/json",
+    "durationMs": null,
+    "headersReceivedAtUtc": "2026-12-08T20:43:51.007Z",
+    "receivedAtUtc": "2026-12-08T20:43:51.012Z",
+    "body": {
+      "ok": true,
+      "result": {
+        "candles": [
+          {
+            "companyId": "EQ_THYROCARE_IN",
+            "symbol": "THYROCARE TECH LTD",
+            "interval": "1d",
+            "candleStart": "2025-11-26T18:30:00.000Z",
+            "candleEnd": "2025-11-27T18:30:00.000Z",
+            "open": 500.13,
+            "high": 502.26,
+            "low": 490,
+            "close": 491.7,
+            "volume": 190639,
+            "isAdjusted": false
+          },
+          {
+            "companyId": "EQ_THYROCARE_IN",
+            "symbol": "THYROCARE TECH LTD",
+            "interval": "1d",
+            "candleStart": "2025-11-27T18:30:00.000Z",
+            "candleEnd": "2025-11-28T18:30:00.000Z",
+            "open": 510,
+            "high": 518.6,
+            "low": 482,
+            "close": 495.7,
+            "volume": 1099016,
+            "isAdjusted": false
+          },
+          {
+            "companyId": "EQ_THYROCARE_IN",
+            "symbol": "THYROCARE TECH LTD",
+            "interval": "1d",
+            "candleStart": "2025-11-30T18:30:00.000Z",
+            "candleEnd": "2025-12-01T18:30:00.000Z",
+            "open": 489,
+            "high": 492,
+            "low": 482.5,
+            "close": 485,
+            "volume": 292805,
+            "isAdjusted": false
+          }
+        ],
+        "requestedFromDate": "2025-11-27",
+        "requestedToDate": "2025-12-01",
+        "returnedCandleCount": 3,
+        "coverageClaim": "ACCESS_PENDING_UNVERIFIED",
+        "provenance": {
+          "domain": "D02_OHLCV",
+          "observationScope": {
+            "companyId": "EQ_THYROCARE_IN",
+            "exchangeSegment": "NSE_EQ",
+            "isin": "INE594H01019",
+            "interval": "1d"
+          },
+          "retrievalTimestamp": "2026-12-08T20:43:50.971Z",
+          "providerResponseTimestamp": null,
+          "timestamps": {
+            "marketTimestamp": "2025-11-30T18:30:00.000Z",
+            "marketTimestampDerivation": "SOURCE_DECLARED_CANDLE_PERIOD_START",
+            "providerResponseTimestamp": null,
+            "retrievalTimestamp": "2026-12-08T20:43:50.971Z",
+            "cacheTimestamp": null,
+            "evidence": {
+              "marketTimestamp": "DECLARED",
+              "providerResponseTimestamp": "NOT_DECLARED",
+              "retrievalTimestamp": "DECLARED",
+              "cacheTimestamp": "NOT_AVAILABLE"
+            }
+          },
+          "revision": {
+            "state": "BASELINE",
+            "contentDigest": "sha256:9e7134c0c8c195bd23b3cb637fef809d51359962b8857c6dafdd32472ad91022",
+            "priorContentDigest": null
+          },
+          "servedFromCache": false,
+          "isAdjusted": false,
+          "coverageClaim": "ACCESS_PENDING_UNVERIFIED"
+        },
+        "dailyFreshness": [
+          {
+            "ageSeconds": null,
+            "quality": "UNAVAILABLE",
+            "nominalThresholdSeconds": 86400,
+            "staleConcessionActive": false,
+            "suppressExecution": true,
+            "basis": "COMPLETED_TRADING_DAYS",
+            "calendarIssue": "MISSING_COVERAGE",
+            "calendarVersion": "2026-12-03.7"
+          },
+          {
+            "ageSeconds": null,
+            "quality": "UNAVAILABLE",
+            "nominalThresholdSeconds": 86400,
+            "staleConcessionActive": false,
+            "suppressExecution": true,
+            "basis": "COMPLETED_TRADING_DAYS",
+            "calendarIssue": "MISSING_COVERAGE",
+            "calendarVersion": "2026-12-03.7"
+          },
+          {
+            "ageSeconds": null,
+            "quality": "UNAVAILABLE",
+            "nominalThresholdSeconds": 86400,
+            "staleConcessionActive": false,
+            "suppressExecution": true,
+            "basis": "COMPLETED_TRADING_DAYS",
+            "calendarIssue": "MISSING_COVERAGE",
+            "calendarVersion": "2026-12-03.7"
+          }
+        ],
+        "dailyCompleteness": {
+          "requestedFromDate": "2025-11-27",
+          "requestedToDate": "2025-12-01",
+          "calendarVersion": "2026-12-03.7",
+          "exchange": "NSE",
+          "calendarCoversWindow": true,
+          "expectedSessionCount": 3,
+          "returnedCandleCount": 3,
+          "missingDates": [],
+          "duplicateDates": [],
+          "unexpectedDates": [],
+          "unresolvedDates": [],
+          "malformedTimestamps": [],
+          "complete": true,
+          "findings": [
+            {
+              "date": "2025-11-27",
+              "presence": "PRESENT",
+              "calendarCovered": true,
+              "calendarStatus": "OPEN"
+            },
+            {
+              "date": "2025-11-28",
+              "presence": "PRESENT",
+              "calendarCovered": true,
+              "calendarStatus": "OPEN"
+            },
+            {
+              "date": "2025-11-29",
+              "presence": "PRESENT",
+              "calendarCovered": true,
+              "calendarStatus": "CLOSED",
+              "absenceExplained": "WEEKEND_OR_HOLIDAY"
+            },
+            {
+              "date": "2025-11-30",
+              "presence": "PRESENT",
+              "calendarCovered": true,
+              "calendarStatus": "CLOSED",
+              "absenceExplained": "WEEKEND_OR_HOLIDAY"
+            },
+            {
+              "date": "2025-12-01",
+              "presence": "PRESENT",
+              "calendarCovered": true,
+              "calendarStatus": "OPEN"
+            }
+          ],
+          "basis": "COMPLETE_FOR_REQUESTED_WINDOW"
+        },
+        "latestCompletedSession": {
+          "asOfDate": "2026-12-09",
+          "latestCompletedSessionDate": "2026-12-04",
+          "barPresent": false,
+          "outcome": "LATEST_BAR_OVERDUE",
+          "calendarVersion": "2026-12-03.7"
+        },
+        "dailyPublication": [
+          {
+            "date": "2025-11-27",
+            "publicationToleranceSeconds": 21600,
+            "derivation": "EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE",
+            "vendorPublicationInstantDeclared": false,
+            "state": "PUBLISHED",
+            "secondsSinceSessionClose": 32523230.971
+          },
+          {
+            "date": "2025-11-28",
+            "publicationToleranceSeconds": 21600,
+            "derivation": "EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE",
+            "vendorPublicationInstantDeclared": false,
+            "state": "PUBLISHED",
+            "secondsSinceSessionClose": 32436830.971
+          },
+          {
+            "date": "2025-12-01",
+            "publicationToleranceSeconds": 21600,
+            "derivation": "EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE",
+            "vendorPublicationInstantDeclared": false,
+            "state": "PUBLISHED",
+            "secondsSinceSessionClose": 32177630.971
+          }
+        ],
+        "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309"
+      }
+    },
+    "bodyText": "{\"ok\":true,\"result\":{\"candles\":[{\"companyId\":\"EQ_THYROCARE_IN\",\"symbol\":\"THYROCARE TECH LTD\",\"interval\":\"1d\",\"candleStart\":\"2025-11-26T18:30:00.000Z\",\"candleEnd\":\"2025-11-27T18:30:00.000Z\",\"open\":500.13,\"high\":502.26,\"low\":490,\"close\":491.7,\"volume\":190639,\"isAdjusted\":false},{\"companyId\":\"EQ_THYROCARE_IN\",\"symbol\":\"THYROCARE TECH LTD\",\"interval\":\"1d\",\"candleStart\":\"2025-11-27T18:30:00.000Z\",\"candleEnd\":\"2025-11-28T18:30:00.000Z\",\"open\":510,\"high\":518.6,\"low\":482,\"close\":495.7,\"volume\":1099016,\"isAdjusted\":false},{\"companyId\":\"EQ_THYROCARE_IN\",\"symbol\":\"THYROCARE TECH LTD\",\"interval\":\"1d\",\"candleStart\":\"2025-11-30T18:30:00.000Z\",\"candleEnd\":\"2025-12-01T18:30:00.000Z\",\"open\":489,\"high\":492,\"low\":482.5,\"close\":485,\"volume\":292805,\"isAdjusted\":false}],\"requestedFromDate\":\"2025-11-27\",\"requestedToDate\":\"2025-12-01\",\"returnedCandleCount\":3,\"coverageClaim\":\"ACCESS_PENDING_UNVERIFIED\",\"provenance\":{\"domain\":\"D02_OHLCV\",\"observationScope\":{\"companyId\":\"EQ_THYROCARE_IN\",\"exchangeSegment\":\"NSE_EQ\",\"isin\":\"INE594H01019\",\"interval\":\"1d\"},\"retrievalTimestamp\":\"2026-12-08T20:43:50.971Z\",\"providerResponseTimestamp\":null,\"timestamps\":{\"marketTimestamp\":\"2025-11-30T18:30:00.000Z\",\"marketTimestampDerivation\":\"SOURCE_DECLARED_CANDLE_PERIOD_START\",\"providerResponseTimestamp\":null,\"retrievalTimestamp\":\"2026-12-08T20:43:50.971Z\",\"cacheTimestamp\":null,\"evidence\":{\"marketTimestamp\":\"DECLARED\",\"providerResponseTimestamp\":\"NOT_DECLARED\",\"retrievalTimestamp\":\"DECLARED\",\"cacheTimestamp\":\"NOT_AVAILABLE\"}},\"revision\":{\"state\":\"BASELINE\",\"contentDigest\":\"sha256:9e7134c0c8c195bd23b3cb637fef809d51359962b8857c6dafdd32472ad91022\",\"priorContentDigest\":null},\"servedFromCache\":false,\"isAdjusted\":false,\"coverageClaim\":\"ACCESS_PENDING_UNVERIFIED\"},\"dailyFreshness\":[{\"ageSeconds\":null,\"quality\":\"UNAVAILABLE\",\"nominalThresholdSeconds\":86400,\"staleConcessionActive\":false,\"suppressExecution\":true,\"basis\":\"COMPLETED_TRADING_DAYS\",\"calendarIssue\":\"MISSING_COVERAGE\",\"calendarVersion\":\"2026-12-03.7\"},{\"ageSeconds\":null,\"quality\":\"UNAVAILABLE\",\"nominalThresholdSeconds\":86400,\"staleConcessionActive\":false,\"suppressExecution\":true,\"basis\":\"COMPLETED_TRADING_DAYS\",\"calendarIssue\":\"MISSING_COVERAGE\",\"calendarVersion\":\"2026-12-03.7\"},{\"ageSeconds\":null,\"quality\":\"UNAVAILABLE\",\"nominalThresholdSeconds\":86400,\"staleConcessionActive\":false,\"suppressExecution\":true,\"basis\":\"COMPLETED_TRADING_DAYS\",\"calendarIssue\":\"MISSING_COVERAGE\",\"calendarVersion\":\"2026-12-03.7\"}],\"dailyCompleteness\":{\"requestedFromDate\":\"2025-11-27\",\"requestedToDate\":\"2025-12-01\",\"calendarVersion\":\"2026-12-03.7\",\"exchange\":\"NSE\",\"calendarCoversWindow\":true,\"expectedSessionCount\":3,\"returnedCandleCount\":3,\"missingDates\":[],\"duplicateDates\":[],\"unexpectedDates\":[],\"unresolvedDates\":[],\"malformedTimestamps\":[],\"complete\":true,\"findings\":[{\"date\":\"2025-11-27\",\"presence\":\"PRESENT\",\"calendarCovered\":true,\"calendarStatus\":\"OPEN\"},{\"date\":\"2025-11-28\",\"presence\":\"PRESENT\",\"calendarCovered\":true,\"calendarStatus\":\"OPEN\"},{\"date\":\"2025-11-29\",\"presence\":\"PRESENT\",\"calendarCovered\":true,\"calendarStatus\":\"CLOSED\",\"absenceExplained\":\"WEEKEND_OR_HOLIDAY\"},{\"date\":\"2025-11-30\",\"presence\":\"PRESENT\",\"calendarCovered\":true,\"calendarStatus\":\"CLOSED\",\"absenceExplained\":\"WEEKEND_OR_HOLIDAY\"},{\"date\":\"2025-12-01\",\"presence\":\"PRESENT\",\"calendarCovered\":true,\"calendarStatus\":\"OPEN\"}],\"basis\":\"COMPLETE_FOR_REQUESTED_WINDOW\"},\"latestCompletedSession\":{\"asOfDate\":\"2026-12-09\",\"latestCompletedSessionDate\":\"2026-12-04\",\"barPresent\":false,\"outcome\":\"LATEST_BAR_OVERDUE\",\"calendarVersion\":\"2026-12-03.7\"},\"dailyPublication\":[{\"date\":\"2025-11-27\",\"publicationToleranceSeconds\":21600,\"derivation\":\"EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE\",\"vendorPublicationInstantDeclared\":false,\"state\":\"PUBLISHED\",\"secondsSinceSessionClose\":32523230.971},{\"date\":\"2025-11-28\",\"publicationToleranceSeconds\":21600,\"derivation\":\"EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE\",\"vendorPublicationInstantDeclared\":false,\"state\":\"PUBLISHED\",\"secondsSinceSessionClose\":32436830.971},{\"date\":\"2025-12-01\",\"publicationToleranceSeconds\":21600,\"derivation\":\"EXCHANGE_SESSION_CLOSE_PLUS_DECLARED_TOLERANCE\",\"vendorPublicationInstantDeclared\":false,\"state\":\"PUBLISHED\",\"secondsSinceSessionClose\":32177630.971}],\"correlationId\":\"381ea50b-4eb1-4d3b-a91f-5d4f1d793309\"}}",
+    "bodyBytes": 4290,
+    "bodySha256": "11f2e1fdf4737c50aff10950d714cdbff817a70bb332ec060ede2b73d0e7585f"
+  },
+  "outcome": {
+    "classification": "SUCCESS",
+    "ok": true,
+    "failureCode": null,
+    "failureMessage": null,
+    "loopbackFailureCode": null,
+    "vendorHttpStatus": 200
+  },
+  "rawVendorCapture": {
+    "available": true,
+    "captureRoot": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\r2v-thyrocare-short-ae43a5f1f421425297d89b876c78e1b6",
+    "correlationId": "381ea50b-4eb1-4d3b-a91f-5d4f1d793309",
+    "exchangeCount": 1,
+    "sourceCaptureRoot": "H:\\IIPS\\iips-production-market-data\\evidence\\dhan-w17-e4\\observations\\raw-exchanges",
+    "copyFailed": false,
+    "rawReadFailed": false,
+    "note": "All matched original files remain in the daemon capture directory."
+  },
+  "calendarAttribution": {
+    "status": "PENDING",
+    "note": "Offline validator uses a disk calendar, not daemon-loaded calendar proof."
+  }
+}
