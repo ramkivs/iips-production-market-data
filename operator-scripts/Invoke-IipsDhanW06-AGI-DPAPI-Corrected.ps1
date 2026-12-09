@@ -16,6 +16,8 @@ param(
   [string]$LogRoot='H:\IIPS\logs',
   [string]$EvidenceRoot='G:\IIPS-Evidence\Dhan-W06',
   [string]$CalendarPath='C:\iips-data\market-data\calendar\ipd-equity-2026.v2026-11-27.4.json',
+  [ValidateSet('INHERIT','DISABLED','ENABLED')][string]$QuoteRiskMode='INHERIT',
+  [string]$RiskPolicyPath='',
   [string]$CapturePath='H:\IIPS\runtime\dhan-d18-depth-capture\agi-depth.json',
   [string]$AsOf=(Get-Date).ToString('yyyy-MM-dd'),
   [string]$NodeExecutable='C:\Program Files\nodejs\node.exe',
@@ -35,6 +37,53 @@ $stage='initialization'
 $transportToken=$null
 $priorTransportToken=$null
 $operatorInjectedTransportToken=$false
+$calendarExplicit=$PSBoundParameters.ContainsKey('CalendarPath')
+$quoteRiskEnvApplied=$false
+$priorQuoteRiskPolicyPath=$null
+$priorTradingCalendarPath=$null
+
+# Temporarily configure only this wrapper's launch environment; restore on both exits.
+function Set-QuoteRiskLaunchEnvironment {
+  if ($QuoteRiskMode -eq 'INHERIT') { return }
+  $script:priorQuoteRiskPolicyPath = [Environment]::GetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH','Process')
+  $script:priorTradingCalendarPath = [Environment]::GetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH','Process')
+  $script:quoteRiskEnvApplied = $true
+  if ($QuoteRiskMode -eq 'ENABLED') {
+    [Environment]::SetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH',[IO.Path]::GetFullPath($CalendarPath),'Process')
+    [Environment]::SetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH',[IO.Path]::GetFullPath($RiskPolicyPath),'Process')
+  } else {
+    [Environment]::SetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH',$null,'Process')
+    if ($script:calendarExplicit) {
+      [Environment]::SetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH',[IO.Path]::GetFullPath($CalendarPath),'Process')
+    }
+  }
+}
+function Restore-QuoteRiskLaunchEnvironment {
+  if (-not $script:quoteRiskEnvApplied) { return }
+  [Environment]::SetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH',$script:priorQuoteRiskPolicyPath,'Process')
+  [Environment]::SetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH',$script:priorTradingCalendarPath,'Process')
+  $script:quoteRiskEnvApplied = $false
+}
+
+# Local GET only; never refreshes a quote or contacts the provider.
+function Assert-QuoteRiskLaunchStatus {
+  if ($QuoteRiskMode -eq 'INHERIT') { return }
+  $query='domain=D01_QUOTES&companyId=EQ_AGI_IN&exchangeSegment=NSE_EQ&securityId=ISIN%3AINE415A01038%3AEQ'
+  try {
+    $status=Invoke-RestMethod -Uri "http://127.0.0.1:8791/v1/freshness?$query" -Method Get -Headers @{Authorization="Bearer $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN"} -TimeoutSec 10 -ErrorAction Stop
+  } catch { throw 'Local freshness status could not be checked after startup; services may still be running.' }
+  $mode=$status.PSObject.Properties['quotePolicyMode']
+  $version=$status.PSObject.Properties['policyVersion']
+  $cache=$status.PSObject.Properties['cacheState']
+  if ($null -eq $mode -or $status.domain -ne 'D01_QUOTES') { throw 'Local freshness status lacks the expected quote-policy contract; services may still be running.' }
+  if ($QuoteRiskMode -eq 'ENABLED') {
+    if ($mode.Value -ne 'BOUNDED_RISK_CONFIGURED' -or $null -eq $version -or $version.Value -ne $script:verifiedQuotePolicyVersion) {
+      throw 'Local daemon policy mode or version did not match preflight; services may still be running.'
+    }
+  } elseif ($mode.Value -ne 'DISABLED') { throw 'Local daemon did not report policy disabled; services may still be running.' }
+  $state=if($null -eq $cache){'UNKNOWN'}else{[string]$cache.Value}
+  Record '09P' 'PASS' "Local freshness reports mode $($mode.Value), cache $state. This does not prove policy bytes or observation coverage."
+}
 
 function Restore-OperatorTransportTokenEnvironment {
   if ($script:operatorInjectedTransportToken) {
@@ -469,6 +518,40 @@ try {
   $calendarHash=(Get-FileHash $CalendarPath -Algorithm SHA256).Hash
   Record '04' 'PASS' "Calendar present; SHA-256 $calendarHash"
 
+  # Explicit opt-in is validated using this selected build before any service is stopped.
+  if ($QuoteRiskMode -eq 'ENABLED') {
+    if (-not $calendarExplicit -or [string]::IsNullOrWhiteSpace($RiskPolicyPath)) {
+      throw 'ENABLED requires an explicit -CalendarPath and -RiskPolicyPath; no services were stopped.'
+    }
+    Need $RiskPolicyPath 'Quote-risk policy'
+    $policyCheck=Join-Path $IPDRepoRoot 'scripts\check-local-quote-risk-policy.mjs'
+    Need $policyCheck 'Quote-risk policy preflight'
+    $preflightOutput = & $NodeExecutable $policyCheck $IPDRepoRoot $CalendarPath $RiskPolicyPath
+    if ($LASTEXITCODE -ne 0) { throw 'Quote-risk policy preflight failed; no services were stopped.' }
+    try { $preflight = ($preflightOutput -join "`n") | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw 'Quote-risk preflight output was invalid; no services were stopped.' }
+    if ($preflight.calendarSha256 -ine $calendarHash) { throw 'Calendar changed during preflight; no services were stopped.' }
+    $script:verifiedQuotePolicyVersion=[string]$preflight.policyVersion
+    Record '04P' 'PASS' "Policy and calendar structurally validated; policy SHA-256 $($preflight.policySha256); IST date $($preflight.todayIST); NSE calendar/policy $($preflight.coverage.NSE.calendar)/$($preflight.coverage.NSE.policy); BSE $($preflight.coverage.BSE.calendar)/$($preflight.coverage.BSE.policy). Source accuracy and retained-quote coverage not established."
+  } elseif (-not [string]::IsNullOrWhiteSpace($RiskPolicyPath)) {
+    throw '-RiskPolicyPath requires -QuoteRiskMode ENABLED; no services were stopped.'
+  } elseif ($QuoteRiskMode -eq 'INHERIT') {
+    Record '04P' 'READY' 'Quote-risk and calendar environment inherited as before; -CalendarPath alone does not configure the daemon.'
+  } else {
+    if ($calendarExplicit) {
+      $calendarCheck=Join-Path $IPDRepoRoot 'scripts\check-local-quote-risk-policy.mjs'
+      Need $calendarCheck 'Trading calendar preflight'
+      $calendarOutput=& $NodeExecutable $calendarCheck $IPDRepoRoot $CalendarPath
+      if ($LASTEXITCODE -ne 0) { throw 'Calendar preflight failed; no services were stopped.' }
+      try { $calendarPreflight=($calendarOutput -join "`n") | ConvertFrom-Json -ErrorAction Stop }
+      catch { throw 'Calendar preflight output was invalid; no services were stopped.' }
+      if ($calendarPreflight.calendarSha256 -ine $calendarHash) { throw 'Calendar changed during preflight; no services were stopped.' }
+      Record '04P' 'READY' "Policy disabled; selected calendar structurally valid. IST date $($calendarPreflight.todayIST); NSE $($calendarPreflight.coverage.NSE.calendar); BSE $($calendarPreflight.coverage.BSE.calendar). Source accuracy and retained-quote coverage not established."
+    } else {
+      Record '04P' 'READY' 'Policy will be disabled for this launch; the calendar is inherited from the caller.'
+    }
+  }
+
   Stage '05' 'Configure AGI depth-capture target'
   $captureDir=Split-Path -Parent $CapturePath
   if([IO.Path]::GetFullPath($CapturePath).StartsWith([IO.Path]::GetFullPath($IPDRepoRoot),[StringComparison]::OrdinalIgnoreCase)){throw 'Capture destination must remain outside the IPD checkout.'}
@@ -484,6 +567,8 @@ try {
 
   Stage '07-08' 'Stop/start services only through managed scripts'
   if($StartServices){
+    if (-not (Test-Path -LiteralPath (Join-Path $IPDRepoRoot '.git'))) { throw 'IPDRepoRoot must be a Git checkout; no services were stopped.' }
+    Set-QuoteRiskLaunchEnvironment
     RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1') @('-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-LogRoot',$LogRoot,'-NoPause')
     # W-06 identity resolution requires the IPD user-portfolio IPC provider; D-18 also requires the market-data daemon.
     Run-ManagedStartupWithIpcReadinessCorrection
@@ -495,6 +580,7 @@ try {
   if($StartServices){
     RunPs $prep @('-Verify','-CapturePath',$CapturePath,'-CaptureSegment','NSE_EQ','-CaptureSecurityId','1412','-Label','D-18 AGI Greenpac NSE_EQ 1412, one live quote','-MarketDataPort','8791','-LogRoot',$LogRoot,'-NoPause')
     Assert-DaemonCredentialReadiness
+    Assert-QuoteRiskLaunchStatus
     Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership and latest daemon startup log reports CONFIGURED/CREDENTIALS_RESOLVED'
   }else{Record '09-10' 'BLOCKED' 'Daemon ownership not verified because service start was not requested'}
 
@@ -524,6 +610,7 @@ try {
     Record '13-15' 'PASS' "W06 measurement returned; D-18 capture SHA-256 $captureHash. No retry."
   }else{Record '13-15' 'BLOCKED' 'No quote/freshness call made; -AuthorizeLiveQuote is required'}
 
+  Restore-QuoteRiskLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
   $transportToken = $null
   Stage '16' 'Preserve run evidence and integrity digest'
@@ -536,9 +623,10 @@ try {
   Write-Host "`nRun evidence: $runDir" -ForegroundColor Green
   exit 0
 }catch{
+  $failure = $_
+  Restore-QuoteRiskLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
   $transportToken = $null
-  $failure = $_
   Record $stage 'BLOCKED' $failure.Exception.Message
   try {
     Save-Evidence
