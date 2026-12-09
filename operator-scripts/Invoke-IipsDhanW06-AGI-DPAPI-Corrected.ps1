@@ -100,13 +100,13 @@ function Restore-OperatorTransportTokenEnvironment {
 function Stage([string]$id,[string]$text) { $script:stage=$id; Write-Host "`n[$id] $text" -ForegroundColor Cyan }
 function Record([string]$id,[string]$status,[string]$detail) {
   $script:results.Add([pscustomobject]@{stage=$id;status=$status;detail=$detail;atUtc=[DateTimeOffset]::UtcNow.ToString('o')})|Out-Null
-  Write-Host "  $status — $detail"
+  Write-Host "  $status - $detail"
 }
 function Need([string]$path,[string]$label,[string]$kind='Leaf') {
   if (-not (Test-Path -LiteralPath $path -PathType $kind)) { throw "$label missing: $path" }
 }
 function Show-EnvironmentSnapshot([string]$Section) {
-  Write-Host "  Environment snapshot — $Section" -ForegroundColor Yellow
+  Write-Host "  Environment snapshot - $Section" -ForegroundColor Yellow
   $rows = @(Get-ChildItem Env: | Where-Object {
     $_.Name -match '^(IIPS_|DHAN_)' -or $_.Name -in @('NODE_ENV','EXEC_TRANSPORT_PORT')
   } | Sort-Object Name)
@@ -114,7 +114,7 @@ function Show-EnvironmentSnapshot([string]$Section) {
     $value = [string]$row.Value
     if ($row.Name -match '(?i)(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)') {
       $shown = '[REDACTED]'
-      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED — PRESENT]' }
+      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED - PRESENT]' }
     }
     else {
       $shown = $value
@@ -138,7 +138,7 @@ function Show-EnvironmentMap([string]$Title, [System.Collections.IDictionary]$Va
     $value = [string]$Values[$name]
     if ($name -match '(?i)(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)') {
       $shown = '[REDACTED]'
-      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED — PRESENT]' }
+      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED - PRESENT]' }
     }
     else {
       $shown = $value
@@ -199,7 +199,7 @@ function Show-StartupEnvironmentPlan {
 
   Show-EnvironmentMap 'Effective application environment at managed daemon launch (inherited + startup overrides)' $effective
   if (-not $effective.ContainsKey('IIPS_MARKET_DATA_TRANSPORT_URL')) {
-    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET — managed startup will require and forward it]' -ForegroundColor DarkYellow
+    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET - managed startup will require and forward it]' -ForegroundColor DarkYellow
   }
   Write-Host '    MARKET_DATA_HEALTH_PROBE_URL = http://127.0.0.1:8791/v1/health [constructed by startup; not an environment variable]' -ForegroundColor DarkYellow
   Write-Host '    Iips-Common.ps1 applies each hashtable key to Env:\ and Start-Process inherits the resulting process environment.' -ForegroundColor DarkGray
@@ -440,7 +440,7 @@ function Assert-DaemonCredentialReadiness {
   }
 }
 try {
-  Write-Host "IIPS Dhan/W06 workflow — $runId" -ForegroundColor White
+  Write-Host "IIPS Dhan/W06 workflow - $runId" -ForegroundColor White
   Stage '01' 'Verify both credentials and actual token expiry'
   Need $IPDRepoRoot 'IPD repository' 'Container'
   try{$expiry=Verify-Credentials}catch{
@@ -632,9 +632,9 @@ try {
     Save-Evidence
   }
   catch {
-    Write-Host "  EVIDENCE SAVE ALSO FAILED — $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "  EVIDENCE SAVE ALSO FAILED - $($_.Exception.Message)" -ForegroundColor Red
   }
-  Write-Host "`nSTOPPED at $stage — $($failure.Exception.Message)" -ForegroundColor Red
+  Write-Host "`nSTOPPED at $stage - $($failure.Exception.Message)" -ForegroundColor Red
   if ($failure.InvocationInfo.ScriptLineNumber -gt 0) {
     Write-Host ("Failure location: line {0}" -f $failure.InvocationInfo.ScriptLineNumber) -ForegroundColor DarkYellow
   }
