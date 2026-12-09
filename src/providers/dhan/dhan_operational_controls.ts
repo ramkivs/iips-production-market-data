@@ -460,7 +460,9 @@ export class DhanRefreshOrchestrator {
           try {
             const result = await withBoundedRetry(() => this.fetchQuote(scope));
             if (result.ok) {
-              const classified = this.cache.classify(result.value, nowIso);
+              // A returned observation may be newer than the pre-fetch cache check.
+              // Reclassify at the real post-fetch clock, not at request start.
+              const classified = this.cache.classify(result.value, this.now().toISOString());
               if (classified.state === 'UNAVAILABLE') return { status: 'FAILURE', scope, code: 'STALE_DATA_SUPPRESSED', priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
               this.cache.set(key, result.value);
               return {
