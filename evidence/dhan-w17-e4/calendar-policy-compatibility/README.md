@@ -19,38 +19,71 @@ D01 effective configured thresholds now propagate consistently through normaliza
 
 ## Reproducible offline matrix
 
-`matrix.mjs` constructs synthetic timestamps and calls real old/current compiled status producers and validators. It has six scenarios, no sockets or credentials. It does not execute the PowerShell consumers, deployed IRR, old transport HTTP, or establish source/candidate qualification. The original historical probe demonstrates the old transport mapping and other pre-fix defects. Local run: matrix 6 scenarios PASS; the independent historical timestamp prototype test, whose data-URL loader was repaired for the real policy dependency, **9/9 PASS** on Node 22.22.3. That prototype is an offline thought experiment, not a runtime fix. Prior branch tests and user-reported Windows 148/148 are recorded in `../calendar-policy-review/README.md`.
+`matrix.mjs` constructs synthetic timestamps and calls real old/current compiled status producers and validators. It has six scenarios, no sockets or credentials. It does not execute the PowerShell consumers, deployed IRR, old transport HTTP, or establish source/candidate qualification. The original historical probe demonstrates the old transport mapping and other pre-fix defects. Local run: matrix 6 scenarios PASS; the separate historical timestamp prototype test, whose data-URL loader was repaired for the real policy dependency, **9/9 PASS** on Node 22.22.3. That prototype is an offline thought experiment, not a runtime fix. Prior branch tests and user-reported Windows 148/148 are recorded in `../calendar-policy-review/README.md`.
 
-Example PowerShell 7 from a clean branch checkout with Node 22 and npm dependencies installed (all paths under an isolated temporary directory; no daemon):
+User-reported Windows result: the isolated archive matrix at new commit `20f1df65c8f795c06b935bcf411d956b2ffa13ce` against old `fa446627c169443f536d74462ffcf11a525f51dd` passed all six scenarios. The previous attempt failed because the old object and current matrix file were absent; its final PASS was invalid because individual interactive commands continued after exceptions. The subsequent isolated run shown by the user produced all six results and PASS. The prototype separately passed 9/9 on Windows. These are user-reported outputs, not independently inspected logs, deployed consumer tests, or activation approval.
+
+Example PowerShell 7: paste the **entire block at once**, from any checkout of this repository. It fetches the pinned Git objects and installs lockfile dependencies in a new temporary directory (GitHub and npm registry access needed); the matrix itself uses no sockets or credentials. No branch switch, daemon, vendor request, or worktree modification. A changed remote PR head stops the block for review instead of silently testing another commit.
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-$oldCommit = 'fa446627c169443f536d74462ffcf11a525f51dd'
-git cat-file -e "$oldCommit^{commit}"
-if ($LASTEXITCODE -ne 0) { throw 'Pinned old commit is not available locally; fetch history first.' }
-$root = (Get-Location).Path
-$tmp = Join-Path $env:TEMP ("ipd-compat-" + [guid]::NewGuid().ToString('N'))
-$old = Join-Path $tmp 'old'; $out = Join-Path $tmp 'current'
-New-Item -ItemType Directory -Path $old, $out | Out-Null
-git archive --format=tar --output="$tmp/old.tar" $oldCommit
-if ($LASTEXITCODE -ne 0) { throw 'git archive failed' }
-tar -xf "$tmp/old.tar" -C "$old"
-if ($LASTEXITCODE -ne 0) { throw 'archive extraction failed' }
-# Old compilation resolves dependencies from this checkout without changing it.
-New-Item -ItemType Junction -Path "$old/node_modules" -Target "$root/node_modules" | Out-Null
-node ./node_modules/typescript/bin/tsc --project "$old/tsconfig.json" --outDir "$old/compiled" --declaration false --declarationMap false
-if ($LASTEXITCODE -ne 0) { throw 'old compilation failed' }
-node ./node_modules/typescript/bin/tsc --outDir "$out" --declaration false --declarationMap false
-if ($LASTEXITCODE -ne 0) { throw 'current compilation failed' }
-[IO.File]::WriteAllText("$out/package.json", '{"type":"module"}')
-node evidence/dhan-w17-e4/calendar-policy-compatibility/matrix.mjs "$old/compiled" "$out"
-if ($LASTEXITCODE -ne 0) { throw 'compatibility matrix failed' }
-node --test evidence/dhan-w17-e4/scripts/infy-observation/quote-timestamp-policy-prototype.test.mjs
-if ($LASTEXITCODE -ne 0) { throw 'prototype test failed' }
-Write-Host "PASS; isolated outputs retained at $tmp"
+& {
+    $ErrorActionPreference = 'Stop'
+    $branch = 'arena/0cab034e-iips-production-market-data'
+    $expected = '20f1df65c8f795c06b935bcf411d956b2ffa13ce'
+    $oldCommit = 'fa446627c169443f536d74462ffcf11a525f51dd'
+
+    git fetch origin $branch
+    if ($LASTEXITCODE -ne 0) { throw 'Branch fetch failed' }
+    $fetched = (git rev-parse FETCH_HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $fetched -ne $expected) {
+        throw "PR head differs from expected: $fetched. Stop and review."
+    }
+    git cat-file -e "$oldCommit^{commit}" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        git fetch origin $oldCommit
+        if ($LASTEXITCODE -ne 0) { throw 'Old commit fetch failed' }
+    }
+    git cat-file -e "$oldCommit^{commit}"
+    if ($LASTEXITCODE -ne 0) { throw 'Old commit is unavailable' }
+
+    $tmp = Join-Path $env:TEMP ("ipd-compat-" + [guid]::NewGuid().ToString('N'))
+    $old = Join-Path $tmp 'old'
+    $current = Join-Path $tmp 'current'
+    $out = Join-Path $tmp 'compiled-current'
+    New-Item -ItemType Directory -Path $old, $current, $out | Out-Null
+
+    git archive --format=tar --output="$tmp/old.tar" $oldCommit
+    if ($LASTEXITCODE -ne 0) { throw 'Old archive failed' }
+    tar -xf "$tmp/old.tar" -C "$old"
+    if ($LASTEXITCODE -ne 0) { throw 'Old extraction failed' }
+    git archive --format=tar --output="$tmp/current.tar" $expected
+    if ($LASTEXITCODE -ne 0) { throw 'Current archive failed' }
+    tar -xf "$tmp/current.tar" -C "$current"
+    if ($LASTEXITCODE -ne 0) { throw 'Current extraction failed' }
+
+    Push-Location $current
+    try {
+        npm ci --ignore-scripts --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+        New-Item -ItemType Junction -Path "$old/node_modules" `
+            -Target "$current/node_modules" | Out-Null
+        node ./node_modules/typescript/bin/tsc --project "$old/tsconfig.json" `
+            --outDir "$old/compiled" --declaration false --declarationMap false
+        if ($LASTEXITCODE -ne 0) { throw 'Old compilation failed' }
+        node ./node_modules/typescript/bin/tsc --outDir "$out" `
+            --declaration false --declarationMap false
+        if ($LASTEXITCODE -ne 0) { throw 'Current compilation failed' }
+        [IO.File]::WriteAllText("$out/package.json", '{"type":"module"}')
+        node evidence/dhan-w17-e4/calendar-policy-compatibility/matrix.mjs `
+            "$old/compiled" "$out"
+        if ($LASTEXITCODE -ne 0) { throw 'Compatibility matrix failed' }
+        Write-Host "PASS; isolated outputs retained at $tmp"
+    }
+    finally { Pop-Location }
+}
 ```
 
-If dependencies are absent, `npm ci --ignore-scripts --no-audit --no-fund` installs the lockfile dependencies without lifecycle scripts. This needs package-registry access. Commands do not fetch live data. The temporary directory can be removed after review; remove only the explicitly created `$tmp`, never the checkout.
+The pinned `20f1df6` matrix can also be extracted directly by commit after later documentation-only updates; the block intentionally checks the branch head and must be reviewed/updated if it has advanced. The temporary directory can be removed after review; remove only the explicitly created `$tmp`, never the checkout.
 
 ## Staged plan — proposals, not authorization
 
