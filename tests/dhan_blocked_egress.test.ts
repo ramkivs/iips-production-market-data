@@ -55,10 +55,16 @@ test('blocked mode overrides even a ready backend and injected provider; normal 
    if(verify.ok) assert.equal(verify.probeCount,policy==='BLOCKED'?0:1);
    if(policy==='BLOCKED') assert.equal(calls,0);
    else assert.equal(calls,1,'positive verification control must reach synthetic provider');
-   await client.getQuote({companyId:'EQ_INFY_IN',securityIdentity,exchangeSegment:'NSE_EQ'});
-   await client.getHistorical({companyId:'EQ_INFY_IN',exchangeSegment:'NSE_EQ',isin:'INE009A01021',interval:'1D',fromDate:'2026-11-01',toDate:'2026-11-10'});
+   const quote=await client.getQuote({companyId:'EQ_INFY_IN',securityIdentity,exchangeSegment:'NSE_EQ'});
+   assert.equal(quote.ok,false);
+   if(!quote.ok) assert.equal(quote.failure.code,policy==='BLOCKED'?'TRANSPORT_FAILURE':'HTTP_ERROR');
+   if(policy==='BLOCKED') assert.equal(calls,0); else assert.ok(calls>1,'quote positive control must reach synthetic provider');
+   const beforeHistorical=calls;
+   const historical=await client.getHistorical({companyId:'EQ_INFY_IN',exchangeSegment:'NSE_EQ',isin:'INE009A01021',interval:'1D',fromDate:'2026-11-01',toDate:'2026-11-10'});
+   assert.equal(historical.ok,false);
+   if(!historical.ok) assert.equal(historical.failure.code,policy==='BLOCKED'?'TRANSPORT_FAILURE':'HTTP_ERROR');
    if(policy==='BLOCKED') assert.equal(calls,0,'blocked provider must never be invoked');
-   else assert.ok(calls>0,'positive control must reach the synthetic provider');
+   else assert.ok(calls>beforeHistorical,'historical positive control must reach synthetic provider');
   } finally { await started.handle.shutdown(); }
  }
 });

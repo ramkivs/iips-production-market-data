@@ -51,10 +51,16 @@ async function main() {
       assert.equal(verification.ok,true);
       assert.equal(verification.probeCount,policy==='BLOCKED'?0:1);
       assert.equal(providerCalls,policy==='BLOCKED'?0:1);
-      await client.getQuote({companyId:'EQ_INFY_IN',securityIdentity:identity,exchangeSegment:'NSE_EQ'});
-      await client.getHistorical({companyId:'EQ_INFY_IN',exchangeSegment:'NSE_EQ',isin:'INE009A01021',interval:'1D',fromDate:'2026-11-01',toDate:'2026-11-10'});
+      const quote=await client.getQuote({companyId:'EQ_INFY_IN',securityIdentity:identity,exchangeSegment:'NSE_EQ'});
+      assert.equal(quote.ok,false);
+      assert.equal(quote.failure.code,policy==='BLOCKED'?'TRANSPORT_FAILURE':'HTTP_ERROR');
+      if (policy==='BLOCKED') assert.equal(providerCalls,0); else assert.ok(providerCalls>1);
+      const beforeHistorical=providerCalls;
+      const historical=await client.getHistorical({companyId:'EQ_INFY_IN',exchangeSegment:'NSE_EQ',isin:'INE009A01021',interval:'1D',fromDate:'2026-11-01',toDate:'2026-11-10'});
+      assert.equal(historical.ok,false);
+      assert.equal(historical.failure.code,policy==='BLOCKED'?'TRANSPORT_FAILURE':'HTTP_ERROR');
       if (policy==='BLOCKED') assert.equal(providerCalls,0);
-      else assert.ok(providerCalls>0,'positive control must invoke the synthetic provider');
+      else assert.ok(providerCalls>beforeHistorical,'historical must reach synthetic provider');
     } finally { await started.handle.shutdown(); }
   }
   console.log('BLOCKED_EGRESS_SYNTHETIC_PREFLIGHT_OK');
