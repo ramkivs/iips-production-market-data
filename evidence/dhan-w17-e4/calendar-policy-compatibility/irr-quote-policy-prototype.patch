@@ -1,7 +1,6 @@
 --- a/frontend/server/market-data/dhanMarketDataTransport.ts
 +++ b/frontend/server/market-data/dhanMarketDataTransport.ts
-@@ -361,4 +361,9 @@
-   readonly completedTradingDays?: FreshnessStatus['completedTradingDays'];
+@@ -362,2 +362,7 @@
    readonly calendarIssue?: FreshnessStatus['calendarIssue'];
 +  readonly quotePolicyMode?: FreshnessStatus['quotePolicyMode'];
 +  readonly policyContractVersion?: FreshnessStatus['policyContractVersion'];
@@ -9,11 +8,9 @@
 +  readonly policyIssue?: FreshnessStatus['policyIssue'];
 +  readonly policyVersion?: FreshnessStatus['policyVersion'];
    /** W-19: D02 four-instant provenance evidence. */
-   readonly timestamps?: FreshnessStatus['timestamps'];
 --- a/frontend/server/market-data/dhanFreshnessRoutes.ts
 +++ b/frontend/server/market-data/dhanFreshnessRoutes.ts
-@@ -166,4 +166,9 @@
-   readonly completedTradingDays?: IpdFreshnessStatus['completedTradingDays'];
+@@ -167,2 +167,7 @@
    readonly calendarIssue?: IpdFreshnessStatus['calendarIssue'];
 +  readonly quotePolicyMode?: IpdFreshnessStatus['quotePolicyMode'];
 +  readonly policyContractVersion?: IpdFreshnessStatus['policyContractVersion'];
@@ -21,9 +18,7 @@
 +  readonly policyIssue?: IpdFreshnessStatus['policyIssue'];
 +  readonly policyVersion?: IpdFreshnessStatus['policyVersion'];
    /** W-19 D02 provenance fields, echoed verbatim when IPD reports them. */
-   readonly timestamps?: IpdFreshnessStatus['timestamps'];
-@@ -231,4 +236,9 @@
-     ...(status.completedTradingDays !== undefined ? { completedTradingDays: status.completedTradingDays } : {}),
+@@ -232,2 +237,7 @@
      ...(status.calendarIssue !== undefined ? { calendarIssue: status.calendarIssue } : {}),
 +    ...(status.quotePolicyMode !== undefined ? { quotePolicyMode: status.quotePolicyMode } : {}),
 +    ...(status.policyContractVersion !== undefined ? { policyContractVersion: status.policyContractVersion } : {}),
@@ -31,11 +26,9 @@
 +    ...(status.policyIssue !== undefined ? { policyIssue: status.policyIssue } : {}),
 +    ...(status.policyVersion !== undefined ? { policyVersion: status.policyVersion } : {}),
      ...(status.timestamps !== undefined ? { timestamps: status.timestamps } : {}),
-     ...(status.timestampStates !== undefined ? { timestampStates: status.timestampStates } : {}),
 --- a/frontend/src/api/dhanMarketData.ts
 +++ b/frontend/src/api/dhanMarketData.ts
-@@ -79,4 +79,11 @@
-    */
+@@ -80,2 +80,9 @@
    readonly evidenceAvailable: boolean;
 +  /** Optional quote-policy evidence; absence means not reported, not disabled. */
 +  readonly quotePolicyMode?: 'DISABLED' | 'BOUNDED_RISK_CONFIGURED';
@@ -45,11 +38,9 @@
 +  readonly policyVersion?: string;
 +  readonly ageBasis?: 'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS';
    /** A plain-language explanation of what the status does and does not establish. */
-   readonly explanation: string;
 --- a/frontend/src/features/dhan/DhanFreshnessStatus.tsx
 +++ b/frontend/src/features/dhan/DhanFreshnessStatus.tsx
-@@ -139,4 +139,16 @@
-         style={{ marginTop: 12, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 13 }}
+@@ -140,2 +140,14 @@
        >
 +        {status.domain === 'D01_QUOTES' && <>
 +          <dt style={{ color: 'var(--color-ink-secondary)' }}>Quote policy</dt>
@@ -64,11 +55,9 @@
 +          <dd data-testid="dhan-freshness-age-basis" style={{ margin: 0 }}>{status.ageBasis ?? 'not reported'}</dd>
 +        </>}
          <dt style={{ color: 'var(--color-ink-secondary)' }}>Provider verdict</dt>
-         <dd data-testid="dhan-freshness-verdict" style={{ margin: 0 }}>{status.verdict}</dd>
 --- a/frontend/src/features/dhan/DhanFreshnessStatus.test.tsx
 +++ b/frontend/src/features/dhan/DhanFreshnessStatus.test.tsx
-@@ -343,2 +343,18 @@
-   });
+@@ -344 +344,17 @@
  });
 +
 +describe('synthetic quote policy display', () => {
@@ -88,7 +77,8 @@
 +});
 --- /dev/null
 +++ b/frontend/server/market-data/quotePolicyCompatibility.test.ts
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,51 @@
++// @vitest-environment node
 +/** Synthetic-only policy compatibility test; fake fetch, no services or credentials. */
 +import { describe, it, expect } from 'vitest';
 +import { validateDhanFreshnessStatus } from 'iips-production-market-data/dhan-server';
@@ -139,12 +129,30 @@
 +   expect(result.code).toBe('MALFORMED_RESPONSE');
 + });
 +});
+--- a/frontend/server/market-data/dhanMarketDataTransport.test.ts
++++ b/frontend/server/market-data/dhanMarketDataTransport.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+@@ -198,3 +199,3 @@
+   it('delegates to client.getFreshness with no duplicated transport guards in the source', () => {
+-    const source = readFileSync(resolve(__dirname, 'dhanMarketDataTransport.ts'), 'utf8');
++    const source = readFileSync(resolve(__dirname, 'dhanMarketDataTransport.ts'), 'utf8').replace(/\r\n/g, '\n');
+     const start = source.indexOf('export async function readIpdFreshnessStatus(');
+--- a/frontend/server/market-data/dhanFreshnessRoutes.test.ts
++++ b/frontend/server/market-data/dhanFreshnessRoutes.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+--- a/frontend/server/market-data/quoteConsumptionBoundary.test.ts
++++ b/frontend/server/market-data/quoteConsumptionBoundary.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
 --- a/frontend/package.json
 +++ b/frontend/package.json
-@@ -36,5 +36,5 @@
-     "iips-broker-import": "github:ramkivs/iips-production-market-data#12a3d625d0ad603cb0bd9cea46bae314942ee40f",
+@@ -37,3 +37,3 @@
      "iips-np04-governed-persistence": "github:ramkivs/iips-production-market-data#2e11fa3b689d1a3674a5e4ba1f1de9a559e20494",
 -    "iips-production-market-data": "github:ramkivs/iips-production-market-data#97c8194b61a4afd27f54fcdc8ada198ca0891e83",
 +    "iips-production-market-data": "github:ramkivs/iips-production-market-data#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30",
      "react": "^18.3.1",
-     "react-dom": "^18.3.1",
