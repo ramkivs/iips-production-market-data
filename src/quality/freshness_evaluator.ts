@@ -6,6 +6,7 @@
  */
 
 import { DataDomain, QualityState } from '../contracts/types.js';
+import { isBoundQuoteRiskPolicy } from './quote_risk_policy.js';
 import { explicitInstant, istDate, parseTradingCalendar, type SessionFreshnessContext } from './trading_calendar.js';
 
 export interface FreshnessThresholdConfig {
@@ -38,7 +39,10 @@ export const DEFAULT_FRESHNESS_CONFIG: Record<DataDomain, number> = {
 export interface FreshnessEvaluationResult {
   /** Active-session seconds, completed-day equivalents, or legacy elapsed seconds (see basis). */
   ageSeconds: number;
-  basis?: 'SESSION_TIME' | 'COMPLETED_TRADING_DAYS';
+  basis?: 'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS';
+  policyAssessment?: 'COVERED' | 'UNAVAILABLE';
+  policyIssue?: 'INVALID_POLICY' | 'MISSING_POLICY_COVERAGE' | 'CAS_TIMESTAMP_BLOCKED';
+  policyVersion?: string;
   sessionState?: 'OPEN' | 'CLOSED';
   calendarVersion?: string;
   completedTradingDays?: number;
@@ -137,10 +141,35 @@ export function evaluateFreshness(
         ageSeconds += Math.max(0, Math.min(evalTimeMs, Date.parse(interval.closesAt)) - Math.max(dataTimeMs, Date.parse(interval.opensAt))) / 1000;
       }
     }
+    if (session.kind === 'QUOTE' && session.quoteRiskPolicy !== undefined) {
+      const policy = session.quoteRiskPolicy;
+      const rejectPolicy = (policyIssue: NonNullable<FreshnessEvaluationResult['policyIssue']>): FreshnessEvaluationResult => ({
+        ageSeconds: Infinity, quality: 'UNAVAILABLE', nominalThresholdSeconds: threshold,
+        staleConcessionActive: false, suppressExecution: true, basis: 'SESSION_TIME',
+        calendarVersion: calendar.version, policyAssessment: 'UNAVAILABLE', policyIssue,
+        ...(policy && typeof policy.version === 'string' && policy.version.trim() ? { policyVersion: policy.version } : {}),
+      });
+      if (!isBoundQuoteRiskPolicy(policy, calendar)) return rejectPolicy('INVALID_POLICY');
+      const riskDays = new Map(policy.days.filter(d => d.exchange === session.exchange).map(d => [d.date, d]));
+      let riskSeconds = 0;
+      for (let ms = Date.parse(from); ms <= Date.parse(to); ms += 86_400_000) {
+        const date = new Date(ms).toISOString().slice(0, 10), day = riskDays.get(date);
+        if (!day || day.status === 'UNKNOWN') return rejectPolicy('MISSING_POLICY_COVERAGE');
+        for (const interval of day.riskIntervals) {
+          riskSeconds += Math.max(0, Math.min(evalTimeMs, Date.parse(interval.closesAt)) - Math.max(dataTimeMs, Date.parse(interval.opensAt))) / 1000;
+        }
+      }
+      const observationPolicy = riskDays.get(from)!;
+      if (observationPolicy.blockedObservations.some(i => Date.parse(i.opensAt) <= dataTimeMs && dataTimeMs <= Date.parse(i.closesAt))) return rejectPolicy('CAS_TIMESTAMP_BLOCKED');
+      // Retain the worse age; risk intervals were validated to cover the calendar sessions.
+      if (riskSeconds > ageSeconds) { ageSeconds = riskSeconds; sessionEvidence.basis = 'RISK_TIME'; }
+      sessionEvidence.policyAssessment = 'COVERED';
+      sessionEvidence.policyVersion = policy.version;
+    }
     // D02 retains its own 24h/48h nominal/concession contract, expressed in completed
     // exchange-day equivalents. This is NOT IID's five-trading-day eligibility verdict.
     if (session.kind === 'DAILY_CLOSE') ageSeconds = completedTradingDays * 86_400;
-    sessionEvidence = { basis, sessionState: days.get(to)!.sessions.some(s => Date.parse(s.opensAt) <= evalTimeMs && evalTimeMs < Date.parse(s.closesAt)) ? 'OPEN' : 'CLOSED', calendarVersion: calendar.version, ...(session.kind === 'DAILY_CLOSE' ? { completedTradingDays } : {}) };
+    sessionEvidence = { ...sessionEvidence, basis: sessionEvidence.basis ?? basis, sessionState: days.get(to)!.sessions.some(s => Date.parse(s.opensAt) <= evalTimeMs && evalTimeMs < Date.parse(s.closesAt)) ? 'OPEN' : 'CLOSED', calendarVersion: calendar.version, ...(session.kind === 'DAILY_CLOSE' ? { completedTradingDays } : {}) };
   }
 
   if (ageSeconds <= threshold) {

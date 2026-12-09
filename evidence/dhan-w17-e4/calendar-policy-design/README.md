@@ -1,6 +1,16 @@
 # D01 bounded-risk and CAS-gate design — review only
 
-**Status: PROPOSED, NOT ACCEPTED OR IMPLEMENTED.** This document is an offline design, not a runtime change, calendar approval, deployment, request to Dhan, or daemon restart. It builds on the standalone [policy comparison](../calendar-policy-comparison/README.md) and the still-unactivated [2026 calendar proposal](../calendar-proposal-2026-12-07/README.md). The documented decisions below are *recommendations*, not owner decisions. The proposal does not establish vendor qualification, actual tradability, or current host state.
+**Original design status:** proposed at the time this evidence was written. The owner subsequently accepted the four recommendations for an offline implementation; see the implementation update below. This document is not calendar approval, deployment, request to Dhan, or daemon restart. It builds on the standalone [policy comparison](../calendar-policy-comparison/README.md) and the still-unactivated [2026 calendar proposal](../calendar-proposal-2026-12-07/README.md). The documented decisions below are *recommendations*, not owner decisions. The proposal does not establish vendor qualification, actual tradability, or current host state.
+
+## Offline implementation update — not activated
+
+The owner subsequently approved the three policy decisions and D01 threshold consistency for offline implementation. The working-tree code now has a programmatic, explicitly supplied risk-policy opt-in for synthetic testing; there is **no daemon/environment activation path**, no reviewed policy snapshot, and no production calendar activation. No exchange notice has been refreshed for activation. D01 resolved-threshold propagation applies even with the risk policy disabled; an existing non-default threshold can therefore change quote admission/cache behavior. The runtime code must be reviewed before any merge or deployment. The remainder of this document preserves the original design and does not imply every suggested gate has already passed.
+
+The added parser binds a policy to exact supplied calendar bytes using SHA-256 and verifies that the supplied calendar's validated fields match; it requires explicit per-exchange/date coverage, risk intervals covering the original sessions, and nonempty blocked intervals for an OPEN policy day. UNKNOWN policy rows suppress. The supplied policy content still requires independent source and owner review; nonempty blocked intervals do **not** prove that every relevant CAS timestamp is covered. In the tests, all rows, intervals and quotes are synthetic. No actual risk-policy snapshot or 2027 coverage is created.
+
+The initial synthetic component test now deliberately expects alignment, so the old mismatch probe below is **historical**: on the changed code, its assertion expecting a default-threshold cache is no longer a valid regression test. Its reported Windows PASS describes the pre-implementation build, not this one. The current test suite includes programmatic-policy evaluation, quote admission, cache/status parity, HTTP status validation, future-time no-wait at a blocked instant, and retained-state reclassification; Windows execution of the new code and independent review are still needed. Earlier clients that do not recognize `RISK_TIME` or the new policy fields require compatibility review; do not assume their acceptance.
+
+Local verification: the full build and guarded suite passed 3,015 executed / 2,995 passed / 0 failed / 20 skipped. That build preceded two additional synthetic tests for CAS-state restoration and concurrent coalescing; after adding them, the fresh isolated risk-policy file passed all 13 tests. A subsequent fresh focused run across five files passed 101 tests, and the comparison passed 132 synthetic assertions. None of these is a Windows or live-provider result.
 
 ## Decision summary for the owner
 
@@ -64,7 +74,7 @@ Unknown or halted trading is not solved by a static snapshot: an unscheduled hal
 
 Fresh temporary TypeScript compilation plus `threshold-projection-probe.mjs` produced, for both NSE and BSE, `cache=STALE; default status=STALE; 600s status=UNAVAILABLE; age=1260s`, followed by PASS. The separate comparison still passed 132 synthetic assertions. The user subsequently reported Windows output with the same values and the final PASS line for both venues; the first venue label was truncated in the pasted output, and no separate exit-code line was reported. This is a component-level result, not a full service/HTTP or provider test. The prior comparison's Windows PASS is separately user-reported in its notes. All files generated for this design are evidence only.
 
-From the repository root, using already-installed Node/TypeScript and no network:
+The following historical probe commands apply to pre-implementation sources (for example commit `338aa4b`); they are not expected to pass against the working-tree implementation:
 
 ```sh
 out=$(mktemp -d)
@@ -72,6 +82,15 @@ node node_modules/typescript/bin/tsc --outDir "$out" --declaration false --decla
 printf '{"type":"module"}\n' > "$out/package.json"
 node evidence/dhan-w17-e4/calendar-policy-design/threshold-projection-probe.mjs "$out"
 node evidence/dhan-w17-e4/calendar-policy-comparison/compare.mjs "$out"
+```
+
+For the current working-tree implementation, run the synthetic focused regression against a fresh isolated compilation:
+
+```sh
+out=$(mktemp -d)
+node node_modules/typescript/bin/tsc --outDir "$out" --declaration false --declarationMap false
+printf '{"type":"module"}\n' > "$out/package.json"
+node --test "$out/tests/dhan_quote_risk_policy.test.js" "$out/tests/dhan_quote_future_timing.test.js" "$out/tests/dhan_quote_unavailable_cache.test.js" "$out/tests/dhan_w25_configurable_freshness_thresholds.test.js" "$out/tests/w22_session_freshness.test.js"
 ```
 
 The scripts expect the fresh build directory explicitly; they do not modify or test the running daemon and do not fetch data. Do not point runtime configuration at either the draft calendar or a hypothetical policy based on these results.
