@@ -1363,6 +1363,25 @@ export class DhanMarketDataService {
     };
 
     const key = dhanQuoteCacheKey(scope);
+    // A retained entry is not necessarily usable. Recheck every cache read at the
+    // point of return, including a transition to UNAVAILABLE after a refresh or peek.
+    const rejectUnavailableCache = (releaseWork: boolean): QuoteResponse => {
+      const failure = dhanFailure('STALE_DATA_SUPPRESSED', 'cached quote is unavailable at response time').failure;
+      if (trace) {
+        if (releaseWork) this.releaseWorkForScope(key);
+        this.recordW24Event({
+          operation,
+          event: 'REQUEST_END',
+          actionId,
+          workId,
+          attemptId,
+          outcome: 'FAILURE',
+          failureCategory: mapDhanFailureToW24Category(failure.code),
+          durationMs: Math.max(0, Date.now() - startMs),
+        });
+      }
+      return { ok: false, failure };
+    };
 
     // W-24: work assignment (deferred REQUEST_ADMITTED to use final workId)
     // For early failures before key, REQUEST_ADMITTED already recorded with placeholder workId.
@@ -1420,34 +1439,28 @@ export class DhanMarketDataService {
         });
       }
 
-      // Peek cache for hit determination before orchestrator (peek never touches LRU)
+      // Only a currently usable entry can enter the traced cache-hit path.
       const peeked = this.cache.peek(key, this.now().toISOString());
-      if (peeked.state !== 'MISS' && peeked.entry) {
-        // Cache hit: no vendor attempt, preserve original producer correlation
-        const cachedTraceId = (peeked.entry.provenance as unknown as { traceId?: string })?.traceId;
-        const cachedCorrelationId = (peeked.entry.provenance as unknown as { correlationId?: string })?.correlationId;
-        const originalProducer = cachedTraceId ?? cachedCorrelationId ?? this.originalProducerByKey.get(key) ?? actionId;
-        // Cache hit uses producer from cached envelope, not current work's producer
-        producerActionId = originalProducer;
-        this.recordW24Event({
-          operation,
-          event: 'CACHE_HIT',
-          actionId,
-          workId,
-          attemptId,
-          outcome: 'SUCCESS',
-          failureCategory: null,
-          durationMs: Math.max(0, Date.now() - startMs),
-        });
-        this.quoteCacheHits += 1;
-        this.refreshStatus.set(key, {
-          outcome: 'SUCCESS',
-          lastFailure: null,
-        } as unknown as RefreshStatus);
-        const freshness: 'CURRENT' | 'STALE' = peeked.state === 'CURRENT' ? 'CURRENT' : 'STALE';
-        // Must use cache.get to touch LRU for consistency with original path, but we have peeked hit
+      if ((peeked.state === 'CURRENT' || peeked.state === 'STALE') && peeked.entry) {
+        // Re-evaluate while touching the LRU: freshness may change after the peek.
         const entry = this.cache.get(key, this.now().toISOString());
-        if (entry.entry) {
+        if (entry.state === 'UNAVAILABLE') return rejectUnavailableCache(true);
+        if ((entry.state === 'CURRENT' || entry.state === 'STALE') && entry.entry) {
+          const cachedTraceId = (entry.entry.provenance as unknown as { traceId?: string })?.traceId;
+          const cachedCorrelationId = (entry.entry.provenance as unknown as { correlationId?: string })?.correlationId;
+          producerActionId = cachedTraceId ?? cachedCorrelationId ?? this.originalProducerByKey.get(key) ?? actionId;
+          this.recordW24Event({
+            operation,
+            event: 'CACHE_HIT',
+            actionId,
+            workId,
+            attemptId,
+            outcome: 'SUCCESS',
+            failureCategory: null,
+            durationMs: Math.max(0, Date.now() - startMs),
+          });
+          this.quoteCacheHits += 1;
+          this.refreshStatus.set(key, { outcome: 'SUCCESS', lastFailure: null } as RefreshStatus);
           const traced = this.withTraceProvenance(entry.entry, { traceVersion: '1', actionId }, producerActionId);
           this.releaseWorkForScope(key);
           this.recordW24Event({
@@ -1460,9 +1473,9 @@ export class DhanMarketDataService {
             failureCategory: null,
             durationMs: Math.max(0, Date.now() - startMs),
           });
-          return { ok: true, envelope: traced, freshness };
+          return { ok: true, envelope: traced, freshness: entry.state };
         }
-        // Fallthrough to normal refresh if peek hit but get missed (race)
+        // Fall through to the ordinary refresh if the entry disappeared.
       }
     }
 
@@ -1512,9 +1525,6 @@ export class DhanMarketDataService {
       });
     }
 
-    if (outcome.status === 'SKIPPED_FRESH') {
-      if (!trace) this.quoteCacheHits += 1;
-    }
     const previous = this.refreshStatus.get(key);
     this.refreshStatus.delete(key);
     this.refreshStatus.set(key, {
@@ -1529,7 +1539,9 @@ export class DhanMarketDataService {
 
     if (outcome.status === 'SKIPPED_FRESH' || outcome.status === 'SUCCESS') {
       const entry = this.cache.get(dhanQuoteCacheKey(scope), this.now().toISOString());
-      if (entry.entry) {
+      if (entry.state === 'UNAVAILABLE') return rejectUnavailableCache(false);
+      if ((entry.state === 'CURRENT' || entry.state === 'STALE') && entry.entry) {
+        if (!trace && outcome.status === 'SKIPPED_FRESH') this.quoteCacheHits += 1;
         let envelope = entry.entry;
         if (trace) {
           // For fresh SUCCESS, original producer is this action (or coalesced producer)
