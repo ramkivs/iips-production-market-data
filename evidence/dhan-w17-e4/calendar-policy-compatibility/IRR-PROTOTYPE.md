@@ -8,6 +8,10 @@ The Windows user reported IRR checkout `287e1a1b6253f57caa984ee5c0bf9b7900596885
 
 IRR's quote boundary joins a supplementary freshness read by default, but an unreadable freshness status is reported as a failure and does not itself reject a quote. IRR's existing freshness projection omits quote-policy metadata, even when the newer validator accepts it. Existing baseline and quote suppression behavior remains owned by IPD.
 
+## Windows patch check
+
+The user ran `git apply --check` against the installed IRR checkout; the two UI files did not apply. Their reported SHA-256 hashes match exactly the GitHub IRR main source with LF converted to CRLF: UI `7da36a41776e9b583f9cf0d6dd20a064870b967517c08ce57eaaec13b57861eb`, test `4fb736f5aac4f3e35356378db33d26a462531c227b7d83b9af20194c45a02814`. No local Git changes were reported for those files. A disposable mixed-line-ending reproduction produced the same two failures; `git apply --ignore-space-change --check` succeeded. Applying with that option in the disposable reproduction yielded content matching the tested prototype after newline normalization, but introduced mixed line endings in the two files. Therefore do not apply it directly to the installed checkout. An isolated archive and build still need verification.
+
 ## Prototype
 
 `irr-quote-policy-prototype.patch` targets the IRR main archive above, not this IPD checkout. It proposes pinning the IRR IPD dependency to code commit `888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30`, propagating the optional policy fields, showing mode/assessment/version/issue and age basis in the freshness panel, and adding synthetic tests. Missing mode is displayed as not reported, not disabled; missing assessment is not treated as covered. No age basis is relabelled. The patch has **not** been applied to the installed IRR copy and has no generated lockfile update. That lockfile must be regenerated and verified against the eventual selected immutable IPD commit before the change can be installed. This code commit is not necessarily the final PR head.
