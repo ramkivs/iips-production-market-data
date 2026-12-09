@@ -107,16 +107,16 @@ test('one-minute policy is not assumed by the prototype', () => {
   assert.equal(result.result.nominalThresholdSeconds, 900);
 });
 
-test('diagnostic: the traced cache-hit fragment can relabel an UNAVAILABLE entry STALE', async () => {
-  // This executes only the current source fragment with a stub cache; it is not an
-  // end-to-end service/HTTP test and does not show the user's daemon reached this path.
+test('diagnostic: traced cache-hit fragment does not serve an initially UNAVAILABLE entry', async () => {
+  // This only executes the current source fragment with a stub cache. The real
+  // service and HTTP regression tests are in tests/dhan_quote_unavailable_cache.test.ts.
   const serviceSource = await readFile('src/providers/dhan/dhan_market_data_service.ts', 'utf8');
   const startMarker = 'const peeked = this.cache.peek(key, this.now().toISOString());';
-  const endMarker = '// Fallthrough to normal refresh if peek hit but get missed (race)';
+  const endMarker = '// Fall through to the ordinary refresh if the entry disappeared.';
   const startIndex = serviceSource.indexOf(startMarker), endIndex = serviceSource.indexOf(endMarker, startIndex);
   assert.ok(startIndex >= 0 && endIndex > startIndex);
   const fragment = serviceSource.slice(startIndex, endIndex);
-  const source = `export function probe(key: string, actionId: string, workId: string, attemptId: string, operation: string, startMs: number) { let producerActionId: string; ${fragment}\n} return null; }`;
+  const source = `export function probe(key: string, actionId: string, workId: string, attemptId: string, operation: string, startMs: number) { let producerActionId: string; const rejectUnavailableCache = () => ({ok:false}); ${fragment}\n} return null; }`;
   const { probe } = await import(dataUrl(stripTypeScriptTypes(source)));
   const entry = { provenance: { asOf: '2026-12-08T08:00:00.000Z' } };
   const unavailable = { state: 'UNAVAILABLE', entry };
@@ -124,7 +124,5 @@ test('diagnostic: the traced cache-hit fragment can relabel an UNAVAILABLE entry
     originalProducerByKey: new Map(), recordW24Event: () => {}, refreshStatus: new Map(), quoteCacheHits: 0,
     withTraceProvenance: e => e, releaseWorkForScope: () => {} };
   const result = probe.call(ctx, 'synthetic-key', 'synthetic-action', 'work', 'attempt', 'QUOTE', Date.now());
-  assert.equal(result.ok, true);
-  assert.equal(result.freshness, 'STALE');
-  assert.equal(result.envelope, entry);
+  assert.equal(result, null, 'the unavailable entry is not returned by the cache-hit fragment');
 });
