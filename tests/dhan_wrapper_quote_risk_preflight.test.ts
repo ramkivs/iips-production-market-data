@@ -60,7 +60,7 @@ test('Windows PowerShell launch environment is explicitly set and restored witho
  const program=`$ErrorActionPreference='Stop'
 $tokens=$null; $errors=$null
 [void][System.Management.Automation.Language.Parser]::ParseFile('${wrapperPath}', [ref]$tokens, [ref]$errors)
-if ($errors.Count -gt 0) { throw 'wrapper parse failed' }
+if ($errors.Count -gt 0) { throw (($errors | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Message)" }) -join '; ') }
 ${functions}
 $script:calendarExplicit=$true
 $CalendarPath='${cal}'
