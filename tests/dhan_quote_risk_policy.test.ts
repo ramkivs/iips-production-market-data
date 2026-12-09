@@ -2,13 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
+import type { CanonicalEnvelope } from '../src/contracts/envelope.js';
+import type { MarketQuotePayload } from '../src/contracts/d01_quotes.js';
 import { buildD114SecurityIdentity } from '../src/contracts/types.js';
 import type { SecurityMaster } from '../src/identity/security_master.js';
 import type { DhanApiClient } from '../src/providers/dhan/dhan_api_client.js';
 import { DhanInstrumentRegistry } from '../src/providers/dhan/dhan_instrument_map.js';
 import { DhanInMemoryStateStore } from '../src/providers/dhan/dhan_state_store.js';
 import { DhanMarketDataService } from '../src/providers/dhan/dhan_market_data_service.js';
-import { createMarketDataHttpServer } from '../src/providers/dhan/dhan_market_data_http.js';
+import { DhanBoundedCache } from '../src/providers/dhan/dhan_operational_controls.js';
+import { createMarketDataHttpServer, MarketDataTransportClient } from '../src/providers/dhan/dhan_market_data_http.js';
 import { validateDhanFreshnessStatus } from '../src/providers/dhan/dhan_freshness_status.js';
 import { generateTraceId } from '../src/providers/dhan/dhan_trace.js';
 import { parseQuoteRiskPolicy } from '../src/quality/quote_risk_policy.js';
@@ -78,7 +81,7 @@ test('strict binding, structure, deep detachment and superset', () => {
 
 const identity = buildD114SecurityIdentity('INE009A01021','EQ')!;
 const request = {companyId:'COMP_INFY', exchangeSegment:'NSE_EQ' as const, securityIdentity:identity};
-function rig(opts: {threshold?: number; usePolicy?: boolean; time?: string; trade?: string; store?: DhanInMemoryStateStore} = {}) {
+function rig(opts: {threshold?: number; usePolicy?: boolean; time?: string; trade?: string; store?: DhanInMemoryStateStore; cache?: DhanBoundedCache<CanonicalEnvelope<MarketQuotePayload>>} = {}) {
  let now=Date.parse(opts.time ?? t('2026-12-08','15:20:00')), calls=0, sleeps=0;
  let trade=opts.trade ?? '08/12/2026 15:20:00';
  const registry=new DhanInstrumentRegistry(); registry.registerAll([{companyId:request.companyId,exchange:'NSE',symbol:'INFY',exchangeSegment:'NSE_EQ',isin:identity.isin,securityId:identity.securityId,dhanSecurityId:'1333',mappingProvenance:'SYNTHETIC_PRE_ACCESS_FIXTURE'}]);
@@ -87,7 +90,7 @@ function rig(opts: {threshold?: number; usePolicy?: boolean; time?: string; trad
   fetchMarketQuotes:async()=>{calls++;return {ok:true as const,value:{metrics:{latencyMs:0},dto:{status:'success',data:{NSE_EQ:{'1333':{last_price:100,ohlc:{open:99,high:101,low:98,close:100},volume:100,net_change:1,last_trade_time:trade}}}}}};}} as unknown as DhanApiClient;
  const service=new DhanMarketDataService({client,securityMaster:{getIdentity:()=>identity,isEligible:()=>true} as unknown as SecurityMaster,instrumentRegistry:registry,tradingCalendar:calendar,
   ...(opts.usePolicy === false ? {} : {quoteRiskPolicy:{policy:raw(),calendarBytes:bytes}}),...(opts.threshold ? {freshnessThresholds:{D01_QUOTES:opts.threshold}} : {}),now:()=>new Date(now),
-  stateStore:opts.store, quoteTiming:{monotonicNow:()=>0,sleep:async()=>{sleeps++;}}});
+  stateStore:opts.store, cache:opts.cache, quoteTiming:{monotonicNow:()=>0,sleep:async()=>{sleeps++;}}});
  service.start();
  return {service,setTime:(s:string)=>{now=Date.parse(s);},setTrade:(s:string)=>{trade=s;},calls:()=>calls,sleeps:()=>sleeps};
 }
@@ -125,7 +128,7 @@ test('status HTTP preserves policy verdict and validates its contract', async ()
   const query=`?domain=D01_QUOTES&companyId=COMP_INFY&exchangeSegment=NSE_EQ&securityId=${encodeURIComponent(identity.securityId)}`;
   const res=await fetch(base+query,{headers:{authorization:'Bearer synthetic-token'}}); assert.equal(res.status,200);
   const body=await res.json() as Record<string,unknown>;
-  assert.equal(body.verdict,'UNAVAILABLE'); assert.equal(body.cacheState,'UNAVAILABLE'); assert.equal(body.ageBasis,'RISK_TIME'); assert.equal(body.policyAssessment,'COVERED'); assert.ok(validateDhanFreshnessStatus(body));
+  assert.equal(body.verdict,'UNAVAILABLE'); assert.equal(body.cacheState,'UNAVAILABLE'); assert.equal(body.ageBasis,'RISK_TIME'); assert.equal(body.policyAssessment,'COVERED'); assert.equal(body.policyContractVersion,1); assert.ok(validateDhanFreshnessStatus(body));
   assert.equal(validateDhanFreshnessStatus({...body,policyIssue:'UNRECOGNIZED'}),null);
   assert.equal(f.calls(),1);
  } finally {server.closeAllConnections(); await new Promise<void>(r=>server.close(()=>r())); f.service.stop();}
@@ -162,4 +165,80 @@ test('concurrent requests coalesce without bypassing the selected risk policy', 
   const status=f.service.getFreshness({domain:'D01_QUOTES',...request});
   assert.equal(status.cacheState,'UNAVAILABLE'); assert.equal(status.verdict,'UNAVAILABLE');
  } finally {f.service.stop();}
+});
+
+
+test('owned cache rejects policy/calendar drift and reuse, and traced/untraced requests suppress', async () => {
+ for (const traced of [false,true]) {
+  const cache=new DhanBoundedCache<CanonicalEnvelope<MarketQuotePayload>>(8);
+  const f=rig({cache});
+  try {
+   assert.equal((await f.service.getQuote(request)).ok,true); f.setTime(t('2026-12-08','15:55:00'));
+   assert.throws(()=>cache.setQuoteFreshnessPolicy(undefined),/ALREADY_SERVICE_BOUND/);
+   assert.throws(()=>cache.setTradingCalendar(undefined),/ALREADY_SERVICE_BOUND/);
+   assert.throws(()=>cache.bindToService(calendar,policy,DEFAULT_FRESHNESS_CONFIG),/ALREADY_SERVICE_BOUND/);
+   assert.throws(()=>rig({cache,usePolicy:false}),/ALREADY_SERVICE_BOUND/);
+   const status=f.service.getFreshness({domain:'D01_QUOTES',...request});
+   assert.equal(status.cacheState,'UNAVAILABLE'); assert.equal(status.verdict,'UNAVAILABLE');
+   const result=await f.service.getQuote(request,traced ? {traceVersion:'1',actionId:generateTraceId()} : undefined);
+   assert.equal(result.ok,false); assert.equal(f.calls(),2); // one original call and existing refresh
+  } finally {f.service.stop();}
+  assert.throws(()=>cache.setQuoteFreshnessPolicy(undefined),/ALREADY_SERVICE_BOUND/);
+  assert.throws(()=>rig({cache}),/ALREADY_SERVICE_BOUND/);
+ }
+});
+
+test('cache ownership binding is atomic; standalone cache stays independently configurable before binding', () => {
+ const cache=new DhanBoundedCache<CanonicalEnvelope<MarketQuotePayload>>(8);
+ cache.setTradingCalendar(calendar); cache.setQuoteFreshnessPolicy(policy,DEFAULT_FRESHNESS_CONFIG);
+ assert.throws(()=>cache.bindToService(undefined,policy),/CALENDAR_MISMATCH/);
+ cache.setQuoteFreshnessPolicy(undefined); // failed bind must not claim ownership
+ cache.bindToService(calendar,policy,DEFAULT_FRESHNESS_CONFIG);
+ assert.throws(()=>cache.setQuoteFreshnessPolicy(undefined),/ALREADY_SERVICE_BOUND/);
+});
+
+test('status contract rejects contradictory and malformed policy extension at actual transport boundary', async () => {
+ const f=rig();
+ try {
+  await f.service.getQuote(request); f.setTime(t('2026-12-08','15:55:00'));
+  const valid=f.service.getFreshness({domain:'D01_QUOTES',...request});
+  assert.equal(valid.policyContractVersion,1); assert.ok(validateDhanFreshnessStatus(valid));
+  const bad=[
+   {...valid,verdict:'GOOD',suppressExecution:false,eligibleForUse:true,policyAssessment:'UNAVAILABLE',policyIssue:'CAS_TIMESTAMP_BLOCKED'},
+   {...valid,policyAssessment:'UNAVAILABLE',policyIssue:'CAS_TIMESTAMP_BLOCKED',verdict:'STALE',staleConcessionActive:true,suppressExecution:false,eligibleForUse:true},
+   {...valid,eligibleForUse:true}, {...valid,staleConcessionActive:true},
+   {...valid,policyContractVersion:2}, {...valid,policyContractVersion:undefined},
+   {...valid,quotePolicyMode:'DISABLED'}, {...valid,policyAssessment:'UNAVAILABLE',policyIssue:undefined},
+   {...valid,policyAssessment:undefined}, {...valid,basis:'SESSION_TIME'},
+   {...valid,domain:'D02_OHLCV'},
+  ];
+  for (const payload of bad) {
+   assert.equal(validateDhanFreshnessStatus(payload),null,JSON.stringify(payload));
+   const client=new MarketDataTransportClient('http://127.0.0.1:8791','synthetic-token',{env:{},fetchImpl:async()=>new Response(JSON.stringify(payload),{status:200,headers:{'content-type':'application/json'}})});
+   const result=await client.getFreshness({domain:'D01_QUOTES',...request});
+   assert.equal(result.ok,false); if(!result.ok) assert.equal(result.failure.code,'MALFORMED_RESPONSE');
+  }
+  const goodClient=new MarketDataTransportClient('http://127.0.0.1:8791','synthetic-token',{env:{},fetchImpl:async()=>new Response(JSON.stringify(valid),{status:200,headers:{'content-type':'application/json'}})});
+  const accepted=await goodClient.getFreshness({domain:'D01_QUOTES',...request});
+  assert.equal(accepted.ok,true); if(accepted.ok) {assert.equal(accepted.status.ageBasis,'RISK_TIME'); assert.equal(accepted.status.policyContractVersion,1);}
+  const d02=f.service.getFreshness({domain:'D02_OHLCV'}); assert.ok(validateDhanFreshnessStatus(d02));
+ } finally {f.service.stop();}
+});
+
+
+test('HTTP traced and untraced quote paths cannot serve cached risk-unavailable quote after attempted reconfiguration', async () => {
+ for (const traced of [false,true]) {
+  const cache=new DhanBoundedCache<CanonicalEnvelope<MarketQuotePayload>>(8), f=rig({cache});
+  const server=createMarketDataHttpServer({service:f.service,token:'synthetic-token',env:{}});
+  await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
+  try {
+   assert.equal((await f.service.getQuote(request)).ok,true); f.setTime(t('2026-12-08','15:55:00'));
+   assert.throws(()=>cache.setQuoteFreshnessPolicy(undefined),/ALREADY_SERVICE_BOUND/);
+   const res=await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/quotes`,{
+    method:'POST',headers:{authorization:'Bearer synthetic-token','content-type':'application/json',...(traced ? {'X-IIPS-Trace-Version':'1','X-IIPS-Action-Id':generateTraceId()} : {})},
+    body:JSON.stringify({companyId:request.companyId,securityId:identity.securityId,exchangeSegment:'NSE_EQ'})});
+   assert.notEqual(res.status,200); const payload=await res.json() as {error?:{code?:string}};
+   assert.equal(payload.error?.code,'STALE_DATA_SUPPRESSED'); assert.equal(f.calls(),2);
+  } finally {server.closeAllConnections(); await new Promise<void>(r=>server.close(()=>r())); f.service.stop();}
+ }
 });

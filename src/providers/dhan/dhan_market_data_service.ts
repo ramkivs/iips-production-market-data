@@ -1115,9 +1115,8 @@ export class DhanMarketDataService {
     });
     this.resolution = new DhanInstrumentResolutionService(options.securityMaster, options.instrumentRegistry);
     this.cache = options.cache ?? new DhanBoundedCache<CanonicalEnvelope<MarketQuotePayload>>(256);
-    this.cache.setTradingCalendar(this.tradingCalendar);
-    this.cache.setQuoteFreshnessPolicy(this.quoteRiskPolicy, this.freshnessThresholds);
-    // W-23: restore now that the cache and calendar exist. Restoring AFTER setTradingCalendar
+    this.cache.bindToService(this.tradingCalendar, this.quoteRiskPolicy, this.freshnessThresholds);
+    // W-23: restore now that the cache and calendar exist. Restoring AFTER bindToService
     // matters: re-classification of a restored entry must use the same session policy a live
     // entry would, or a restored quote could be judged on a different basis than a fetched one.
     this.stateRestoreReport = this.restoreRetainedState();
