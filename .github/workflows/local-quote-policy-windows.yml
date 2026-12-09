@@ -24,8 +24,14 @@ jobs:
       - name: Test managed IRR stop planner with synthetic process trees
         shell: powershell
         run: |
-          & ./tests/windows/managed-irr-stop-plan.ps1
-          if (-not $?) { exit 1 }
+          try {
+            & ./tests/windows/managed-irr-stop-plan.ps1
+          } catch {
+            $detail = ($_ | Out-String) + "`n" + $_.ScriptStackTrace
+            $detail = $detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Output "::error title=Managed stop planner test::$detail"
+            exit 1
+          }
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile
