@@ -42,6 +42,18 @@ $quoteRiskEnvApplied=$false
 $priorQuoteRiskPolicyPath=$null
 $priorTradingCalendarPath=$null
 
+# Preserve pre-existing capture state; arming would otherwise clear an old capture.
+function Assert-CaptureStateSafeForStart {
+  param([string]$TargetPath, [bool]$ArmRequested, [bool]$AfterStop=$false)
+  $reason = $null
+  if (Test-Path -LiteralPath "$TargetPath.arm") { $reason = 'A capture arm marker is already present.' }
+  if ($ArmRequested -and (Test-Path -LiteralPath $TargetPath)) { $reason = 'Arming would remove an existing capture.' }
+  if ($null -ne $reason) {
+    if ($AfterStop) { throw "$reason Startup was not attempted and services may be stopped. The marker and capture were preserved." }
+    throw "$reason No services were stopped; the marker and capture were preserved. Resolve the existing state deliberately before starting."
+  }
+}
+
 # Temporarily configure only this wrapper's launch environment; restore on both exits.
 function Set-QuoteRiskLaunchEnvironment {
   if ($QuoteRiskMode -eq 'INHERIT') { return }
@@ -561,6 +573,12 @@ try {
     Record '05' 'READY' 'D-18 selector set to NSE_EQ / 1412; capture directory will be created by the existing preparation helper during an explicitly requested service workflow'
   }
 
+  if (Test-Path -LiteralPath "$CapturePath.arm") {
+    Record '05A' 'READY' 'An existing capture arm marker is present and was not changed. A restart will be blocked until it is deliberately resolved.'
+  } else {
+    Record '05A' 'PASS' 'No capture arm marker is present at the selected path.'
+  }
+
   Stage '06' 'Verify managed startup and inherited D-18 environment path'
   Assert-StartupForwardsCapture
   Record '06' 'PASS' 'Verified caller environment inheritance through managed startup and Start-IipsService; D-18 selectors are not overwritten'
@@ -568,8 +586,11 @@ try {
   Stage '07-08' 'Stop/start services only through managed scripts'
   if($StartServices){
     if (-not (Test-Path -LiteralPath (Join-Path $IPDRepoRoot '.git'))) { throw 'IPDRepoRoot must be a Git checkout; no services were stopped.' }
+    Assert-CaptureStateSafeForStart -TargetPath $CapturePath -ArmRequested ([bool]$ArmCapture)
     Set-QuoteRiskLaunchEnvironment
     RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1') @('-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-LogRoot',$LogRoot,'-NoPause')
+    # A marker may have appeared during stop; fail closed rather than start an unexpectedly armed capture.
+    Assert-CaptureStateSafeForStart -TargetPath $CapturePath -ArmRequested ([bool]$ArmCapture) -AfterStop $true
     # W-06 identity resolution requires the IPD user-portfolio IPC provider; D-18 also requires the market-data daemon.
     Run-ManagedStartupWithIpcReadinessCorrection
     Record '07-08' 'PASS' 'Managed stop/start scripts completed'
@@ -589,7 +610,8 @@ try {
     if(-not $StartServices){throw 'Arming requires -StartServices in the same invocation.'}
     RunPs $prep @('-Arm','-Verify','-CapturePath',$CapturePath,'-CaptureSegment','NSE_EQ','-CaptureSecurityId','1412','-Label','D-18 AGI Greenpac NSE_EQ 1412, one live quote','-MarketDataPort','8791','-LogRoot',$LogRoot,'-NoPause')
     Record '11' 'PASS' 'One-shot capture marker armed through existing helper'
-  }else{Record '11' 'BLOCKED' 'Not armed; pass -ArmCapture only after reviewing preflight'}
+  }elseif(Test-Path -LiteralPath "$CapturePath.arm"){Record '11' 'READY' 'Not armed by this invocation; an existing marker remains present and untouched'}
+  else{Record '11' 'BLOCKED' 'No marker present; not armed by this invocation'}
 
   Stage '12' 'Final credential, marker, calendar and session gate'
   $expiry=Verify-Credentials

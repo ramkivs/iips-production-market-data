@@ -104,3 +104,48 @@ Write-Output 'PASS'
  const r=spawnSync(ps,['-NoProfile','-NonInteractive','-Command',program],{encoding:'utf8'});
  assert.equal(r.status,0,`${r.stdout}\n${r.stderr}`); assert.match(r.stdout,/PASS/);
 });
+
+test('existing capture marker is checked before stop and again before startup',()=>{
+ const stop=wrapper.indexOf("RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1')");
+ const before=wrapper.lastIndexOf('Assert-CaptureStateSafeForStart -TargetPath $CapturePath', stop);
+ const after=wrapper.indexOf('Assert-CaptureStateSafeForStart -TargetPath $CapturePath', stop);
+ const start=wrapper.indexOf('    Run-ManagedStartupWithIpcReadinessCorrection', stop);
+ assert.ok(before>0 && before<stop && after>stop && after<start);
+ assert.match(wrapper, /existing marker remains present and untouched/);
+ assert.match(wrapper, /marker and capture were preserved/);
+});
+
+test('Windows capture guard preserves synthetic marker and fails closed', {skip:process.platform!=='win32'},()=>{
+ const start=wrapper.indexOf('function Assert-CaptureStateSafeForStart {');
+ const end=wrapper.indexOf('# Temporarily configure only this wrapper',start);
+ assert.ok(start>=0 && end>start);
+ const dir=mkdtempSync(join(tmpdir(),'ipd marker guard '));
+ try {
+  const capture=join(dir,'capture.json'); const marker=`${capture}.arm`;
+  writeFileSync(marker,'synthetic'); writeFileSync(capture,'prior capture');
+  const safe=capture.replace(/'/g,"''");
+  const program=`$ErrorActionPreference='Stop'
+${wrapper.slice(start,end)}
+$path='${safe}'
+$blocked=$false; try { Assert-CaptureStateSafeForStart -TargetPath $path -ArmRequested $false } catch { $blocked=$_.Exception.Message -like '*No services were stopped*' }
+if (-not $blocked) { throw 'present marker did not block before stop' }
+$blocked=$false; try { Assert-CaptureStateSafeForStart -TargetPath $path -ArmRequested $false -AfterStop $true } catch { $blocked=$_.Exception.Message -like '*services may be stopped*' }
+if (-not $blocked) { throw 'post-stop marker did not block startup' }
+$blocked=$false; try { Assert-CaptureStateSafeForStart -TargetPath $path -ArmRequested $true } catch { $blocked=$true }
+if (-not $blocked) { throw 'explicit arm did not block existing marker and capture' }
+if (-not (Test-Path -LiteralPath "$path.arm") -or (Get-Content -LiteralPath $path -Raw) -ne 'prior capture') { throw 'guard changed evidence' }
+Remove-Item -LiteralPath "$path.arm"
+Assert-CaptureStateSafeForStart -TargetPath $path -ArmRequested $false
+$blocked=$false; try { Assert-CaptureStateSafeForStart -TargetPath $path -ArmRequested $true } catch { $blocked=$true }
+if (-not $blocked) { throw 'explicit arm did not protect prior capture' }
+Remove-Item -LiteralPath $path
+Assert-CaptureStateSafeForStart -TargetPath $path -ArmRequested $true
+[IO.File]::WriteAllText($path,'prior capture')
+Write-Output 'PASS'
+`;
+  const ps=join(process.env.SystemRoot ?? 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+  const r=spawnSync(ps,['-NoProfile','-NonInteractive','-Command',program],{encoding:'utf8'});
+  assert.equal(r.status,0,`${r.stdout}\n${r.stderr}`); assert.match(r.stdout,/PASS/);
+  assert.equal(readFileSync(capture,'utf8'),'prior capture');
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});

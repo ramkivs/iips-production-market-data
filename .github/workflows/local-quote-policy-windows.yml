@@ -44,8 +44,8 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content -LiteralPath $log
           $raw = [IO.File]::ReadAllText($log)
-          if ($code -eq 0 -and ($raw -notmatch '(?m)^# pass 3\s*$' -or $raw -notmatch '(?m)^# skipped 0\s*$')) {
-            Write-Output '::error::Expected three passing tests with no Windows skips.'
+          if ($code -eq 0 -and ($raw -notmatch '(?m)^# pass 5\s*$' -or $raw -notmatch '(?m)^# skipped 0\s*$')) {
+            Write-Output '::error::Expected five passing tests with no Windows skips.'
             $code = 1
           }
           if ($code -ne 0) {
