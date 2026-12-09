@@ -92,6 +92,52 @@ function Log {
     $script:IipsStepLog.Add($Message)
 }
 
+
+# Select a recorded npm launcher only through the live, verified listener's ancestry.
+# Never authorize a process from a manifest PID alone. Return null when not provable.
+function Get-IipsVerifiedIrrLauncher {
+    param([int] $ListenerPid, [string] $Label, [object[]] $Records)
+    $listener = Get-CimInstance Win32_Process -Filter "ProcessId = $ListenerPid" -ErrorAction SilentlyContinue
+    if ($null -eq $listener -or $null -eq $listener.CreationDate -or [string]::IsNullOrWhiteSpace([string]$listener.CommandLine)) { return $null }
+    $entry = if ($Label -eq 'irr-transport') { 'executive-transport.ts' } elseif ($Label -eq 'irr-frontend') { 'vite' } else { return $null }
+    $listenerCmd = ([string]$listener.CommandLine).ToLowerInvariant()
+    if (-not $listenerCmd.Contains($entry)) { return $null }
+
+    $chain = @{}
+    $child = $listener
+    for ($depth = 0; $depth -lt 32; $depth++) {
+        $parentId = [int]$child.ParentProcessId
+        if ($parentId -le 4 -or $chain.ContainsKey($parentId)) { break }
+        $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $parentId" -ErrorAction SilentlyContinue
+        if ($null -eq $parent -or $null -eq $parent.CreationDate -or $null -eq $child.CreationDate) { break }
+        # A later-created process with the same PID cannot be this child's real parent.
+        if ([datetime]$parent.CreationDate -gt [datetime]$child.CreationDate) { break }
+        $chain[$parentId] = $parent
+        $child = $parent
+    }
+
+    $matches = @()
+    foreach ($record in $Records) {
+        if ($record.Label -ne $Label -or -not $chain.ContainsKey([int]$record.Pid)) { continue }
+        $launcher = $chain[[int]$record.Pid]
+        $root = [string]$record.IrrRoot
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
+        $root = [IO.Path]::GetFullPath($root).TrimEnd([char[]]@([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)).ToLowerInvariant()
+        if (-not $listenerCmd.Contains($root + [IO.Path]::DirectorySeparatorChar)) { continue }
+        if ([string]$launcher.Name -ine 'cmd.exe' -or [string]::IsNullOrWhiteSpace([string]$launcher.CommandLine)) { continue }
+        $cmd = [string]$launcher.CommandLine
+        if ($cmd -notmatch '(?i)npm(?:\.cmd)?' -or $cmd -notmatch '(?i)\brun\b') { continue }
+        if ($Label -eq 'irr-transport' -and $cmd -notmatch '(?i)server:dev') { continue }
+        if ($Label -eq 'irr-frontend' -and $cmd -notmatch '(?i)\brun\b.*\bdev\b') { continue }
+        if ([datetime]$launcher.CreationDate.ToUniversalTime() -gt [datetime]$record.ManifestWrittenUtc) { continue }
+        $matches += [pscustomobject]@{ Pid = [int]$launcher.ProcessId; Creation = [datetime]$launcher.CreationDate; ListenerPid = $ListenerPid; ListenerCreation = [datetime]$listener.CreationDate }
+    }
+    # Duplicate manifests for the same launch are harmless; distinct launchers are ambiguous.
+    $unique = @($matches | Sort-Object Pid -Unique)
+    if ($unique.Count -ne 1) { return $null }
+    return $unique[0]
+}
+
 try {
     Write-Host '=============================================================' -ForegroundColor White
     Write-Host ' IIPS Windows Setup - Service Shutdown ' -ForegroundColor White
@@ -130,6 +176,7 @@ try {
     $entrypoints = @('executive-transport.ts', 'dist\src\ipc\entrypoint.js', 'dhan_local_daemon.js', 'vite')
 
     $manifestPids = New-Object System.Collections.Generic.List[int]
+    $irrManifestRecords = New-Object System.Collections.Generic.List[object]
     if (Test-Path -LiteralPath $LogRoot) {
         $manifests = @(Get-ChildItem -LiteralPath $LogRoot -Filter 'iips-pids-*.json' -File -ErrorAction SilentlyContinue)
         foreach ($m in $manifests) {
@@ -144,6 +191,11 @@ try {
                 }
                 foreach ($p in $parsed.processes) {
                     if ($null -ne $p.pid) { $manifestPids.Add([int]$p.pid) }
+                    $labelProp = $p.PSObject.Properties['label']
+                    $irrRootProp = $parsed.PSObject.Properties['irrRepoRoot']
+                    if ($null -ne $p.pid -and $null -ne $labelProp -and $null -ne $irrRootProp -and -not [string]::IsNullOrWhiteSpace([string]$irrRootProp.Value)) {
+                        $irrManifestRecords.Add([pscustomobject]@{ Label = [string]$labelProp.Value; Pid = [int]$p.pid; IrrRoot = [string]$irrRootProp.Value; ManifestWrittenUtc = $m.LastWriteTimeUtc })
+                    }
                 }
                 Log "  manifest: $($m.Name) -> $(@($parsed.processes).Count) recorded process(es)"
             }
@@ -195,12 +247,34 @@ try {
         if ($pathMatch -and $entryMatch) {
             $targets.Add([pscustomobject]@{ Pid = $id; Name = $proc.ProcessName; Cmd = $cmd })
             Log "  MATCH    PID $id  $($proc.ProcessName)" 'Green'
-            Log "           $cmd"
             continue
         }
         $skipped.Add([pscustomobject]@{ Pid = $id; Name = $proc.ProcessName; Cmd = $cmd })
         Log "  PRESERVE PID $id  $($proc.ProcessName) - not an IIPS process" 'Yellow'
-        if ($cmd.Length -gt 0) { Log "           $cmd" }
+    }
+
+    # For IRR listeners, stop the validated npm launcher tree rather than only its
+    # listener leaf. If the ownership chain cannot be proved, stop nothing.
+    $irrPlans = New-Object System.Collections.Generic.List[object]
+    foreach ($service in @(@{ Port = 8787; Label = 'irr-transport' }, @{ Port = 5176; Label = 'irr-frontend' })) {
+        if ($Ports -notcontains $service.Port) { continue }
+        $owner = Get-IipsPortOwner -Port $service.Port
+        if ($null -eq $owner) { continue }
+        $plan = Get-IipsVerifiedIrrLauncher -ListenerPid ([int]$owner.OwningProcess) -Label $service.Label -Records $irrManifestRecords.ToArray()
+        if ($null -eq $plan) { throw "Cannot prove the $($service.Label) launcher tree on port $($service.Port). No processes were stopped." }
+        $irrPlans.Add([pscustomobject]@{ Port = $service.Port; Label = $service.Label; Plan = $plan })
+        foreach ($target in @($targets.ToArray())) {
+            if ($target.Pid -eq $plan.ListenerPid -or $target.Pid -eq $plan.Pid) { [void]$targets.Remove($target) }
+        }
+        $targets.Add([pscustomobject]@{ Pid = $plan.Pid; Name = 'cmd'; Cmd = ''; IrrPort = $service.Port })
+        Log "  VERIFIED launcher PID $($plan.Pid) for $($service.Label) listener PID $($plan.ListenerPid)" 'Green'
+    }
+    # Recheck every planned tree before stopping anything, to reject stale PIDs.
+    foreach ($item in $irrPlans) {
+        $owner = Get-IipsPortOwner -Port $item.Port
+        if ($null -eq $owner -or [int]$owner.OwningProcess -ne $item.Plan.ListenerPid) { throw 'IRR listener changed during stop planning. No processes were stopped.' }
+        $again = Get-IipsVerifiedIrrLauncher -ListenerPid ([int]$owner.OwningProcess) -Label $item.Label -Records $irrManifestRecords.ToArray()
+        if ($null -eq $again -or $again.Pid -ne $item.Plan.Pid -or $again.Creation -ne $item.Plan.Creation -or $again.ListenerCreation -ne $item.Plan.ListenerCreation) { throw 'IRR process identity changed during stop planning. No processes were stopped.' }
     }
 
     Log ''
@@ -217,6 +291,14 @@ try {
         if ($WhatIfStyle) {
             Log "  WOULD STOP PID $($t.Pid)  $($t.Name) and its children" 'Cyan'
             continue
+        }
+        $irrItem = @($irrPlans.ToArray() | Where-Object { $_.Plan.Pid -eq $t.Pid })
+        if ($irrItem.Count -gt 0) {
+            $item = $irrItem[0]
+            $owner = Get-IipsPortOwner -Port $item.Port
+            if ($null -eq $owner -or [int]$owner.OwningProcess -ne $item.Plan.ListenerPid) { throw 'IRR listener changed during shutdown; remaining processes were not stopped.' }
+            $again = Get-IipsVerifiedIrrLauncher -ListenerPid ([int]$owner.OwningProcess) -Label $item.Label -Records $irrManifestRecords.ToArray()
+            if ($null -eq $again -or $again.Pid -ne $item.Plan.Pid -or $again.Creation -ne $item.Plan.Creation -or $again.ListenerCreation -ne $item.Plan.ListenerCreation) { throw 'IRR process identity changed during shutdown; remaining processes were not stopped.' }
         }
         Log "  stopping PID $($t.Pid)  $($t.Name)  (taskkill /T /F - children included)"
         Stop-IipsProcessTree -ProcessId $t.Pid -Label $t.Name

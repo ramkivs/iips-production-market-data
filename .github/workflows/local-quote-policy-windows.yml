@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - operator-scripts/Invoke-IipsDhanW06-AGI-DPAPI-Corrected.ps1
+      - windows-setup/06-Stop-IipsServers.ps1
+      - tests/windows/managed-irr-stop-plan.ps1
       - scripts/check-local-quote-risk-policy.mjs
       - tests/dhan_wrapper_quote_risk_preflight.test.ts
       - src/providers/dhan/dhan_local_daemon.ts
@@ -19,6 +21,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+      - name: Test managed IRR stop planner with synthetic process trees
+        shell: powershell
+        run: |
+          & ./tests/windows/managed-irr-stop-plan.ps1
+          if (-not $?) { exit 1 }
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile
