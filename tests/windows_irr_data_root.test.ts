@@ -62,7 +62,6 @@ function Validate-WrapperRoot { param([string]$Requested)
 }
 $expected='${esc(root)}'
 if (-not (Test-Path -LiteralPath $expected -PathType Container)) { throw "Synthetic selected root missing: $expected" }
-if ($expected -notmatch '^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+(?:[\\/]|$))') { throw "Synthetic selected root format rejected: $expected" }
 $WindowsSetupRoot='${esc(resolve('windows-setup'))}';$IrrDataDir=$expected;$DhanEgressMode='BLOCKED'
 Assert-StartupForwardsCapture
 $WindowsSetupRoot='${esc(oldSetup)}';$blocked=$false

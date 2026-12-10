@@ -262,7 +262,9 @@ try {
     $dataDir = Join-Path $RuntimeRoot 'iips-data'
     if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
         # Do not create a misspelled alternate root or accept drive-relative paths.
-        if ($IrrDataDir -notmatch '^(?:[A-Za-z]:[\/]|\\[^\/]+[\/][^\/]+(?:[\/]|$))' -or
+        $rootPart = [IO.Path]::GetPathRoot($IrrDataDir)
+        if ([string]::IsNullOrWhiteSpace($IrrDataDir) -or [string]::IsNullOrEmpty($rootPart) -or
+            $rootPart.Length -lt 3 -or -not [IO.Path]::IsPathRooted($IrrDataDir) -or
             -not (Test-Path -LiteralPath $IrrDataDir -PathType Container)) {
             throw 'IrrDataDir must be an existing absolute drive or UNC directory.'
         }

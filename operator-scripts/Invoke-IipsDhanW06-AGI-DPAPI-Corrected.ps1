@@ -563,7 +563,9 @@ try {
   Set-DhanEgressLaunchEnvironment
   if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
     # The same validation runs again in the managed launcher, before it starts anything.
-    if ($IrrDataDir -notmatch '^(?:[A-Za-z]:[\/]|\\[^\/]+[\/][^\/]+(?:[\/]|$))' -or
+    $rootPart = [IO.Path]::GetPathRoot($IrrDataDir)
+    if ([string]::IsNullOrWhiteSpace($IrrDataDir) -or [string]::IsNullOrEmpty($rootPart) -or
+        $rootPart.Length -lt 3 -or -not [IO.Path]::IsPathRooted($IrrDataDir) -or
         -not (Test-Path -LiteralPath $IrrDataDir -PathType Container)) {
       throw 'IrrDataDir must be an existing absolute drive or UNC directory; no services were stopped.'
     }
