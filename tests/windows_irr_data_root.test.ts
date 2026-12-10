@@ -84,7 +84,7 @@ $child=& (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -Comman
 if($LASTEXITCODE -ne 0 -or $child -ne $expected){throw 'child environment mismatch'}
 Write-Output 'PASS'`;
   const ps=join(process.env.SystemRoot ?? 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
-  const r=spawnSync(ps,['-NoProfile','-NonInteractive','-Command',program],{encoding:'utf8'});
+  const r=spawnSync(ps,['-NoProfile','-NonInteractive','-EncodedCommand',Buffer.from(program,'utf16le').toString('base64')],{encoding:'utf8'});
   assert.equal(r.status,0,`${r.stdout}\n${r.stderr}`); assert.match(r.stdout,/PASS/);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
