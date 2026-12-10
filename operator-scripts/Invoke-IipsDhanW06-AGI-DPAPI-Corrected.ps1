@@ -12,6 +12,7 @@ param(
   [string]$InstallRoot='H:\IIPS',
   [string]$IrrRepoRoot='C:\tmp\iips-review-recovered',
   [string]$IPDRepoRoot='H:\IIPS\iips-production-market-data',
+  [string]$IrrDataDir='',
   [string]$W06MeasurementPath='D:\W04\stl-w10-fix\tools\windows\snapshot-to-live\04-w06-quote-freshness-measure.ps1',
   [string]$LogRoot='H:\IIPS\logs',
   [string]$EvidenceRoot='G:\IIPS-Evidence\Dhan-W06',
@@ -185,6 +186,7 @@ function Show-StartupEnvironmentPlan {
   # and the Set-Item/process-launch inheritance behaviour in Iips-Common.ps1.
   $runtimeRoot = Join-Path $InstallRoot 'runtime'
   $dataDir = Join-Path $runtimeRoot 'iips-data'
+  if (-not [string]::IsNullOrEmpty($IrrDataDir)) { $dataDir = [IO.Path]::GetFullPath($IrrDataDir) }
   $ownerContextPath = Join-Path $runtimeRoot 'owner-context\owner-context.json'
   $reportsOwnerPath = Join-Path $runtimeRoot 'reports-owner\reports-owner-context.json'
   $np04Db = Join-Path (Join-Path $runtimeRoot 'np04') 'reports.sqlite'
@@ -230,7 +232,7 @@ function Show-StartupEnvironmentPlan {
   $viteEnv = @{ EXEC_TRANSPORT_PORT = '8787'; IIPS_DATA_DIR = $dataDir }
   foreach ($name in $viteEnv.Keys) { $effective[$name] = $viteEnv[$name] }
 
-  Show-EnvironmentMap 'Effective application environment at managed daemon launch (inherited + startup overrides)' $effective
+  Show-EnvironmentMap 'Combined launch plan (IRR data root is not necessarily the daemon data root)' $effective
   if (-not $effective.ContainsKey('IIPS_MARKET_DATA_TRANSPORT_URL')) {
     Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET - managed startup will require and forward it]' -ForegroundColor DarkYellow
   }
@@ -262,7 +264,9 @@ function Run-ManagedStartupWithIpcReadinessCorrection {
   $tempStartup = Join-Path $WindowsSetupRoot ('.03-Start-IipsServers-Operator-' + $runId + '.ps1')
   try {
     [IO.File]::WriteAllText($tempStartup, $raw, (New-Object System.Text.UTF8Encoding($true)))
-    RunPs $tempStartup @('-InstallRoot',$InstallRoot,'-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-RuntimeRoot',(Join-Path $InstallRoot 'runtime'),'-LogRoot',$LogRoot,'-StartIpdIpc','-StartMarketDataDaemon','-NoPause')
+    $startupArgs = @('-InstallRoot',$InstallRoot,'-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-RuntimeRoot',(Join-Path $InstallRoot 'runtime'),'-LogRoot',$LogRoot,'-StartIpdIpc','-StartMarketDataDaemon','-NoPause')
+    if (-not [string]::IsNullOrEmpty($IrrDataDir)) { $startupArgs += @('-IrrDataDir',$IrrDataDir) }
+    RunPs $tempStartup $startupArgs
   }
   finally {
     if (Test-Path -LiteralPath $tempStartup) {
@@ -366,6 +370,13 @@ function Assert-StartupForwardsCapture {
   Need $a 'Managed startup script';Need $b 'Matching startup helper'
   $startSrc=Get-Content -LiteralPath $a -Raw
   $commonSrc=Get-Content -LiteralPath $b -Raw
+  if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
+    if ($startSrc -notmatch '\[string\]\s+\$IrrDataDir\s*=' -or
+        $startSrc -notmatch '(?s)\$transportEnv\s*=\s*@\{.*?''IIPS_DATA_DIR''\s*=\s*\$dataDir' -or
+        $startSrc -notmatch '(?s)\$viteEnv\s*=\s*@\{.*?''IIPS_DATA_DIR''\s*=\s*\$dataDir') {
+      throw 'Selected managed startup does not expose the IRR data root option; no services were stopped.'
+    }
+  }
 
   $daemonBlock=[regex]::Match($startSrc,'(?s)\$daemonEnv\s*=\s*@\{(?<body>.*?)\}')
   if(-not $daemonBlock.Success){throw 'Could not identify the managed daemon environment block in 03-Start-IipsServers.ps1.'}
@@ -550,6 +561,15 @@ try {
   $env:IIPS_DHAN_DEPTH_CAPTURE_PATH=$CapturePath;$env:IIPS_DHAN_DEPTH_CAPTURE_LABEL='D-18 AGI Greenpac NSE_EQ 1412, one live quote'
   $env:IIPS_DHAN_DEPTH_CAPTURE_SEGMENT='NSE_EQ';$env:IIPS_DHAN_DEPTH_CAPTURE_SECURITY_ID='1412'
   Set-DhanEgressLaunchEnvironment
+  if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
+    # The same validation runs again in the managed launcher, before it starts anything.
+    if ($IrrDataDir -notmatch '^(?:[A-Za-z]:[\/]|\\[^\/]+[\/][^\/]+(?:[\/]|$))' -or
+        -not (Test-Path -LiteralPath $IrrDataDir -PathType Container)) {
+      throw 'IrrDataDir must be an existing absolute drive or UNC directory; no services were stopped.'
+    }
+    $IrrDataDir = [IO.Path]::GetFullPath($IrrDataDir)
+    Record '02D' 'READY' "IRR data root selected: $IrrDataDir. This also changes IRR journal and investment paths; no data was moved."
+  }
 
   # The managed startup script requires the token in its launching process.
   # Load the existing DPAPI-protected value only when this invocation will start
