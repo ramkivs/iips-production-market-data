@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { randomUUID, createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -45,7 +45,27 @@ function request(port, path, token, body, actionId) {
     } catch { done({ status: null, contentType: null, bytes: null, error: 'LOCAL_REQUEST_FAILURE' }); }
   });
 }
+// These are read-only cache projections, not evidence that the daemon loaded particular
+// policy bytes or that the exchange was open. Never retain arbitrary response fields.
+const freshnessPath = '/v1/freshness?' + new URLSearchParams({ domain: 'D01_QUOTES', companyId: bodies.quote.companyId, exchangeSegment: bodies.quote.exchangeSegment, securityId: bodies.quote.securityId });
+const freshnessFields = ['domain', 'cacheState', 'asOf', 'receivedAt', 'evaluatedAt', 'observationEvaluatedAt', 'timestampEvidence', 'thresholdSeconds', 'ageSeconds', 'verdict', 'suppressExecution', 'eligibleForUse', 'calendarMode', 'calendarAssessment', 'calendarIssue', 'calendarVersion', 'sessionState', 'ageBasis', 'basis', 'quotePolicyMode', 'policyContractVersion', 'policyAssessment', 'policyIssue', 'policyVersion'];
+async function freshnessSnapshot(port, token) {
+  const res = await request(port, freshnessPath, token, null);
+  if (res.status !== 200 || !res.bytes || res.bytes.includes(Buffer.from(token))) return { status: 'UNAVAILABLE', httpStatus: res.status, error: res.error ?? 'RESPONSE_NOT_RETAINED' };
+  const doc = parse(res.bytes.toString('utf8'));
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc) || doc.domain !== 'D01_QUOTES') return { status: 'UNAVAILABLE', httpStatus: res.status, error: 'INVALID_FRESHNESS_RESPONSE' };
+  const fields = {};
+  for (const k of freshnessFields) {
+    const value = doc[k];
+    if (value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.length <= 256 && !value.includes(token))) fields[k] = value;
+  }
+  return { status: 'REPORTED_UNVERIFIED', httpStatus: res.status, fields };
+}
 function captureFiles(dir) { return readdirSync(dir).filter((x) => /^raw-exchange-.*\.json$/.test(x)).sort(); }
+function outsideWindow(c, start, end) {
+  const sent = Date.parse(c.sentAtUtc), captured = Date.parse(c.capturedAtUtc);
+  return !Number.isFinite(sent) || !Number.isFinite(captured) || sent < start - 5000 || sent > end + 5000 || captured < start - 5000 || captured > end + 5000 || captured < sent;
+}
 function safeCapture(dir, file, mode, actionId, token) {
   const bytes = readFileSync(join(dir, file));
   if (token && bytes.includes(Buffer.from(token))) throw new Error('Capture contains transport token; preserve securely, do not distribute');
@@ -92,7 +112,7 @@ async function run(mode, pkg, port) {
   }
   const token = process.env.IIPS_MARKET_DATA_TRANSPORT_TOKEN;
   const dir = process.env.IIPS_DHAN_HTTP_CAPTURE_PATH;
-  if (!token || !dir || !existsSync(dir)) throw new Error('Local token or existing capture directory missing');
+  if (!token?.trim() || !dir || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error('Local token or existing capture directory missing');
   const captureDir = resolve(dir);
   const diagnostics = await request(port, '/v1/diagnostics', token, null);
   const d = parse(diagnostics.bytes?.toString('utf8'));
@@ -104,6 +124,7 @@ async function run(mode, pkg, port) {
   const daemonBody = JSON.stringify(bodies[mode]);
   let repositoryHead = null;
   try { repositoryHead = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* record unknown */ }
+  const freshnessBefore = mode === 'quote' ? await freshnessSnapshot(port, token) : null;
   const beforeFiles = new Set(captureFiles(captureDir));
   const startedAtUtc = new Date().toISOString();
   writeNew(join(pkg, 'LIVE_REQUEST_ATTEMPTED.txt'), `mode=${mode}\nactionId=${actionId}\nstartedAtUtc=${startedAtUtc}\nD2Budget=up to 2 vendor attempts (initial plus one 401/403 re-read)\n`);
@@ -114,6 +135,7 @@ async function run(mode, pkg, port) {
   const afterRes = await request(port, '/v1/diagnostics', token, null);
   const after = parse(afterRes.bytes?.toString('utf8'))?.requestCounters?.vendorRequestsTotal;
   const delta = afterRes.status === 200 && Number.isInteger(after) ? after - before : null;
+  const freshnessAfter = mode === 'quote' ? await freshnessSnapshot(port, token) : null;
   const newFiles = captureFiles(captureDir).filter((f) => !beforeFiles.has(f));
   let captures = []; let captureError = null;
   try { captures = newFiles.map((f) => safeCapture(captureDir, f, mode, actionId, token)).sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0)); }
@@ -121,7 +143,7 @@ async function run(mode, pkg, port) {
   const bodyText = retained ? res.bytes.toString('utf8') : null;
   const parsed = parse(bodyText);
   const verdict = assess(mode, { status: res.status, body: parsed, responseRetained: retained }, captures, delta);
-  if (captures.some((c) => Date.parse(c.sentAtUtc) < Date.parse(startedAtUtc) - 5000 || Date.parse(c.capturedAtUtc) > Date.parse(endedAtUtc) + 5000)) {
+  if (Date.parse(endedAtUtc) < Date.parse(startedAtUtc) || captures.some((c) => outsideWindow(c, Date.parse(startedAtUtc), Date.parse(endedAtUtc)))) {
     verdict.errors.push('CAPTURE_OUTSIDE_OBSERVATION_TIME_WINDOW'); verdict.status = 'INCONCLUSIVE';
   }
   if (captureError) { verdict.errors.push(captureError); verdict.status = 'INCONCLUSIVE'; }
@@ -136,6 +158,7 @@ async function run(mode, pkg, port) {
     captureAttribution: mode === 'historical' ? 'ACTION_ID_JOIN' : 'NEW_FILES_ROUTE_BODY_COUNTER_AND_TIME_ONLY_NOT_ACTION_ID_JOIN; REQUIRES_EXCLUSIVE_DAEMON_AND_INDEPENDENT_REVIEW',
     rawVendorCapture: { available: captures.length > 0, captureRoot: captureDir, correlationId: mode === 'historical' ? actionId : null, exchangeCount: captures.length, exchanges: captures },
     vendorAttemptBudget: { maximum: 2, policy: 'D2_W05_ONE_401_OR_403_REREAD', before, after: Number.isInteger(after) ? after : null, observedDelta: delta, operatorAutomaticRetry: false },
+    freshnessSnapshots: mode === 'quote' ? { before: freshnessBefore, after: freshnessAfter, limitation: 'READ_ONLY_CACHE_PROJECTIONS_NOT_PROCESS_IDENTITY_OR_PROOF_OF_POLICY_BYTES_SESSION_OR_REQUEST_ATTRIBUTION' } : null,
     calendarAttribution: { status: 'PENDING' }, qualification: HEAD,
   };
   writeNew(join(pkg, 'observation.json'), asJson(report));
@@ -158,7 +181,10 @@ function verify(pkg) {
   const marker = readFileSync(join(pkg, 'LIVE_REQUEST_ATTEMPTED.txt'), 'utf8');
   if (!marker.includes(`actionId=${report.correlationId}\n`) || !marker.includes(`mode=${mode}\n`) || report.vendorAttemptBudget.after - report.vendorAttemptBudget.before !== report.vendorAttemptBudget.observedDelta) issues.errors.push('MARKER_OR_COUNTER_MISMATCH');
   const start = Date.parse(marker.match(/startedAtUtc=([^\n]+)/)?.[1]); const end = Date.parse(report.generatedAtUtc);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || captures.some((c) => Date.parse(c.sentAtUtc) < start - 5000 || Date.parse(c.capturedAtUtc) > end + 5000)) issues.errors.push('CAPTURE_OUTSIDE_OBSERVATION_TIME_WINDOW');
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start || captures.some((c) => outsideWindow(c, start, end))) issues.errors.push('CAPTURE_OUTSIDE_OBSERVATION_TIME_WINDOW');
+  // Preserve execution-time failures (e.g. a capture that could not be read); a later
+  // verifier must never silently turn an inconclusive attempt into a pass.
+  if (report.outcome?.ok !== true || !Array.isArray(report.outcome?.errors) || report.outcome.errors.length !== 0) issues.errors.push('EXECUTION_RECORDED_AS_INCONCLUSIVE');
   if (issues.errors.length) { console.error('INCONCLUSIVE:', issues.errors.join(', ')); return 4; }
   console.log(`PASS: local response bytes and ${captures.length} capture(s) rehashed. ${report.captureAttribution}. NOT qualification.`);
   return 0;

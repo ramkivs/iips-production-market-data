@@ -12,6 +12,8 @@ on:
       - scripts/check-local-quote-risk-policy.mjs
       - tests/dhan_wrapper_quote_risk_preflight.test.ts
       - src/providers/dhan/dhan_local_daemon.ts
+      - evidence/dhan-w17-e4/scripts/infy-observation/w17-infy-observation.mjs
+      - tests/w17_infy_observation_tool.test.mjs
       - .github/workflows/local-quote-policy-windows.yml
   workflow_dispatch:
 permissions:
@@ -40,6 +42,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Compile
         run: npm run build:tsc
+      - name: Test INFY observation tool with synthetic loopback responses
+        run: node --test tests/w17_infy_observation_tool.test.mjs
       - name: Test synthetic preflight and PowerShell 5.1 environment functions
         shell: powershell
         run: |
