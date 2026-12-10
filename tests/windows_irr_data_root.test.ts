@@ -60,7 +60,7 @@ function Validate-WrapperRoot { param([string]$Requested)
  ${wrapper.slice(wrapperStart,wrapperEnd)}
  return $IrrDataDir
 }
-$expected='${esc(root)}'
+$expected=[IO.Path]::GetFullPath('${esc(root)}')
 if (-not (Test-Path -LiteralPath $expected -PathType Container)) { throw "Synthetic selected root missing: $expected" }
 $WindowsSetupRoot='${esc(resolve('windows-setup'))}';$IrrDataDir=$expected;$DhanEgressMode='BLOCKED'
 Assert-StartupForwardsCapture
