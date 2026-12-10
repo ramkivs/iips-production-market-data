@@ -67,8 +67,10 @@ Assert-StartupForwardsCapture
 $WindowsSetupRoot='${esc(oldSetup)}';$blocked=$false
 try { Assert-StartupForwardsCapture } catch { $blocked=$true }; if(-not $blocked){throw 'old launcher accepted'}
 if ((Resolve-TestRoot '') -ne (Join-Path '${esc(runtime)}' 'iips-data')) {throw 'default root changed'}
-if ((Resolve-TestRoot $expected) -ne $expected) {throw 'selected root mismatch'}
-if ((Validate-WrapperRoot $expected) -ne $expected) {throw 'wrapper root mismatch'}
+$actualRoot=Resolve-TestRoot $expected
+if ($actualRoot -ne $expected) {throw "selected root mismatch: [$actualRoot] vs [$expected]"}
+$actualWrapper=Validate-WrapperRoot $expected
+if ($actualWrapper -ne $expected) {throw "wrapper root mismatch: [$actualWrapper] vs [$expected]"}
 foreach($bad in @('relative-path', 'C:relative', '   ', (Join-Path $expected 'missing'))) {
  $blocked=$false;try { Resolve-TestRoot $bad | Out-Null } catch {$blocked=$true};if(-not $blocked){throw 'startup accepted invalid root'}
  $blocked=$false;try { Validate-WrapperRoot $bad | Out-Null } catch {$blocked=$true};if(-not $blocked){throw 'wrapper accepted invalid root'}
