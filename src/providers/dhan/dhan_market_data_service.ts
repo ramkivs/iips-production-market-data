@@ -1,3 +1,4 @@
+import { dhanTradingCalendarDigest } from './dhan_calendar_digest.js';
 import { parseQuoteRiskPolicy, type QuoteRiskPolicy } from '../../quality/quote_risk_policy.js';
 import type { DhanQuoteTiming } from './dhan_quote_timing.js';
 import { parseTradingCalendar, type TradingCalendar } from '../../quality/trading_calendar.js';
@@ -1031,6 +1032,8 @@ export interface DhanMarketDataServiceOptions {
  */
 export class DhanMarketDataService {
   private readonly tradingCalendar?: TradingCalendar;
+  /** Computed once from the detached, frozen calendar snapshot used by this service. */
+  private readonly tradingCalendarDigest?: string;
   private readonly quoteRiskPolicy?: QuoteRiskPolicy;
   private readonly source: DhanMarketDataSource;
   private readonly historical: DhanHistoricalAdapter;
@@ -1073,6 +1076,7 @@ export class DhanMarketDataService {
 
   constructor(options: DhanMarketDataServiceOptions) {
     this.tradingCalendar = options.tradingCalendar ? parseTradingCalendar(options.tradingCalendar) : undefined;
+    this.tradingCalendarDigest = this.tradingCalendar ? dhanTradingCalendarDigest(this.tradingCalendar) : undefined;
     if (options.quoteRiskPolicy !== undefined && !this.tradingCalendar) throw new Error('QUOTE_RISK_CALENDAR_REQUIRED');
     if (options.quoteRiskPolicy !== undefined && (!options.quoteRiskPolicy || typeof options.quoteRiskPolicy !== 'object')) throw new Error('INVALID_QUOTE_RISK_POLICY');
     this.quoteRiskPolicy = options.quoteRiskPolicy !== undefined ? parseQuoteRiskPolicy(options.quoteRiskPolicy.policy, options.quoteRiskPolicy.calendarBytes, this.tradingCalendar!) : undefined;
@@ -1704,7 +1708,12 @@ export class DhanMarketDataService {
         durationMs: 0,
       });
     }
-    return freshnessResult;
+    // Only a covered quote-calendar evaluation carries a digest. Missing/invalid
+    // evidence remains withheld; no digest is synthesized from a filename or label.
+    return freshnessResult.calendarAssessment === 'COVERED' &&
+      freshnessResult.calendarVersion === this.tradingCalendar?.version && this.tradingCalendarDigest
+      ? { ...freshnessResult, calendarDigest: this.tradingCalendarDigest }
+      : freshnessResult;
   }
 
   /**

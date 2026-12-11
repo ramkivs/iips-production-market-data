@@ -46,7 +46,8 @@ import {
   type FreshnessStatus,
 } from '../src/providers/dhan/dhan_freshness_status.js';
 import * as dhanServerPkg from '../src/providers/dhan/package.js';
-import { parseTradingCalendar } from '../src/quality/trading_calendar.js';
+import { parseTradingCalendar, type TradingCalendar } from '../src/quality/trading_calendar.js';
+import { dhanTradingCalendarDigest } from '../src/providers/dhan/dhan_calendar_digest.js';
 import type { CanonicalEnvelope } from '../src/contracts/envelope.js';
 import type { MarketQuotePayload } from '../src/contracts/d01_quotes.js';
 
@@ -159,7 +160,7 @@ class ScriptedProviderTransport implements DhanHttpTransport {
   }
 }
 
-async function createRig(options: { withCalendar?: boolean; historicalCacheSize?: number } = {}) {
+async function createRig(options: { withCalendar?: boolean; calendar?: TradingCalendar; historicalCacheSize?: number } = {}) {
   let nowMs = CLOCK_START;
   const provider = new ScriptedProviderTransport();
   const registry = new DhanInstrumentRegistry();
@@ -199,7 +200,7 @@ async function createRig(options: { withCalendar?: boolean; historicalCacheSize?
     historicalCache,
     limiter: new DhanRateLimiter({ maxRequests: 100, windowMs: 1000, now: () => nowMs }),
     now: () => new Date(nowMs),
-    ...(options.withCalendar ? { tradingCalendar: SYNTHETIC_CALENDAR } : {}),
+    ...(options.calendar ? { tradingCalendar: options.calendar } : options.withCalendar ? { tradingCalendar: SYNTHETIC_CALENDAR } : {}),
   });
   service.start();
 
@@ -414,6 +415,64 @@ describe('W-26 MarketDataTransportClient.getFreshness — public contract & pari
     }
   });
 
+  it('W-33: reports the service’s detached calendar fingerprint through HTTP and client without another provider read', async () => {
+    const input = JSON.parse(JSON.stringify(SYNTHETIC_CALENDAR));
+    const original = parseTradingCalendar(input);
+    const changed = JSON.parse(JSON.stringify(SYNTHETIC_CALENDAR));
+    changed.days[2].sessions[0].closesAt = '2026-11-20T15:15:00+05:30';
+    const rig = await createRig({ calendar: input });
+    const other = await createRig({ calendar: changed });
+    try {
+      const beforeQuote = await rig.client.getFreshness({ domain: 'D01_QUOTES', ...QUOTE_REQ });
+      assert.equal(beforeQuote.ok, true);
+      if (!beforeQuote.ok) return;
+      assert.equal(beforeQuote.status.calendarDigest, undefined);
+      assert.equal(rig.provider.quoteCalls, 0);
+
+      // Mutating the caller's original input cannot mutate the loaded snapshot.
+      input.days[2].sessions[0].closesAt = '2026-11-20T15:00:00+05:30';
+      assert.equal((await rig.client.getQuote(QUOTE_REQ)).ok, true);
+      assert.equal((await other.client.getQuote(QUOTE_REQ)).ok, true);
+      const first = await rig.client.getFreshness({ domain: 'D01_QUOTES', ...QUOTE_REQ });
+      const second = await other.client.getFreshness({ domain: 'D01_QUOTES', ...QUOTE_REQ });
+      assert.equal(first.ok, true);
+      assert.equal(second.ok, true);
+      if (!first.ok || !second.ok) return;
+      assert.equal(first.status.calendarVersion, second.status.calendarVersion);
+      assert.equal(first.status.calendarDigest, dhanTradingCalendarDigest(original));
+      assert.equal(second.status.calendarDigest, dhanTradingCalendarDigest(parseTradingCalendar(changed)));
+      assert.notEqual(first.status.calendarDigest, second.status.calendarDigest);
+      assert.equal(rig.provider.quoteCalls, 1);
+      assert.equal(other.provider.quoteCalls, 1);
+      const direct = await directFreshnessGet(rig.baseUrl, new URLSearchParams({
+        domain: 'D01_QUOTES', companyId: QUOTE_REQ.companyId,
+        exchangeSegment: QUOTE_REQ.exchangeSegment, securityId: ID_INFY.securityId,
+      }).toString());
+      assert.equal(direct.calendarDigest, first.status.calendarDigest);
+      assert.equal(rig.provider.quoteCalls, 1);
+
+      // After close the fingerprint remains truthful but is not an eligibility verdict.
+      rig.setNow(Date.parse('2026-11-20T10:00:00.000Z'));
+      const closed = await rig.client.getFreshness({ domain: 'D01_QUOTES', ...QUOTE_REQ });
+      assert.equal(closed.ok, true);
+      if (!closed.ok) return;
+      assert.equal(closed.status.sessionState, 'CLOSED');
+      assert.equal(closed.status.calendarDigest, first.status.calendarDigest);
+      // Missing calendar coverage never emits a fingerprint as if evaluation succeeded.
+      rig.setNow(Date.parse('2026-11-24T06:00:00.000Z'));
+      const uncovered = await rig.client.getFreshness({ domain: 'D01_QUOTES', ...QUOTE_REQ });
+      assert.equal(uncovered.ok, true);
+      if (!uncovered.ok) return;
+      assert.equal(uncovered.status.calendarAssessment, 'UNAVAILABLE');
+      assert.equal(uncovered.status.calendarDigest, undefined);
+      assert.equal(uncovered.status.suppressExecution, true);
+      assert.equal(rig.provider.quoteCalls, 1);
+    } finally {
+      await rig.close();
+      await other.close();
+    }
+  });
+
   it('W26-2: preserves W-22 session-calendar fields for both D01 (ageBasis/sessionState/calendarVersion) and D02 (basis/completedTradingDays)', async () => {
     const rig = await createRig({ withCalendar: true });
     try {
@@ -436,6 +495,7 @@ describe('W-26 MarketDataTransportClient.getFreshness — public contract & pari
       assert.equal(d01.status.ageBasis, 'SESSION_TIME');
       assert.equal(d01.status.sessionState, 'OPEN');
       assert.equal(d01.status.calendarVersion, 'w26-nse-2026-11');
+      assert.equal(d01.status.calendarDigest, dhanTradingCalendarDigest(SYNTHETIC_CALENDAR));
 
       assert.equal((await rig.client.getHistorical(HIST_REQ)).ok, true);
       const d02 = await rig.client.getFreshness({ domain: 'D02_OHLCV' });
@@ -606,6 +666,12 @@ describe('W-26 MarketDataTransportClient.getFreshness — safeguards & fail-clos
         assert.equal(truncated.ok, false);
         if (!truncated.ok) assert.equal(truncated.failure.code, 'MALFORMED_RESPONSE');
 
+        // An invalid W-33 fingerprint must not survive the real client boundary.
+        nextBody = JSON.stringify({ ...d01Valid, calendarMode: 'SESSION_CALENDAR_CONFIGURED', calendarVersion: 'v1', calendarDigest: 'sha256:bad' });
+        const badDigest = await stubClient.getFreshness({ domain: 'D01_QUOTES', ...QUOTE_REQ });
+        assert.equal(badDigest.ok, false);
+        if (!badDigest.ok) assert.equal(badDigest.failure.code, 'MALFORMED_RESPONSE');
+
         // Tampered W-19 evidenceSource -> fail closed
         const d02Valid = rig.service.getFreshness({ domain: 'D02_OHLCV' });
         nextBody = JSON.stringify({ ...d02Valid, evidenceSource: 'FABRICATED' });
@@ -641,6 +707,14 @@ describe('W-26 MarketDataTransportClient.getFreshness — safeguards & fail-clos
     };
 
     assert.deepStrictEqual(validateDhanFreshnessStatus(validBase), validBase);
+    const calendarStatus = { ...validBase, calendarMode: 'SESSION_CALENDAR_CONFIGURED', calendarVersion: 'v1' };
+    const validDigest = `sha256:${'a'.repeat(64)}`;
+    assert.equal(validateDhanFreshnessStatus({ ...calendarStatus, calendarDigest: validDigest })?.calendarDigest, validDigest);
+    for (const invalid of [null, '', `sha256:${'A'.repeat(64)}`, `sha256:${'a'.repeat(63)}`, 'md5:123', 42]) {
+      assert.equal(validateDhanFreshnessStatus({ ...calendarStatus, calendarDigest: invalid }), null);
+    }
+    assert.equal(validateDhanFreshnessStatus({ ...validBase, calendarDigest: validDigest }), null);
+    assert.equal(validateDhanFreshnessStatus({ ...calendarStatus, calendarVersion: undefined, calendarDigest: validDigest }), null);
     assert.equal(validateDhanFreshnessStatus({ ...validBase, thresholdSeconds: 0 }), null);
     assert.equal(validateDhanFreshnessStatus({ ...validBase, ageSeconds: -1 }), null);
     assert.equal(validateDhanFreshnessStatus({ ...validBase, verdict: 'LIVE' }), null);
