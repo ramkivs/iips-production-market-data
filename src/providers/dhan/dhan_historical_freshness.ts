@@ -146,7 +146,7 @@ export function projectHistoricalFreshness(
     timestampStates: timestamps.evidence,
     revision,
     evidenceSource: 'HISTORICAL_CACHE',
-    ...(evaluation?.basis ? { basis: evaluation.basis } : {}),
+    ...(evaluation?.basis && evaluation.basis !== 'RISK_TIME' ? { basis: evaluation.basis } : {}),
     ...(evaluation?.sessionState ? { sessionState: evaluation.sessionState } : {}),
     ...(evaluation?.calendarVersion ? { calendarVersion: evaluation.calendarVersion } : {}),
     ...(evaluation?.completedTradingDays !== undefined ? { completedTradingDays: evaluation.completedTradingDays } : {}),

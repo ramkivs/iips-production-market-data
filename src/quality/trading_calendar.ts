@@ -1,3 +1,5 @@
+import type { QuoteRiskPolicy } from './quote_risk_policy.js';
+
 /** Offline, explicit-date equity calendar. No weekday/holiday inference or network IO. */
 export type EquityExchange = 'NSE' | 'BSE';
 export interface TradingCalendarDay {
@@ -46,4 +48,4 @@ export function parseTradingCalendar(raw: unknown): TradingCalendar {
 export type SessionFreshnessContext = {
   readonly calendar: TradingCalendar;
   readonly exchange: EquityExchange;
-} & ({ readonly kind: 'QUOTE' } | { readonly kind: 'DAILY_CLOSE'; readonly observationDate: string; readonly completed: boolean });
+} & ({ readonly kind: 'QUOTE'; readonly quoteRiskPolicy?: QuoteRiskPolicy } | { readonly kind: 'DAILY_CLOSE'; readonly observationDate: string; readonly completed: boolean });

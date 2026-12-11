@@ -1,0 +1,25 @@
+--- a/frontend/server/market-data/dhanMarketDataTransport.test.ts
++++ b/frontend/server/market-data/dhanMarketDataTransport.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+@@ -198,3 +199,3 @@
+   it('delegates to client.getFreshness with no duplicated transport guards in the source', () => {
+-    const source = readFileSync(resolve(__dirname, 'dhanMarketDataTransport.ts'), 'utf8');
++    const source = readFileSync(resolve(__dirname, 'dhanMarketDataTransport.ts'), 'utf8').replace(/\r\n/g, '\n');
+     const start = source.indexOf('export async function readIpdFreshnessStatus(');
+--- a/frontend/server/market-data/dhanFreshnessRoutes.test.ts
++++ b/frontend/server/market-data/dhanFreshnessRoutes.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+--- a/frontend/server/market-data/quoteConsumptionBoundary.test.ts
++++ b/frontend/server/market-data/quoteConsumptionBoundary.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+--- a/frontend/server/market-data/quotePolicyCompatibility.test.ts
++++ b/frontend/server/market-data/quotePolicyCompatibility.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /** Synthetic-only policy compatibility test; fake fetch, no services or credentials. */

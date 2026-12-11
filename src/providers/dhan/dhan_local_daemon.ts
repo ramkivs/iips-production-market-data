@@ -1,4 +1,5 @@
 import { parseTradingCalendar } from '../../quality/trading_calendar.js';
+import { parseQuoteRiskPolicy } from '../../quality/quote_risk_policy.js';
 import { DhanIdentityApiService } from './dhan_identity_api.js';
 /**
  * Institutional Investment Platform System (IIPS)
@@ -86,6 +87,14 @@ import { DhanServerHttpsTransport } from './dhan_server_egress.js';
 import { DhanFileStateStore } from './dhan_file_state_store.js';
 import { NOOP_DHAN_STATE_STORE, type DhanStateSaveOutcome, type DhanStateStorePort } from './dhan_state_store.js';
 import { join } from 'node:path';
+
+/** Optional per-launch hard block for this daemon's Dhan transport (not an OS firewall). */
+export const DHAN_EGRESS_POLICY_ENV = 'IIPS_DHAN_EGRESS_POLICY';
+export type DhanEgressPolicy = 'DEFAULT' | 'BLOCKED';
+export function parseDhanEgressPolicy(raw: string | undefined): DhanEgressPolicy | null {
+  if (raw === undefined) return 'DEFAULT';
+  return raw === 'DEFAULT' || raw === 'BLOCKED' ? raw : null;
+}
 
 export const MARKET_DATA_DAEMON_HOST_ENV = 'IIPS_MARKET_DATA_DAEMON_HOST';
 export const MARKET_DATA_DAEMON_PORT_ENV = 'IIPS_MARKET_DATA_DAEMON_PORT';
@@ -208,6 +217,7 @@ export type MarketDataDaemonFailureCode =
   | 'TRANSPORT_TOKEN_NOT_ASCII'
   | 'TRANSPORT_TOKEN_WHITESPACE'
   | 'VAULT_BACKEND_NOT_ALLOWED'
+  | 'DHAN_EGRESS_POLICY_NOT_ALLOWED'
   | 'CONFIGURATION_INCOMPLETE'
   | 'BIND_FAILED';
 
@@ -230,6 +240,8 @@ export interface MarketDataDaemonDiagnostics {
   /** D-7 provider state. Local evidence only, therefore never AUTHENTICATED/OPERATIONAL. */
   readonly providerState: DhanProviderState;
   readonly vendorEgressMode: 'DISABLED_PRE_ACCESS' | 'IPD_SERVER_HTTPS' | 'SYNTHETIC_INJECTED';
+  /** Startup choice; distinct from whether credentials are provisioned. */
+  readonly dhanEgressPolicy: DhanEgressPolicy;
   readonly qualifiedMappingsLoaded: number;
   readonly liveProviderConnectivity: 'NOT_CHECKED_PRE_ACCESS';
   readonly providerQualification: 'SYNTHETIC_ONLY_NOT_LIVE_QUALIFIED';
@@ -435,6 +447,7 @@ export function formatDaemonStartupLine(diagnostics: MarketDataDaemonDiagnostics
     `credentialReadiness=${diagnostics.credentialReadinessCode}, ` +
     `providerState=${diagnostics.providerState}, ` +
     `vendorEgress=${diagnostics.vendorEgressMode}, ` +
+    `dhanEgressPolicy=${diagnostics.dhanEgressPolicy}, ` +
     `qualifiedMappings=${diagnostics.qualifiedMappingsLoaded})`
   );
 }
@@ -471,6 +484,15 @@ export async function startMarketDataDaemon(
       code: 'PRODUCTION_NOT_AUTHORIZED',
       error:
         'Production market-data daemon startup is not authorized; Stage 1 scope is restricted to local non-production execution.',
+    };
+  }
+
+  // A malformed explicit policy fails before credentials, transports, or a listener.
+  const dhanEgressPolicy = parseDhanEgressPolicy(env[DHAN_EGRESS_POLICY_ENV]);
+  if (dhanEgressPolicy === null) {
+    return {
+      ok: false, phase: 'validate', code: 'DHAN_EGRESS_POLICY_NOT_ALLOWED',
+      error: `${DHAN_EGRESS_POLICY_ENV} must be DEFAULT or BLOCKED; supplied value is not echoed.`,
     };
   }
 
@@ -617,7 +639,11 @@ export async function startMarketDataDaemon(
 
   let providerTransport: DhanHttpTransport;
   let vendorEgressMode: MarketDataDaemonDiagnostics['vendorEgressMode'];
-  if (options.providerTransport !== undefined) {
+  if (dhanEgressPolicy === 'BLOCKED') {
+    // Highest precedence, even over the injected test transport: never opens a vendor socket.
+    providerTransport = new PreAccessNoNetworkTransport();
+    vendorEgressMode = 'DISABLED_PRE_ACCESS';
+  } else if (options.providerTransport !== undefined) {
     providerTransport = options.providerTransport;
     vendorEgressMode = 'SYNTHETIC_INJECTED';
   } else if (vaultReadiness.liveResolutionSupported && cfgResolution.ok) {
@@ -640,7 +666,28 @@ export async function startMarketDataDaemon(
   });
 
   const calendarPath = options.tradingCalendarPath ?? env['IIPS_TRADING_CALENDAR_PATH'];
-  const tradingCalendar = calendarPath ? parseTradingCalendar(JSON.parse(readFileSync(calendarPath, 'utf8'))) : undefined;
+  // Presence is an explicit opt-in. Blank, unreadable, malformed, mismatched or unbound
+  // policy configuration must fail startup, never silently run with policy disabled.
+  const policyPath = env['IIPS_QUOTE_RISK_POLICY_PATH'];
+  let tradingCalendar: ReturnType<typeof parseTradingCalendar> | undefined;
+  let quoteRiskPolicy: { policy: unknown; calendarBytes: Uint8Array } | undefined;
+  if (policyPath !== undefined) {
+    try {
+      if (!policyPath.trim() || !calendarPath || !calendarPath.trim()) throw new Error('INVALID_PATH');
+      const calendarBytes = readFileSync(calendarPath);
+      tradingCalendar = parseTradingCalendar(JSON.parse(calendarBytes.toString('utf8')));
+      const policy: unknown = JSON.parse(readFileSync(policyPath, 'utf8'));
+      parseQuoteRiskPolicy(policy, calendarBytes, tradingCalendar);
+      quoteRiskPolicy = { policy, calendarBytes };
+    } catch {
+      return {
+        ok: false, phase: 'configure', code: 'CONFIGURATION_INCOMPLETE',
+        error: 'Quote risk policy or its trading calendar could not be loaded and validated; daemon not started.',
+      };
+    }
+  } else {
+    tradingCalendar = calendarPath ? parseTradingCalendar(JSON.parse(readFileSync(calendarPath, 'utf8'))) : undefined;
+  }
   // W-23: resolve the state store. Explicit option wins; otherwise the env variable; otherwise
   // a path under IIPS_DATA_DIR; otherwise persistence is off rather than guessed.
   const stateStore = options.stateStore ?? resolveStateStore(env);
@@ -652,6 +699,7 @@ export async function startMarketDataDaemon(
 
   const service = new DhanMarketDataService({
     tradingCalendar,
+    ...(quoteRiskPolicy !== undefined ? { quoteRiskPolicy } : {}),
     client: apiClient,
     securityMaster,
     instrumentRegistry,
@@ -751,6 +799,7 @@ export async function startMarketDataDaemon(
     credentialReadinessCode,
     providerState,
     vendorEgressMode,
+    dhanEgressPolicy,
     qualifiedMappingsLoaded: instrumentRegistry.list().length,
     liveProviderConnectivity: 'NOT_CHECKED_PRE_ACCESS',
     providerQualification: 'SYNTHETIC_ONLY_NOT_LIVE_QUALIFIED',

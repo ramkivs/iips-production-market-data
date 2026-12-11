@@ -1,0 +1,259 @@
+--- a/docs/OPERATOR_RUNBOOK.md
++++ b/docs/OPERATOR_RUNBOOK.md
+@@ -13,3 +13,3 @@
+ | Node ≥ 22.6 | the transports are TypeScript run directly (`tsx` is now a dev dependency, so 22.x is enough) | `node --version` |
+-| Network reachability to **GitHub** | `frontend/package.json` currently pins the primary runtime package at `97c8194b61a4afd27f54fcdc8ada198ca0891e83` (the published IPD `main` 2026-12-08 — merge of PR #280; DEP-8. The 198 commits since the prior `0071980f…` pin — PR #203 / W-24, adding the W-24 v1 trace contract, bounded diagnostic ring and D01 trace provenance — change no source/test/package/dependency file; they add W12 integration records, evidence, exchange-calendar data and one CI/`.gitattributes` change); the broker-import and governed-persistence aliases remain separately pinned at `12a3d625d0ad603cb0bd9cea46bae314942ee40f` and `2e11fa3b689d1a3674a5e4ba1f1de9a559e20494`. `npm ci` fetches the pinned tarballs from `codeload.github.com`. The installed IRR package pin is not evidence of the separately started daemon's version. | `npm ci` completes |
++| Network reachability to **GitHub** | `frontend/package.json` pins the candidate IPD runtime package at `888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30` (unmerged quote-policy candidate; previously `97c8194b61a4afd27f54fcdc8ada198ca0891e83`). The broker-import and governed-persistence aliases remain independently pinned at `12a3d625d0ad603cb0bd9cea46bae314942ee40f` and `2e11fa3b689d1a3674a5e4ba1f1de9a559e20494`. `npm ci` fetches the pinned packages. The installed IRR package pin does not prove the separately started daemon version. | `npm ci` completes |
+ | A TLS-intercepting proxy needs the CA exported to Node | otherwise `npm ci` fails with `UNABLE_TO_VERIFY_LEAF_SIGNATURE` on `codeload.github.com` | `export NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt` before `npm ci` |
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -37,3 +37,3 @@
+     "iips-np04-governed-persistence": "github:ramkivs/iips-production-market-data#2e11fa3b689d1a3674a5e4ba1f1de9a559e20494",
+-    "iips-production-market-data": "github:ramkivs/iips-production-market-data#97c8194b61a4afd27f54fcdc8ada198ca0891e83",
++    "iips-production-market-data": "github:ramkivs/iips-production-market-data#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30",
+     "react": "^18.3.1",
+--- a/frontend/package-lock.json
++++ b/frontend/package-lock.json
+@@ -12,3 +12,3 @@
+         "iips-np04-governed-persistence": "github:ramkivs/iips-production-market-data#2e11fa3b689d1a3674a5e4ba1f1de9a559e20494",
+-        "iips-production-market-data": "github:ramkivs/iips-production-market-data#97c8194b61a4afd27f54fcdc8ada198ca0891e83",
++        "iips-production-market-data": "github:ramkivs/iips-production-market-data#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30",
+         "react": "^18.3.1",
+@@ -2363,4 +2363,4 @@
+       "version": "1.0.0",
+-      "resolved": "git+ssh://git@github.com/ramkivs/iips-production-market-data.git#97c8194b61a4afd27f54fcdc8ada198ca0891e83",
+-      "integrity": "sha512-CqSj1ye2hjj0r5x+pzi2R4iCOPcXMPRX7dIBv2jCgjnNV5SmuUrT17rHI4mIppsYuYERwv8GpY4D/XZ4BBpiQw==",
++      "resolved": "git+ssh://git@github.com/ramkivs/iips-production-market-data.git#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30",
++      "integrity": "sha512-9PdQT8C8VqxbYG7Fy7soNVRTnGRifcWuEwmd8QYN3L97pjJH59+AVTZubX1Ga8yMjTlnydsym2YkKagX/6pc7w==",
+       "license": "UNLICENSED",
+--- a/frontend/server/market-data/dhanMarketDataTransport.ts
++++ b/frontend/server/market-data/dhanMarketDataTransport.ts
+@@ -4,13 +4,5 @@
+  * Authority:
+- *   - IPD `ramkivs/iips-production-market-data` @ `97c8194b61a4afd27f54fcdc8ada198ca0891e83`
+- *     (the published IPD `main` 2026-12-08 — merge of PR #280; DEP-8. The 198 commits since
+- *     the prior `0071980f…` pin — PR #203 / W-24, adding the v1 trace contract,
+- *     `DhanDiagnosticRing`, `MarketDataTransportClient.getTraceRing()` and D01
+- *     `traceId`/`correlationId` — change no source, test, package or dependency file; they
+- *     add W12 integration records, evidence, exchange-calendar data and one CI/`.gitattributes`
+- *     change). The prior `02786a77…` pin carried W-26 (`getFreshness()`,
+- *     `MARKET_DATA_ROUTES.freshness` and the fail-closed freshness wire validator); earlier
+- *     pins carried W-07/W-08/W-09/W-10 and PR #176 numeric quote serialization. IRR delegates
+- *     all loopback, bearer, timeout and response-validation guards to IPD's client. Consumed
+- *     through the server-only `./dhan-server` subpath.
++ *   - Candidate IPD package `ramkivs/iips-production-market-data` @ `888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30`
++ *     (unmerged quote-policy candidate; prior declared pin `97c8194b61a4afd27f54fcdc8ada198ca0891e83`).
++ *     IRR delegates loopback, bearer, timeout and wire validation to this package.
+  *   - The transport credential env name is IPD's own: `MARKET_DATA_TRANSPORT_TOKEN_ENV` =
+@@ -151,8 +143,4 @@
+   }
+-  // The pinned IPD client (IPD PR #168 @ `5b384c72…`) no longer preflights bearer syntax —
+-  // its pre-flight rejects only unsafe URLs and an EMPTY token; the pinned daemon itself
+-  // enforces the credential server-side. IRR enforces the documented token hygiene at this
+-  // configuration boundary instead: a credential must be non-empty printable ASCII with no
+-  // whitespace — never handed to the daemon in any other shape. (The identity transport
+-  // configuration applies the same fail-closed semantics at its own boundary.)
++  // IRR refuses malformed credentials at configuration time; the candidate IPD
++  // transport client independently checks its own token before a request.
+   if (!/^[\x21-\x7E]+$/.test(token)) {
+@@ -362,2 +350,7 @@
+   readonly calendarIssue?: FreshnessStatus['calendarIssue'];
++  readonly quotePolicyMode?: FreshnessStatus['quotePolicyMode'];
++  readonly policyContractVersion?: FreshnessStatus['policyContractVersion'];
++  readonly policyAssessment?: FreshnessStatus['policyAssessment'];
++  readonly policyIssue?: FreshnessStatus['policyIssue'];
++  readonly policyVersion?: FreshnessStatus['policyVersion'];
+   /** W-19: D02 four-instant provenance evidence. */
+--- a/frontend/server/market-data/dhanFreshnessRoutes.ts
++++ b/frontend/server/market-data/dhanFreshnessRoutes.ts
+@@ -167,2 +167,7 @@
+   readonly calendarIssue?: IpdFreshnessStatus['calendarIssue'];
++  readonly quotePolicyMode?: IpdFreshnessStatus['quotePolicyMode'];
++  readonly policyContractVersion?: IpdFreshnessStatus['policyContractVersion'];
++  readonly policyAssessment?: IpdFreshnessStatus['policyAssessment'];
++  readonly policyIssue?: IpdFreshnessStatus['policyIssue'];
++  readonly policyVersion?: IpdFreshnessStatus['policyVersion'];
+   /** W-19 D02 provenance fields, echoed verbatim when IPD reports them. */
+@@ -232,2 +237,7 @@
+     ...(status.calendarIssue !== undefined ? { calendarIssue: status.calendarIssue } : {}),
++    ...(status.quotePolicyMode !== undefined ? { quotePolicyMode: status.quotePolicyMode } : {}),
++    ...(status.policyContractVersion !== undefined ? { policyContractVersion: status.policyContractVersion } : {}),
++    ...(status.policyAssessment !== undefined ? { policyAssessment: status.policyAssessment } : {}),
++    ...(status.policyIssue !== undefined ? { policyIssue: status.policyIssue } : {}),
++    ...(status.policyVersion !== undefined ? { policyVersion: status.policyVersion } : {}),
+     ...(status.timestamps !== undefined ? { timestamps: status.timestamps } : {}),
+--- a/frontend/src/api/dhanMarketData.ts
++++ b/frontend/src/api/dhanMarketData.ts
+@@ -80,2 +80,9 @@
+   readonly evidenceAvailable: boolean;
++  /** Optional quote-policy evidence; absence means not reported, not disabled. */
++  readonly quotePolicyMode?: 'DISABLED' | 'BOUNDED_RISK_CONFIGURED';
++  readonly policyContractVersion?: 1;
++  readonly policyAssessment?: 'COVERED' | 'UNAVAILABLE';
++  readonly policyIssue?: 'INVALID_POLICY' | 'MISSING_POLICY_COVERAGE' | 'CAS_TIMESTAMP_BLOCKED';
++  readonly policyVersion?: string;
++  readonly ageBasis?: 'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS';
+   /** A plain-language explanation of what the status does and does not establish. */
+--- a/frontend/src/features/dhan/DhanFreshnessStatus.tsx
++++ b/frontend/src/features/dhan/DhanFreshnessStatus.tsx
+@@ -140,2 +140,14 @@
+       >
++        {status.domain === 'D01_QUOTES' && <>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Quote policy</dt>
++          <dd data-testid="dhan-freshness-policy-mode" style={{ margin: 0 }}>{status.quotePolicyMode ?? 'not reported'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Policy coverage for this observation</dt>
++          <dd data-testid="dhan-freshness-policy-assessment" style={{ margin: 0 }}>{status.policyAssessment ?? 'not assessed'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Policy version</dt>
++          <dd data-testid="dhan-freshness-policy-version" style={{ margin: 0 }}>{status.policyVersion ?? 'not reported'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Policy issue</dt>
++          <dd data-testid="dhan-freshness-policy-issue" style={{ margin: 0 }}>{status.policyIssue ?? 'none reported'}</dd>
++          <dt style={{ color: 'var(--color-ink-secondary)' }}>Age basis</dt>
++          <dd data-testid="dhan-freshness-age-basis" style={{ margin: 0 }}>{status.ageBasis ?? 'not reported'}</dd>
++        </>}
+         <dt style={{ color: 'var(--color-ink-secondary)' }}>Provider verdict</dt>
+--- a/frontend/src/features/dhan/DhanFreshnessStatus.test.tsx
++++ b/frontend/src/features/dhan/DhanFreshnessStatus.test.tsx
+@@ -344 +344,17 @@
+ });
++
++describe('synthetic quote policy display', () => {
++  it('shows coverage and basis without treating configuration as coverage', () => {
++    const data = freshnessBody({ quotePolicyMode: 'BOUNDED_RISK_CONFIGURED', policyVersion: 'synthetic-v1', ageBasis: 'RISK_TIME' }).data;
++    render(<DhanFreshnessPanel status={data as never} failure={null} />);
++    expect(screen.getByTestId('dhan-freshness-policy-mode').textContent).toBe('BOUNDED_RISK_CONFIGURED');
++    expect(screen.getByTestId('dhan-freshness-policy-version').textContent).toBe('synthetic-v1');
++    expect(screen.getByTestId('dhan-freshness-policy-assessment').textContent).toBe('not assessed');
++    expect(screen.getByTestId('dhan-freshness-age-basis').textContent).toBe('RISK_TIME');
++  });
++  it('reports absence without claiming disabled policy', () => {
++    render(<DhanFreshnessPanel status={freshnessBody().data as never} failure={null} />);
++    expect(screen.getByTestId('dhan-freshness-policy-mode').textContent).toBe('not reported');
++    expect(screen.getByTestId('dhan-freshness-policy-assessment').textContent).toBe('not assessed');
++  });
++});
+--- /dev/null
++++ b/frontend/server/market-data/quotePolicyCompatibility.test.ts
+@@ -0,0 +1,51 @@
++// @vitest-environment node
++/** Synthetic-only policy compatibility test; fake fetch, no services or credentials. */
++import { describe, it, expect } from 'vitest';
++import { validateDhanFreshnessStatus } from 'iips-production-market-data/dhan-server';
++import { readIpdFreshnessStatus } from './dhanMarketDataTransport';
++import { projectIpdFreshnessStatus } from './dhanFreshnessRoutes';
++import { syntheticFreshnessStatus, syntheticQuoteEnvelope } from './dhanSyntheticFixtures';
++import { consumeQuote } from './quoteConsumptionBoundary';
++
++const cfg={baseUrl:'http://127.0.0.1:8791',token:'synthetic-token',timeoutMs:1000,configured:true};
++const query={domain:'D01_QUOTES' as const,companyId:'SYNTH',exchangeSegment:'NSE_EQ' as const,securityId:'ISIN:INE000SYNTH1:EQ'};
++const common={...syntheticFreshnessStatus({calendarMode:'SESSION_CALENDAR_CONFIGURED',calendarAssessment:'COVERED'}),ageBasis:'RISK_TIME',sessionState:'OPEN',calendarVersion:'synthetic',quotePolicyMode:'BOUNDED_RISK_CONFIGURED',policyContractVersion:1,policyVersion:'synthetic-policy',policyAssessment:'COVERED'};
++const fake=(obj:unknown):typeof fetch=>async()=>new Response(JSON.stringify(obj),{status:200,headers:{'content-type':'application/json'}});
++
++describe('synthetic enabled quote policy at IRR transport and projection',()=>{
++ it('accepts risk time and retains policy evidence',async()=>{
++   expect(validateDhanFreshnessStatus(common)).not.toBeNull();
++   const result=await readIpdFreshnessStatus(cfg,query,fake(common));
++   expect(result.ok).toBe(true); if(!result.ok) throw new Error(result.code);
++   const view=projectIpdFreshnessStatus(result.status);
++   expect(view.ageBasis).toBe('RISK_TIME');expect(view.quotePolicyMode).toBe('BOUNDED_RISK_CONFIGURED');
++   expect(view.policyVersion).toBe('synthetic-policy');expect(view.policyAssessment).toBe('COVERED');
++ });
++ it('retains the blocked reason and never treats it as usable',async()=>{
++   const blocked={...common,ageBasis:undefined,verdict:'UNAVAILABLE',cacheState:'UNAVAILABLE',suppressExecution:true,eligibleForUse:false,policyAssessment:'UNAVAILABLE',policyIssue:'CAS_TIMESTAMP_BLOCKED'};
++   const result=await readIpdFreshnessStatus(cfg,query,fake(blocked));
++   expect(result.ok).toBe(true); if(!result.ok) throw new Error(result.code);
++   const view=projectIpdFreshnessStatus(result.status);
++   expect(view.policyIssue).toBe('CAS_TIMESTAMP_BLOCKED'); expect(view.suppressExecution).toBe(true);expect(view.freshness).toBe('UNAVAILABLE');
++ });
++ it('does not invent policy mode for legacy status',async()=>{
++   const result=await readIpdFreshnessStatus(cfg,query,fake(syntheticFreshnessStatus()));
++   expect(result.ok).toBe(true); if(!result.ok) throw new Error(result.code);
++   expect(projectIpdFreshnessStatus(result.status).quotePolicyMode).toBeUndefined();
++ });
++ it('preserves risk freshness in the actual IRR quote workflow',async()=>{
++   const fetchImpl:typeof fetch=async(input)=>{
++     const path=new URL(String(input)).pathname;
++     const body=path==='/v1/quotes' ? {ok:true,envelope:syntheticQuoteEnvelope({companyId:'SYNTH'}),freshness:'CURRENT'} : path==='/v1/freshness' ? common : {error:{code:'NOT_FOUND',message:'synthetic'}};
++     return new Response(JSON.stringify(body),{status:path==='/v1/quotes' || path==='/v1/freshness' ? 200 : 404,headers:{'content-type':'application/json'}});
++   };
++   const entry=await consumeQuote({companyId:'SYNTH',securityId:'ISIN:INE002A01018:EQ',exchangeSegment:'NSE_EQ'},{transport:{ok:true,config:cfg},fetchImpl});
++   expect(entry?.outcome).toBe('CURRENT');expect(entry?.freshnessStatusFailure).toBeNull();
++   expect(entry?.freshnessStatus?.policyAssessment).toBe('COVERED');expect(entry?.freshnessStatus?.ageBasis).toBe('RISK_TIME');
++ });
++ it('rejects inconsistent policy status',async()=>{
++   const result=await readIpdFreshnessStatus(cfg,query,fake({...common,policyAssessment:'UNAVAILABLE',policyIssue:'CAS_TIMESTAMP_BLOCKED'}));
++   expect(result.ok).toBe(false); if(result.ok) throw new Error('bad status accepted');
++   expect(result.code).toBe('MALFORMED_RESPONSE');
++ });
++});
+--- a/frontend/server/market-data/dhanMarketDataTransport.test.ts
++++ b/frontend/server/market-data/dhanMarketDataTransport.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+@@ -198,3 +199,3 @@
+   it('delegates to client.getFreshness with no duplicated transport guards in the source', () => {
+-    const source = readFileSync(resolve(__dirname, 'dhanMarketDataTransport.ts'), 'utf8');
++    const source = readFileSync(resolve(__dirname, 'dhanMarketDataTransport.ts'), 'utf8').replace(/\r\n/g, '\n');
+     const start = source.indexOf('export async function readIpdFreshnessStatus(');
+--- a/frontend/server/market-data/dhanFreshnessRoutes.test.ts
++++ b/frontend/server/market-data/dhanFreshnessRoutes.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+--- a/frontend/server/market-data/quoteConsumptionBoundary.test.ts
++++ b/frontend/server/market-data/quoteConsumptionBoundary.test.ts
+@@ -1 +1,2 @@
++// @vitest-environment node
+ /**
+--- a/frontend/server/market-data/w11Configuration.test.ts
++++ b/frontend/server/market-data/w11Configuration.test.ts
+@@ -67,10 +67,4 @@
+   it('the pinned client fails closed before network access; malformed tokens are rejected at the IRR configuration boundary', async () => {
+-    // NOTE (W-07 pin advance, IPD PR #168 @ `5b384c72…`): the pinned IPD client no longer
+-    // preflights bearer SYNTAX. Its pre-flight rejects unsafe URLs and an empty token
+-    // only — the whitespace/non-ASCII token rejection the af4460ee build performed was
+-    // REMOVED upstream, and the pinned daemon enforces the credential server-side. The
+-    // guarantee is therefore asserted where it lives now:
+-    //   - directive cases: the client itself fails closed before fetchImpl is called;
+-    //   - "bad token" cases: IRR's configuration boundaries refuse the credential before
+-    //     any transport construction.
++    // The candidate IPD client and the IRR configuration boundary both reject
++    // malformed token values without contacting the provider.
+     const fetchImpl = vi.fn<typeof fetch>();
+--- a/frontend/server/user-portfolio/userPortfolioDirectP1Integration.test.ts
++++ b/frontend/server/user-portfolio/userPortfolioDirectP1Integration.test.ts
+@@ -192,5 +192,6 @@
+     // package/dependency changes: docs, evidence, calendars, one CI/`.gitattributes`).
++    // The local quote-policy candidate advances this primary pin to 888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30.
+     // The Direct P1 HTTP-to-IPC behaviour asserted below is unchanged: the advance is
+     // additive and IPD's Direct P1 surface is untouched by it.
+-    const expected = 'github:ramkivs/iips-production-market-data#97c8194b61a4afd27f54fcdc8ada198ca0891e83';
++    const expected = 'github:ramkivs/iips-production-market-data#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30';
+     const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+@@ -204,3 +205,3 @@
+     expect(lock.packages['node_modules/iips-production-market-data'].resolved)
+-      .toContain('#97c8194b61a4afd27f54fcdc8ada198ca0891e83');
++      .toContain('#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30');
+   });
+--- a/frontend/server/reports/reports-persistence-integration.test.ts
++++ b/frontend/server/reports/reports-persistence-integration.test.ts
+@@ -95,2 +95,3 @@
+     // calendars, one CI/`.gitattributes`).
++    // The local quote-policy candidate advances this primary pin to 888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30.
+     // The advances are additive; every subpath this guard's consumers rely on is still
+@@ -98,3 +99,3 @@
+     expect(manifest.dependencies['iips-production-market-data']).toBe(
+-      'github:ramkivs/iips-production-market-data#97c8194b61a4afd27f54fcdc8ada198ca0891e83',
++      'github:ramkivs/iips-production-market-data#888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30',
+     );
+--- a/frontend/server/broker-import/brokerImportPackageConsumer.test.ts
++++ b/frontend/server/broker-import/brokerImportPackageConsumer.test.ts
+@@ -115,5 +115,6 @@
+  * W-26, by `0071980f…` for W-24, and by `97c8194b…` for DEP-8 (no source delta).
+  */
+-export const EXPECTED_IPD_PIN_SHA = '97c8194b61a4afd27f54fcdc8ada198ca0891e83';
++// Candidate primary package pin; broker-import alias remains independently pinned.
++export const EXPECTED_IPD_PIN_SHA = '888d2c4328dcc6cf7e43c0ba73610c2a9bd41d30';
+-
++
+ /**

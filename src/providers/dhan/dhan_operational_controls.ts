@@ -17,7 +17,8 @@ import { parseTradingCalendar, type TradingCalendar, type EquityExchange } from 
 
 import { CanonicalEnvelope } from '../../contracts/envelope.js';
 import { MarketQuotePayload } from '../../contracts/d01_quotes.js';
-import { evaluateFreshness } from '../../quality/freshness_evaluator.js';
+import { isBoundQuoteRiskPolicy, type QuoteRiskPolicy } from '../../quality/quote_risk_policy.js';
+import { evaluateFreshness, type FreshnessThresholds } from '../../quality/freshness_evaluator.js';
 import { DhanResult, DhanFailureCode } from './dhan_failures.js';
 import { DhanHistoricalNormalizationResult } from './dhan_historical_adapter.js';
 import type { DhanHistoricalProvenance } from './dhan_historical_provenance.js';
@@ -83,10 +84,35 @@ export interface CacheLookup<T> {
  */
 export class DhanBoundedCache<T extends { provenance: { asOf: string } }> {
   private readonly map = new Map<string, T>();
-  private tradingCalendar?: TradingCalendar;
-  /** Session policy is shared with normalization/status; existing entries are re-evaluated. */
+  // ECMAScript-private configuration cannot be changed through an injected reference.
+  #tradingCalendar?: TradingCalendar;
+  #quoteRiskPolicy?: QuoteRiskPolicy;
+  #freshnessThresholds?: FreshnessThresholds;
+  #serviceBound = false;
+
+  /** Standalone caches may be configured until a service takes ownership. */
   public setTradingCalendar(calendar?: TradingCalendar): void {
-    this.tradingCalendar = calendar ? parseTradingCalendar(calendar) : undefined;
+    if (this.#serviceBound) throw new Error('QUOTE_CACHE_ALREADY_SERVICE_BOUND');
+    if (this.#quoteRiskPolicy && (!calendar || !isBoundQuoteRiskPolicy(this.#quoteRiskPolicy, calendar))) throw new Error('QUOTE_RISK_CALENDAR_MISMATCH');
+    this.#tradingCalendar = calendar ? parseTradingCalendar(calendar) : undefined;
+  }
+  public setQuoteFreshnessPolicy(policy?: QuoteRiskPolicy, thresholds?: FreshnessThresholds): void {
+    if (this.#serviceBound) throw new Error('QUOTE_CACHE_ALREADY_SERVICE_BOUND');
+    if (policy !== undefined && (!this.#tradingCalendar || !isBoundQuoteRiskPolicy(policy, this.#tradingCalendar))) throw new Error('QUOTE_RISK_CALENDAR_MISMATCH');
+    this.#quoteRiskPolicy = policy;
+    this.#freshnessThresholds = thresholds ? Object.freeze({ ...thresholds }) : undefined;
+  }
+
+  /** Atomically bind once; never release or rebind, even after a service stops. */
+  public bindToService(calendar?: TradingCalendar, policy?: QuoteRiskPolicy, thresholds?: FreshnessThresholds): void {
+    if (this.#serviceBound) throw new Error('QUOTE_CACHE_ALREADY_SERVICE_BOUND');
+    const snapshot = calendar ? parseTradingCalendar(calendar) : undefined;
+    if (policy !== undefined && (!snapshot || !isBoundQuoteRiskPolicy(policy, snapshot))) throw new Error('QUOTE_RISK_CALENDAR_MISMATCH');
+    const thresholdSnapshot = thresholds ? Object.freeze({ ...thresholds }) : undefined;
+    this.#tradingCalendar = snapshot;
+    this.#quoteRiskPolicy = policy;
+    this.#freshnessThresholds = thresholdSnapshot;
+    this.#serviceBound = true;
   }
   constructor(private readonly capacity: number) {
     if (!Number.isInteger(capacity) || capacity <= 0) throw new Error('cache capacity must be a positive integer');
@@ -111,7 +137,7 @@ export class DhanBoundedCache<T extends { provenance: { asOf: string } }> {
   }
 
   public classify(entry: T, nowIso: string): CacheLookup<T> {
-    const freshness = evaluateFreshness(entry.provenance?.asOf, 'D01_QUOTES', nowIso, this.tradingCalendar ? { kind: 'QUOTE', calendar: this.tradingCalendar, exchange: (entry as T & { payload?: { exchange?: EquityExchange } }).payload?.exchange as EquityExchange } : undefined);
+    const freshness = evaluateFreshness(entry.provenance?.asOf, 'D01_QUOTES', nowIso, this.#tradingCalendar ? { kind: 'QUOTE', calendar: this.#tradingCalendar, exchange: (entry as T & { payload?: { exchange?: EquityExchange } }).payload?.exchange as EquityExchange, quoteRiskPolicy: this.#quoteRiskPolicy } : undefined, this.#freshnessThresholds);
     if (freshness.suppressExecution) return { state: 'UNAVAILABLE', entry };
     return { state: freshness.quality === 'GOOD' ? 'CURRENT' : 'STALE', entry };
   }

@@ -72,6 +72,10 @@ param(
     [ValidateNotNullOrEmpty()]
     [string] $RuntimeRoot = '',
 
+    # Optional IRR-wide data root. Includes journals and investment data, not identity alone.
+    [Parameter(Mandatory = $false)]
+    [string] $IrrDataDir = '',
+
     [Parameter(Mandatory = $false)]
     [ValidateNotNullOrEmpty()]
     [string] $LogRoot = '',
@@ -256,12 +260,26 @@ try {
     $ownerContextPath = Join-Path $RuntimeRoot 'owner-context\owner-context.json'
     $reportsOwnerPath = Join-Path $RuntimeRoot 'reports-owner\reports-owner-context.json'
     $dataDir = Join-Path $RuntimeRoot 'iips-data'
+    if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
+        # Do not create a misspelled alternate root or accept drive-relative paths.
+        $rootPart = [IO.Path]::GetPathRoot($IrrDataDir)
+        if ([string]::IsNullOrWhiteSpace($IrrDataDir) -or [string]::IsNullOrEmpty($rootPart) -or
+            $rootPart.Length -lt 3 -or -not [IO.Path]::IsPathRooted($IrrDataDir) -or
+            -not (Test-Path -LiteralPath $IrrDataDir -PathType Container)) {
+            throw 'IrrDataDir must be an existing absolute drive or UNC directory.'
+        }
+        $dataDir = [IO.Path]::GetFullPath($IrrDataDir)
+        Write-IipsInfo "IRR data root (identity, journals and other IRR data): $dataDir"
+    }
     $np04Dir = Join-Path $RuntimeRoot 'np04'
     $np04Db = Join-Path $np04Dir 'reports.sqlite'
 
     if (-not (Test-Path -LiteralPath $ownerContextPath)) { throw "owner-context carrier missing at $ownerContextPath - run 02-Provision-OwnerContext.ps1. Without it Settings, Watchlists and Collaboration fail closed with HTTP 503." }
     Write-IipsOk "owner-context carrier: $ownerContextPath"
-    if (-not (Test-Path -LiteralPath $dataDir)) { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $dataDir -PathType Container)) {
+        if (-not [string]::IsNullOrEmpty($IrrDataDir)) { throw 'Selected IrrDataDir disappeared; refusing to create it.' }
+        New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+    }
     if (-not (Test-Path -LiteralPath $np04Dir)) { New-Item -ItemType Directory -Path $np04Dir -Force | Out-Null }
 
     # Reports is parked. Report the state honestly; never fabricate a database.
@@ -522,6 +540,7 @@ try {
         installRoot   = $InstallRoot
         irrRepoRoot   = $IrrRepoRoot
         ipdRepoRoot   = $IpdRepoRoot
+        irrDataDir    = $dataDir
         bindAddress   = $BindAddress
         transportPort = $TransportPort
         frontendPort  = $FrontendPort

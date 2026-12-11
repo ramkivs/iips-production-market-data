@@ -21,11 +21,17 @@ export interface FreshnessStatus {
   /** Configuration is not source qualification; COVERED means the evaluator found explicit rows. */
   readonly calendarMode: 'LEGACY_ELAPSED_UNQUALIFIED' | 'SESSION_CALENDAR_CONFIGURED' | 'NOT_APPLICABLE';
   readonly calendarAssessment: 'NOT_CONFIGURED' | 'NOT_EVALUATED' | 'COVERED' | 'UNAVAILABLE';
-  readonly ageBasis?: 'SESSION_TIME' | 'COMPLETED_TRADING_DAYS';
-  readonly basis?: 'SESSION_TIME' | 'COMPLETED_TRADING_DAYS';
+  readonly ageBasis?: 'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS';
+  readonly basis?: 'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS';
   readonly sessionState?: 'OPEN' | 'CLOSED';
   readonly calendarVersion?: string;
   readonly completedTradingDays?: number;
+  readonly quotePolicyMode?: 'DISABLED' | 'BOUNDED_RISK_CONFIGURED';
+  /** Version of the optional quote-policy extension; absence is not proof of disabled policy. */
+  readonly policyContractVersion?: 1;
+  readonly policyAssessment?: 'COVERED' | 'UNAVAILABLE';
+  readonly policyIssue?: 'INVALID_POLICY' | 'MISSING_POLICY_COVERAGE' | 'CAS_TIMESTAMP_BLOCKED';
+  readonly policyVersion?: string;
   readonly calendarIssue?: 'INVALID_CALENDAR' | 'MISSING_COVERAGE' | 'INVALID_OBSERVATION';
   readonly domain: FreshnessDomain;
   readonly cacheState: 'CURRENT' | 'STALE' | 'UNAVAILABLE' | 'MISS' | 'NOT_AVAILABLE';
@@ -86,10 +92,13 @@ export function freshnessStatus(domain: FreshnessDomain, lookup: CacheLookup<Obs
   // An invalid timestamp is evaluated by P07 too; Infinity is represented as null in JSON.
   const evaluation = lookup?.entry ? evaluateFreshness(typeof raw === 'string' ? raw : '', domain, evaluatedAt, session, thresholds) : null;
   const suppressExecution = evaluation?.suppressExecution ?? true;
+  const quotePolicy = session?.kind === 'QUOTE' ? session.quoteRiskPolicy : undefined;
   return {
     calendarMode: domain === 'D02_OHLCV' && !lookup?.entry ? 'NOT_APPLICABLE' : session ? 'SESSION_CALENDAR_CONFIGURED' : 'LEGACY_ELAPSED_UNQUALIFIED',
     calendarAssessment: domain === 'D02_OHLCV' && !lookup?.entry ? 'NOT_EVALUATED' : !session ? 'NOT_CONFIGURED' : !evaluation ? 'NOT_EVALUATED' : evaluation.calendarIssue || !evaluation.basis ? 'UNAVAILABLE' : 'COVERED',
     ...(evaluation?.basis ? { ageBasis: evaluation.basis, sessionState: evaluation.sessionState, calendarVersion: evaluation.calendarVersion, ...(evaluation.calendarIssue ? { calendarIssue: evaluation.calendarIssue } : {}) } : {}),
+    ...(domain === 'D01_QUOTES' ? { quotePolicyMode: quotePolicy !== undefined ? 'BOUNDED_RISK_CONFIGURED' as const : 'DISABLED' as const, ...(quotePolicy !== undefined ? { policyContractVersion: 1 as const } : {}), ...(quotePolicy && typeof quotePolicy.version === 'string' && quotePolicy.version.trim() ? { policyVersion: quotePolicy.version } : {}) } : {}),
+    ...(evaluation?.policyAssessment ? { policyAssessment: evaluation.policyAssessment, ...(evaluation.policyIssue ? { policyIssue: evaluation.policyIssue } : {}), ...(evaluation.policyVersion ? { policyVersion: evaluation.policyVersion } : {}) } : {}),
     domain,
     cacheState: lookup?.state ?? 'NOT_AVAILABLE',
     asOf: validTime(raw) ? raw : null,
@@ -144,8 +153,9 @@ const CALENDAR_ASSESSMENTS: ReadonlySet<string> = new Set<FreshnessStatus['calen
   'COVERED',
   'UNAVAILABLE',
 ]);
-const AGE_BASES: ReadonlySet<string> = new Set<'SESSION_TIME' | 'COMPLETED_TRADING_DAYS'>([
+const AGE_BASES: ReadonlySet<string> = new Set<'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS'>([
   'SESSION_TIME',
+  'RISK_TIME',
   'COMPLETED_TRADING_DAYS',
 ]);
 const SESSION_STATES: ReadonlySet<string> = new Set<'OPEN' | 'CLOSED'>(['OPEN', 'CLOSED']);
@@ -360,6 +370,48 @@ export function validateDhanFreshnessStatus(raw: unknown): FreshnessStatus | nul
     calendarIssue = raw.calendarIssue as FreshnessStatus['calendarIssue'];
   }
 
+  let quotePolicyMode: FreshnessStatus['quotePolicyMode'];
+  if (raw.quotePolicyMode !== undefined) {
+    if (raw.quotePolicyMode !== 'DISABLED' && raw.quotePolicyMode !== 'BOUNDED_RISK_CONFIGURED') return null;
+    quotePolicyMode = raw.quotePolicyMode;
+  }
+  let policyContractVersion: FreshnessStatus['policyContractVersion'];
+  if (raw.policyContractVersion !== undefined) {
+    if (raw.policyContractVersion !== 1) return null;
+    policyContractVersion = 1;
+  }
+  let policyAssessment: FreshnessStatus['policyAssessment'];
+  if (raw.policyAssessment !== undefined) {
+    if (raw.policyAssessment !== 'COVERED' && raw.policyAssessment !== 'UNAVAILABLE') return null;
+    policyAssessment = raw.policyAssessment;
+  }
+  let policyIssue: FreshnessStatus['policyIssue'];
+  if (raw.policyIssue !== undefined) {
+    if (raw.policyIssue !== 'INVALID_POLICY' && raw.policyIssue !== 'MISSING_POLICY_COVERAGE' && raw.policyIssue !== 'CAS_TIMESTAMP_BLOCKED') return null;
+    policyIssue = raw.policyIssue;
+  }
+  let policyVersion: string | undefined;
+  if (raw.policyVersion !== undefined) {
+    if (!isNonEmptyString(raw.policyVersion)) return null;
+    policyVersion = raw.policyVersion;
+  }
+  // Validate semantics, not just enum membership. UNKNOWN is suppressing (no evidence).
+  if (raw.eligibleForUse !== !raw.suppressExecution) return null;
+  if ((raw.verdict === 'GOOD' || raw.verdict === 'STALE') === raw.suppressExecution) return null;
+  if (raw.staleConcessionActive !== (raw.verdict === 'STALE')) return null;
+  if (ageBasis !== undefined && basis !== undefined && ageBasis !== basis) return null;
+  if (calendarIssue && (raw.calendarAssessment !== 'UNAVAILABLE' || !raw.suppressExecution)) return null;
+  const hasPolicyFields = policyContractVersion !== undefined || policyAssessment !== undefined || policyIssue !== undefined || policyVersion !== undefined;
+  if (raw.domain !== 'D01_QUOTES' && (quotePolicyMode !== undefined || hasPolicyFields || ageBasis === 'RISK_TIME' || basis === 'RISK_TIME')) return null;
+  if (quotePolicyMode === 'BOUNDED_RISK_CONFIGURED') {
+    if (policyContractVersion !== 1 || raw.calendarMode !== 'SESSION_CALENDAR_CONFIGURED') return null;
+  } else if (hasPolicyFields || ageBasis === 'RISK_TIME' || basis === 'RISK_TIME') return null;
+  if (quotePolicyMode === 'BOUNDED_RISK_CONFIGURED' && (raw.verdict === 'GOOD' || raw.verdict === 'STALE') && policyAssessment !== 'COVERED') return null;
+  if (policyAssessment === 'COVERED' && !policyVersion) return null;
+  if (policyAssessment === 'UNAVAILABLE' && (!policyIssue || raw.verdict !== 'UNAVAILABLE' || !raw.suppressExecution)) return null;
+  if (policyIssue && policyAssessment !== 'UNAVAILABLE') return null;
+  if ((ageBasis === 'RISK_TIME' || basis === 'RISK_TIME') && policyAssessment !== 'COVERED') return null;
+
   let timestamps: DhanFreshnessTimestamps | undefined;
   if (raw.timestamps !== undefined) {
     const validated = validateFreshnessTimestamps(raw.timestamps);
@@ -408,6 +460,11 @@ export function validateDhanFreshnessStatus(raw: unknown): FreshnessStatus | nul
     ...(calendarVersion !== undefined ? { calendarVersion } : {}),
     ...(completedTradingDays !== undefined ? { completedTradingDays } : {}),
     ...(calendarIssue !== undefined ? { calendarIssue } : {}),
+    ...(quotePolicyMode !== undefined ? { quotePolicyMode } : {}),
+    ...(policyContractVersion !== undefined ? { policyContractVersion } : {}),
+    ...(policyAssessment !== undefined ? { policyAssessment } : {}),
+    ...(policyIssue !== undefined ? { policyIssue } : {}),
+    ...(policyVersion !== undefined ? { policyVersion } : {}),
     domain: raw.domain as FreshnessDomain,
     cacheState: raw.cacheState as FreshnessStatus['cacheState'],
     asOf: raw.asOf,

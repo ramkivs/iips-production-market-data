@@ -47,6 +47,10 @@ jobs:
       - name: Build (tsc emit + vite bundle)
         run: npm run build
 
+      # The INFY executor is an .mjs tool and is not included in the compiled TypeScript test runner.
+      - name: INFY observation tool (synthetic loopback)
+        run: node --test tests/w17_infy_observation_tool.test.mjs
+
       # Guarded: exits non-zero when zero tests execute, when compiled tests are missing, or when
       # the build is stale relative to its sources (CV-35).
       # Publication of the executed-test-count artifact must be deterministic (2026-11-07 note):

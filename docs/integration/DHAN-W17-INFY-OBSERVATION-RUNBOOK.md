@@ -1,10 +1,10 @@
 # W-17 INFY quote and May 2024 observation runbook
 
-**Preparation only.** These are independent observations, not R1, R2-V, R2-I or C10 qualification and not vendor-execution authorisation. R2-I remains OPEN and the provider remains `NOT_VENDOR_QUALIFIED`. No production behavior, accepted D-2/W-05 policy or D02/D04 design is changed. Never repeat Attempt 3, delete markers/captures or overwrite historical evidence.
+**Preparation only.** These are independent observations, not R1, R2-V, R2-I or C10 qualification and not themselves a request to access the vendor. The broad R2-I obligation remains open outside the later bounded owner-accepted local historical scope; the provider remains `NOT_VENDOR_QUALIFIED` for broader claims. No production behavior, accepted D-2/W-05 policy or D02/D04 design is changed. Never repeat Attempt 3, delete markers/captures or overwrite historical evidence.
 
 ## Authority and budget
 
-Obtain separate authority for the fresh quote and May historical request. Each executor invocation issues **at most one local POST**, not necessarily one upstream request. The existing D-2/W-05 daemon may make a second Dhan attempt following 401/403 and a bounded credential re-read: budget **up to two upstream attempts per observation, four in total**. No operator/script retry is performed. A missing capture, counter discrepancy, error, interruption, existing package or timeout consumes the package and is **not** permission to resend. The tool captures pre/post `vendorRequestsTotal`, observed delta and every newly detected exchange. It flags multiple attempts inconclusive unless there are exactly two and the first is 401/403. Other traffic or a daemon restart makes attribution inconclusive.
+The owner decides whether to run the fresh quote and May historical request; they are separate actions and budgets. Each executor invocation issues **at most one local POST**, not necessarily one upstream request. The existing D-2/W-05 daemon may make a second Dhan attempt following 401/403 and a bounded credential re-read: budget **up to two upstream attempts per observation, four in total**. No operator/script retry is performed. A missing capture, counter discrepancy, error, interruption, existing package or timeout consumes the package and is **not** permission to resend. The tool captures pre/post `vendorRequestsTotal`, observed delta and every newly detected exchange. It flags multiple attempts inconclusive unless there are exactly two and the first is 401/403. Other traffic or a daemon restart makes attribution inconclusive.
 
 The tool cannot prove the running daemon's build identity. It verifies the locally compiled historical builder and hashes it, then checks the actual outgoing body in the capture. It records the checkout HEAD, **not** a process-bound daemon build identity. R1 now uses separate listener PID/start-time checkpoints for process continuity; R1 itself remains open until a qualifying pair is actually observed.
 
@@ -26,9 +26,21 @@ powershell -ExecutionPolicy Bypass -File .\evidence\dhan-w17-e4\scripts\attempt3
 
 Without `-Execute` this makes no vendor request; it cannot prove the capture writer is armed in the daemon. The observations below are the intended requests; do not spend an additional quote probe solely for capture proof unless separately authorised. The first real exchange is the empirical capture test.
 
+## After-hours diagnostic and managed startup
+
+An after-hours quote is only a bounded transport/freshness diagnostic, not completion of a market-hours test or vendor qualification. Do not assume it will be stale: the configured session/risk clock, observation timestamp, coverage and current state determine the result. A suppressed quote, missing timestamp, missing capture or cache hit remains inconclusive; preserve the result without retrying or bypassing the policy. A later market-hours check requires a new decision and a new package.
+
+The daemon reported as `BLOCKED` cannot make this observation. Before changing egress or restarting services, check the managed stop/start plan and its side effects; the owner controls the decision for their environment. Starting IRR with egress enabled may initiate watchlist traffic before this tool runs, making quote capture attribution inconclusive and consuming vendor requests outside this tool's budget. Verify that competing traffic will be absent or explicitly accept that attribution may fail; do not stop, kill or alter services without reviewing the current process plan.
+
+HTTP raw-exchange capture (`IIPS_DHAN_HTTP_CAPTURE_PATH`, a directory) is distinct from the AGI D-18 depth capture and its `.arm` marker. This INFY tool does not require the D-18 marker; never arm, clear or delete it for this check. A directory in the operator shell does not prove that the daemon inherited it or can write there. Confirm configuration and evidence location before the request; the actual exchange remains the empirical capture test. Raw captures and full local responses are sensitive local-only evidence; do not post them publicly. The script cannot guarantee detection of every possible secret in a response.
+
+For quote mode, the tool performs a read-only authenticated D01 freshness GET before and after the local POST and retains an allowlisted snapshot of reported policy, timestamp and cache fields where available. Each snapshot is a separate cache projection, not a transaction-bound receipt, a loaded-byte identity, a source-validated calendar or independent proof of exchange session. Failed reads are recorded as `UNAVAILABLE`. They do not change the capture-only provisional exit status; missing, unknown or inconsistent policy/freshness metadata makes the policy objective inconclusive even if capture verification passes. A cache MISS is not evidence of policy coverage. A failed or suppressed quote may leave no cached observation, so the after snapshot may not contain its trade timestamp; any raw vendor timestamp requires secure capture review.
+
+The managed wrapper, token DPAPI handling, capture configuration, current credentials, approved calendar, actual process list and no-competing-traffic plan must be checked on the Windows host. Do not assume the shell's environment describes the already-running daemon. If any prerequisite is uncertain, stop before the vendor request. The existing `-Execute` capture probe is a separate live action, not part of this diagnostic, and has its own vendor-request budget.
+
 ## Execute exactly one observation per package
 
-From the repository root, with a separately authorised budget and the daemon already running:
+From the repository root, with an owner-selected budget and the daemon already running:
 
 ```powershell
 $Tool = '.\evidence\dhan-w17-e4\scripts\infy-observation\w17-infy-observation.mjs'
@@ -49,7 +61,7 @@ node $Tool --verify $QuotePkg
 if ($LASTEXITCODE -ne 0) { throw 'Quote verification incomplete: preserve evidence and stop.' }
 ```
 
-**B — May historical** (independent second action; run only after its own authorisation and readiness checks):
+**B — May historical** (independent second action; run only when the owner wants that separate action and its readiness checks pass):
 
 ```powershell
 node $Tool --execute historical --package $HistoryPkg
@@ -63,7 +75,7 @@ Local quote body is `{"companyId":"EQ_INFY_IN","securityId":"ISIN:INE009A01021:E
 
 ## Evidence and interpretation
 
-Each package is atomically reserved as a new directory. Before the POST it contains `LIVE_REQUEST_ATTEMPTED.txt` with its action ID. It then retains the complete local HTTP response as `daemon-response.bin` and records byte size/SHA-256, request, status, timing, capture filenames and their SHA-256, counter delta and classification in `observation.json`. Credential values are not logged; if a response or capture contains the local token, the tool fails closed. Capture files remain in their original daemon directory; they are never copied over or deleted. A crash can leave only the marker: treat the result as unknown and do not resend. `--verify` is offline and rehashes the retained response and captures; it cannot prove source transport or adjudicate the action.
+Each package is atomically reserved as a new directory. Before the POST it contains `LIVE_REQUEST_ATTEMPTED.txt` with its action ID. It then retains the complete local HTTP response as `daemon-response.bin` and records byte size/SHA-256, request, status, timing, capture filenames and their SHA-256, counter delta and classification in `observation.json`. Credential values are not logged; if a response or capture contains the local token, the tool fails closed. Capture files remain in their original daemon directory; they are never copied over or deleted. A crash can leave only the marker: treat the result as unknown and do not resend. `--verify` is offline and rehashes the retained response and captures, checks the recorded outcome and capture window, and will not turn a recorded execution failure into a pass; it cannot prove source transport, process continuity or adjudicate the action.
 
 Historical captures must match the exact action ID. The quote path does **not** thread the action ID into the raw capture: a new capture's `local-...` ID, path, body, time and counter are bounded **temporal attribution**, not an ID join or proof against concurrent identical traffic. The quote's `CAPTURED_REQUIRES_OFFLINE_REVIEW` is therefore not final acceptance. Confirm exclusivity, HTTP 200, actual quote identity, fields, session and freshness; a `PROVEN` capture writer or quote alone is not vendor qualification. These hashes cover captured UTF-8 text and retained local response bytes, not necessarily original network wire octets.
 

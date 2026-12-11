@@ -12,10 +12,14 @@ param(
   [string]$InstallRoot='H:\IIPS',
   [string]$IrrRepoRoot='C:\tmp\iips-review-recovered',
   [string]$IPDRepoRoot='H:\IIPS\iips-production-market-data',
+  [string]$IrrDataDir='',
   [string]$W06MeasurementPath='D:\W04\stl-w10-fix\tools\windows\snapshot-to-live\04-w06-quote-freshness-measure.ps1',
   [string]$LogRoot='H:\IIPS\logs',
   [string]$EvidenceRoot='G:\IIPS-Evidence\Dhan-W06',
   [string]$CalendarPath='C:\iips-data\market-data\calendar\ipd-equity-2026.v2026-11-27.4.json',
+  [ValidateSet('INHERIT','DISABLED','ENABLED')][string]$QuoteRiskMode='INHERIT',
+  [ValidateSet('INHERIT','BLOCKED')][string]$DhanEgressMode='INHERIT',
+  [string]$RiskPolicyPath='',
   [string]$CapturePath='H:\IIPS\runtime\dhan-d18-depth-capture\agi-depth.json',
   [string]$AsOf=(Get-Date).ToString('yyyy-MM-dd'),
   [string]$NodeExecutable='C:\Program Files\nodejs\node.exe',
@@ -35,6 +39,85 @@ $stage='initialization'
 $transportToken=$null
 $priorTransportToken=$null
 $operatorInjectedTransportToken=$false
+$calendarExplicit=$PSBoundParameters.ContainsKey('CalendarPath')
+$quoteRiskEnvApplied=$false
+$priorQuoteRiskPolicyPath=$null
+$priorTradingCalendarPath=$null
+$dhanEgressEnvApplied=$false
+$priorDhanEgressPolicy=$null
+$priorDhanVaultBackend=$null
+
+# Block this managed daemon's Dhan adapter; this is not an OS-wide firewall.
+function Set-DhanEgressLaunchEnvironment {
+  if ($DhanEgressMode -ne 'BLOCKED') { return }
+  $script:priorDhanEgressPolicy = [Environment]::GetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY','Process')
+  $script:priorDhanVaultBackend = [Environment]::GetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND','Process')
+  $script:dhanEgressEnvApplied = $true
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY','BLOCKED','Process')
+  # Independent fail-closed layer: no Dhan credential backend in this launch.
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND','disabled','Process')
+}
+function Restore-DhanEgressLaunchEnvironment {
+  if (-not $script:dhanEgressEnvApplied) { return }
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY',$script:priorDhanEgressPolicy,'Process')
+  [Environment]::SetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND',$script:priorDhanVaultBackend,'Process')
+  $script:dhanEgressEnvApplied = $false
+}
+
+# Preserve pre-existing capture state; arming would otherwise clear an old capture.
+function Assert-CaptureStateSafeForStart {
+  param([string]$TargetPath, [bool]$ArmRequested, [bool]$AfterStop=$false)
+  $reason = $null
+  if (Test-Path -LiteralPath "$TargetPath.arm") { $reason = 'A capture arm marker is already present.' }
+  if ($ArmRequested -and (Test-Path -LiteralPath $TargetPath)) { $reason = 'Arming would remove an existing capture.' }
+  if ($null -ne $reason) {
+    if ($AfterStop) { throw "$reason Startup was not attempted and services may be stopped. The marker and capture were preserved." }
+    throw "$reason No services were stopped; the marker and capture were preserved. Resolve the existing state deliberately before starting."
+  }
+}
+
+# Temporarily configure only this wrapper's launch environment; restore on both exits.
+function Set-QuoteRiskLaunchEnvironment {
+  if ($QuoteRiskMode -eq 'INHERIT') { return }
+  $script:priorQuoteRiskPolicyPath = [Environment]::GetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH','Process')
+  $script:priorTradingCalendarPath = [Environment]::GetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH','Process')
+  $script:quoteRiskEnvApplied = $true
+  if ($QuoteRiskMode -eq 'ENABLED') {
+    [Environment]::SetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH',[IO.Path]::GetFullPath($CalendarPath),'Process')
+    [Environment]::SetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH',[IO.Path]::GetFullPath($RiskPolicyPath),'Process')
+  } else {
+    [Environment]::SetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH',$null,'Process')
+    if ($script:calendarExplicit) {
+      [Environment]::SetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH',[IO.Path]::GetFullPath($CalendarPath),'Process')
+    }
+  }
+}
+function Restore-QuoteRiskLaunchEnvironment {
+  if (-not $script:quoteRiskEnvApplied) { return }
+  [Environment]::SetEnvironmentVariable('IIPS_QUOTE_RISK_POLICY_PATH',$script:priorQuoteRiskPolicyPath,'Process')
+  [Environment]::SetEnvironmentVariable('IIPS_TRADING_CALENDAR_PATH',$script:priorTradingCalendarPath,'Process')
+  $script:quoteRiskEnvApplied = $false
+}
+
+# Local GET only; never refreshes a quote or contacts the provider.
+function Assert-QuoteRiskLaunchStatus {
+  if ($QuoteRiskMode -eq 'INHERIT') { return }
+  $query='domain=D01_QUOTES&companyId=EQ_AGI_IN&exchangeSegment=NSE_EQ&securityId=ISIN%3AINE415A01038%3AEQ'
+  try {
+    $status=Invoke-RestMethod -Uri "http://127.0.0.1:8791/v1/freshness?$query" -Method Get -Headers @{Authorization="Bearer $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN"} -TimeoutSec 10 -ErrorAction Stop
+  } catch { throw 'Local freshness status could not be checked after startup; services may still be running.' }
+  $mode=$status.PSObject.Properties['quotePolicyMode']
+  $version=$status.PSObject.Properties['policyVersion']
+  $cache=$status.PSObject.Properties['cacheState']
+  if ($null -eq $mode -or $status.domain -ne 'D01_QUOTES') { throw 'Local freshness status lacks the expected quote-policy contract; services may still be running.' }
+  if ($QuoteRiskMode -eq 'ENABLED') {
+    if ($mode.Value -ne 'BOUNDED_RISK_CONFIGURED' -or $null -eq $version -or $version.Value -ne $script:verifiedQuotePolicyVersion) {
+      throw 'Local daemon policy mode or version did not match preflight; services may still be running.'
+    }
+  } elseif ($mode.Value -ne 'DISABLED') { throw 'Local daemon did not report policy disabled; services may still be running.' }
+  $state=if($null -eq $cache){'UNKNOWN'}else{[string]$cache.Value}
+  Record '09P' 'PASS' "Local freshness reports mode $($mode.Value), cache $state. This does not prove policy bytes or observation coverage."
+}
 
 function Restore-OperatorTransportTokenEnvironment {
   if ($script:operatorInjectedTransportToken) {
@@ -51,13 +134,13 @@ function Restore-OperatorTransportTokenEnvironment {
 function Stage([string]$id,[string]$text) { $script:stage=$id; Write-Host "`n[$id] $text" -ForegroundColor Cyan }
 function Record([string]$id,[string]$status,[string]$detail) {
   $script:results.Add([pscustomobject]@{stage=$id;status=$status;detail=$detail;atUtc=[DateTimeOffset]::UtcNow.ToString('o')})|Out-Null
-  Write-Host "  $status — $detail"
+  Write-Host "  $status - $detail"
 }
 function Need([string]$path,[string]$label,[string]$kind='Leaf') {
   if (-not (Test-Path -LiteralPath $path -PathType $kind)) { throw "$label missing: $path" }
 }
 function Show-EnvironmentSnapshot([string]$Section) {
-  Write-Host "  Environment snapshot — $Section" -ForegroundColor Yellow
+  Write-Host "  Environment snapshot - $Section" -ForegroundColor Yellow
   $rows = @(Get-ChildItem Env: | Where-Object {
     $_.Name -match '^(IIPS_|DHAN_)' -or $_.Name -in @('NODE_ENV','EXEC_TRANSPORT_PORT')
   } | Sort-Object Name)
@@ -65,7 +148,7 @@ function Show-EnvironmentSnapshot([string]$Section) {
     $value = [string]$row.Value
     if ($row.Name -match '(?i)(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)') {
       $shown = '[REDACTED]'
-      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED — PRESENT]' }
+      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED - PRESENT]' }
     }
     else {
       $shown = $value
@@ -89,7 +172,7 @@ function Show-EnvironmentMap([string]$Title, [System.Collections.IDictionary]$Va
     $value = [string]$Values[$name]
     if ($name -match '(?i)(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)') {
       $shown = '[REDACTED]'
-      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED — PRESENT]' }
+      if (-not [string]::IsNullOrWhiteSpace($value)) { $shown = '[REDACTED - PRESENT]' }
     }
     else {
       $shown = $value
@@ -103,6 +186,7 @@ function Show-StartupEnvironmentPlan {
   # and the Set-Item/process-launch inheritance behaviour in Iips-Common.ps1.
   $runtimeRoot = Join-Path $InstallRoot 'runtime'
   $dataDir = Join-Path $runtimeRoot 'iips-data'
+  if (-not [string]::IsNullOrEmpty($IrrDataDir)) { $dataDir = [IO.Path]::GetFullPath($IrrDataDir) }
   $ownerContextPath = Join-Path $runtimeRoot 'owner-context\owner-context.json'
   $reportsOwnerPath = Join-Path $runtimeRoot 'reports-owner\reports-owner-context.json'
   $np04Db = Join-Path (Join-Path $runtimeRoot 'np04') 'reports.sqlite'
@@ -148,9 +232,9 @@ function Show-StartupEnvironmentPlan {
   $viteEnv = @{ EXEC_TRANSPORT_PORT = '8787'; IIPS_DATA_DIR = $dataDir }
   foreach ($name in $viteEnv.Keys) { $effective[$name] = $viteEnv[$name] }
 
-  Show-EnvironmentMap 'Effective application environment at managed daemon launch (inherited + startup overrides)' $effective
+  Show-EnvironmentMap 'Combined launch plan (IRR data root is not necessarily the daemon data root)' $effective
   if (-not $effective.ContainsKey('IIPS_MARKET_DATA_TRANSPORT_URL')) {
-    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET — managed startup will require and forward it]' -ForegroundColor DarkYellow
+    Write-Host '    IIPS_MARKET_DATA_TRANSPORT_URL = [NOT SET - managed startup will require and forward it]' -ForegroundColor DarkYellow
   }
   Write-Host '    MARKET_DATA_HEALTH_PROBE_URL = http://127.0.0.1:8791/v1/health [constructed by startup; not an environment variable]' -ForegroundColor DarkYellow
   Write-Host '    Iips-Common.ps1 applies each hashtable key to Env:\ and Start-Process inherits the resulting process environment.' -ForegroundColor DarkGray
@@ -180,7 +264,9 @@ function Run-ManagedStartupWithIpcReadinessCorrection {
   $tempStartup = Join-Path $WindowsSetupRoot ('.03-Start-IipsServers-Operator-' + $runId + '.ps1')
   try {
     [IO.File]::WriteAllText($tempStartup, $raw, (New-Object System.Text.UTF8Encoding($true)))
-    RunPs $tempStartup @('-InstallRoot',$InstallRoot,'-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-RuntimeRoot',(Join-Path $InstallRoot 'runtime'),'-LogRoot',$LogRoot,'-StartIpdIpc','-StartMarketDataDaemon','-NoPause')
+    $startupArgs = @('-InstallRoot',$InstallRoot,'-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-RuntimeRoot',(Join-Path $InstallRoot 'runtime'),'-LogRoot',$LogRoot,'-StartIpdIpc','-StartMarketDataDaemon','-NoPause')
+    if (-not [string]::IsNullOrEmpty($IrrDataDir)) { $startupArgs += @('-IrrDataDir',$IrrDataDir) }
+    RunPs $tempStartup $startupArgs
   }
   finally {
     if (Test-Path -LiteralPath $tempStartup) {
@@ -284,9 +370,21 @@ function Assert-StartupForwardsCapture {
   Need $a 'Managed startup script';Need $b 'Matching startup helper'
   $startSrc=Get-Content -LiteralPath $a -Raw
   $commonSrc=Get-Content -LiteralPath $b -Raw
+  if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
+    if ($startSrc -notmatch '\[string\]\s+\$IrrDataDir\s*=' -or
+        $startSrc -notmatch '(?s)\$transportEnv\s*=\s*@\{.*?''IIPS_DATA_DIR''\s*=\s*\$dataDir' -or
+        $startSrc -notmatch '(?s)\$viteEnv\s*=\s*@\{.*?''IIPS_DATA_DIR''\s*=\s*\$dataDir') {
+      throw 'Selected managed startup does not expose the IRR data root option; no services were stopped.'
+    }
+  }
 
   $daemonBlock=[regex]::Match($startSrc,'(?s)\$daemonEnv\s*=\s*@\{(?<body>.*?)\}')
   if(-not $daemonBlock.Success){throw 'Could not identify the managed daemon environment block in 03-Start-IipsServers.ps1.'}
+  if ($DhanEgressMode -eq 'BLOCKED' -and (
+    $daemonBlock.Groups['body'].Value -match 'IIPS_DHAN_EGRESS_POLICY|IIPS_DHAN_VAULT_BACKEND' -or
+    $startSrc -match '(?i)\$env:IIPS_DHAN_(EGRESS_POLICY|VAULT_BACKEND)\s*=')) {
+    throw 'Managed startup overrides a blocked Dhan egress setting; no services were stopped.'
+  }
   if($daemonBlock.Groups['body'].Value -match 'IIPS_DHAN_DEPTH_CAPTURE_|IIPS_DHAN_.*CAPTURE'){
     throw 'Managed startup explicitly overrides D-18 capture variables in $daemonEnv; review before restarting.'
   }
@@ -366,7 +464,7 @@ function Save-Evidence {
   $digest = (Get-FileHash -LiteralPath $summaryPath -Algorithm SHA256).Hash
   [System.IO.File]::WriteAllText($hashPath, ($digest + [Environment]::NewLine), $utf8NoBom)
 }
-function Assert-DaemonCredentialReadiness {
+function Get-DaemonStartupDiagnosticLine {
   # Use the exact stderr log recorded for the daemon in the newest managed PID manifest.
   # The supplied startup script reads the daemon's bind diagnostic from stderr, not stdout.
   $manifests = @(Get-ChildItem -LiteralPath $LogRoot -Filter 'iips-pids-*.json' -File -ErrorAction Stop |
@@ -383,6 +481,10 @@ function Assert-DaemonCredentialReadiness {
     Where-Object { $_ -match '\[ipd-market-data-daemon\] listening on' } |
     Select-Object -Last 1
   if($null -eq $line) { throw 'The daemon bind/readiness diagnostic is absent from its managed stderr log.' }
+  return [string]$line
+}
+function Assert-DaemonCredentialReadiness {
+  $line = Get-DaemonStartupDiagnosticLine
   if($line -match 'CREDENTIALS_EXPIRED|providerState=EXPIRED') {
     throw 'Daemon still reports expired credentials. Do not arm or quote.'
   }
@@ -390,10 +492,34 @@ function Assert-DaemonCredentialReadiness {
     throw 'Daemon credential readiness is not CONFIGURED/CREDENTIALS_RESOLVED. Do not arm or quote.'
   }
 }
+function Assert-DhanEgressBlockedStatus {
+  $line = Get-DaemonStartupDiagnosticLine
+  if ($line -notmatch '(?:^|[,( ]+)dhanEgressPolicy=BLOCKED(?:[,)]|$)' -or
+      $line -notmatch '(?:^|[,( ]+)vaultBackendSelector=disabled(?:[,)]|$)' -or
+      $line -notmatch '(?:^|[,( ]+)vendorEgress=DISABLED_PRE_ACCESS(?:[,)]|$)') {
+    throw 'Managed daemon did not report the requested Dhan egress block; services may still be running.'
+  }
+  try {
+    $d = Invoke-RestMethod -Uri 'http://127.0.0.1:8791/v1/diagnostics' -Method Get -Headers @{Authorization="Bearer $env:IIPS_MARKET_DATA_TRANSPORT_TOKEN"} -TimeoutSec 10 -ErrorAction Stop
+  } catch { throw 'Local daemon egress diagnostics could not be checked; services may still be running.' }
+  $mode=$d.PSObject.Properties['vendorEgressMode']
+  $resolution=$d.PSObject.Properties['liveCredentialResolutionSupported']
+  if ($null -eq $mode -or $mode.Value -ne 'DISABLED_PRE_ACCESS' -or $null -eq $resolution -or $resolution.Value -ne $false) {
+    throw 'Local diagnostics did not confirm blocked Dhan egress and disabled vault; services may still be running.'
+  }
+  Record '09E' 'PASS' 'Managed daemon reports BLOCKED Dhan egress and disabled vault. This is not an OS firewall or a restriction on other processes.'
+}
 try {
-  Write-Host "IIPS Dhan/W06 workflow — $runId" -ForegroundColor White
+  Write-Host "IIPS Dhan/W06 workflow - $runId" -ForegroundColor White
   Stage '01' 'Verify both credentials and actual token expiry'
   Need $IPDRepoRoot 'IPD repository' 'Container'
+  if ($DhanEgressMode -eq 'BLOCKED' -and ($RotateAccessToken -or $ArmCapture -or $AuthorizeLiveQuote -or -not [string]::IsNullOrWhiteSpace($ActualTokenExpiryUtc))) {
+    throw 'BLOCKED Dhan egress cannot be combined with token rotation, arming or a live quote; no services were stopped.'
+  }
+  $expiry=$null
+  if ($DhanEgressMode -eq 'BLOCKED') {
+    Record '01' 'READY' 'Dhan credentials are not read or verified in blocked mode; no renewal is requested.'
+  } else {
   try{$expiry=Verify-Credentials}catch{
     $verifyMessage=$_.Exception.Message
     if($verifyMessage -notlike 'TOKEN_EXPIRED:*'){throw}
@@ -424,6 +550,7 @@ try {
     Record '01R' 'PASS' "Expired access token renewed and independently verified; new expiry $expiry"
   }
   Record '01' 'PASS' "Both v1 entries PRESENT_OK; token expiry $expiry"
+  }
 
   Stage '02' 'Set approved non-secret environment parameters'
   $env:IIPS_DHAN_VAULT_BACKEND='windows-dpapi';$env:IIPS_DHAN_VAULT_PROVIDER='WINDOWS_DPAPI'
@@ -433,6 +560,18 @@ try {
   $env:IIPS_DHAN_SECRET_VERSION='v1';$env:IIPS_DHAN_SECRET_STATUS='ACTIVE';$env:IIPS_DHAN_ACCESS_TOKEN_EXPIRES_AT=$expiry
   $env:IIPS_DHAN_DEPTH_CAPTURE_PATH=$CapturePath;$env:IIPS_DHAN_DEPTH_CAPTURE_LABEL='D-18 AGI Greenpac NSE_EQ 1412, one live quote'
   $env:IIPS_DHAN_DEPTH_CAPTURE_SEGMENT='NSE_EQ';$env:IIPS_DHAN_DEPTH_CAPTURE_SECURITY_ID='1412'
+  Set-DhanEgressLaunchEnvironment
+  if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
+    # The same validation runs again in the managed launcher, before it starts anything.
+    $rootPart = [IO.Path]::GetPathRoot($IrrDataDir)
+    if ([string]::IsNullOrWhiteSpace($IrrDataDir) -or [string]::IsNullOrEmpty($rootPart) -or
+        $rootPart.Length -lt 3 -or -not [IO.Path]::IsPathRooted($IrrDataDir) -or
+        -not (Test-Path -LiteralPath $IrrDataDir -PathType Container)) {
+      throw 'IrrDataDir must be an existing absolute drive or UNC directory; no services were stopped.'
+    }
+    $IrrDataDir = [IO.Path]::GetFullPath($IrrDataDir)
+    Record '02D' 'READY' "IRR data root selected: $IrrDataDir. This also changes IRR journal and investment paths; no data was moved."
+  }
 
   # The managed startup script requires the token in its launching process.
   # Load the existing DPAPI-protected value only when this invocation will start
@@ -463,11 +602,54 @@ try {
   Need (Join-Path $IPDRepoRoot 'dist\src\providers\dhan\dhan_local_daemon.js') 'Compiled daemon'
   Need (Join-Path $IPDRepoRoot 'dist\src\providers\dhan\dhan_depth_capture.js') 'Compiled D-18 capture module'
   Record '03' 'PASS' 'Required repositories and compiled entrypoints present'
+  if ($DhanEgressMode -eq 'BLOCKED') {
+    $egressProbe = Join-Path $IPDRepoRoot 'scripts\check-blocked-dhan-egress.mjs'
+    Need $egressProbe 'Blocked Dhan egress synthetic preflight'
+    $probeResult = & $NodeExecutable $egressProbe $IPDRepoRoot
+    if ($LASTEXITCODE -ne 0 -or ($probeResult -join "`n").Trim() -ne 'BLOCKED_EGRESS_SYNTHETIC_PREFLIGHT_OK') {
+      throw 'Selected build did not pass blocked Dhan egress synthetic preflight; no services were stopped.'
+    }
+    Record '03E' 'PASS' 'Selected build passed an isolated synthetic loopback Dhan egress block test; not an OS firewall.'
+  }
 
   Stage '04' 'Verify calendar file and digest'
   Need $CalendarPath 'Trading calendar'
   $calendarHash=(Get-FileHash $CalendarPath -Algorithm SHA256).Hash
   Record '04' 'PASS' "Calendar present; SHA-256 $calendarHash"
+
+  # Explicit opt-in is validated using this selected build before any service is stopped.
+  if ($QuoteRiskMode -eq 'ENABLED') {
+    if (-not $calendarExplicit -or [string]::IsNullOrWhiteSpace($RiskPolicyPath)) {
+      throw 'ENABLED requires an explicit -CalendarPath and -RiskPolicyPath; no services were stopped.'
+    }
+    Need $RiskPolicyPath 'Quote-risk policy'
+    $policyCheck=Join-Path $IPDRepoRoot 'scripts\check-local-quote-risk-policy.mjs'
+    Need $policyCheck 'Quote-risk policy preflight'
+    $preflightOutput = & $NodeExecutable $policyCheck $IPDRepoRoot $CalendarPath $RiskPolicyPath
+    if ($LASTEXITCODE -ne 0) { throw 'Quote-risk policy preflight failed; no services were stopped.' }
+    try { $preflight = ($preflightOutput -join "`n") | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw 'Quote-risk preflight output was invalid; no services were stopped.' }
+    if ($preflight.calendarSha256 -ine $calendarHash) { throw 'Calendar changed during preflight; no services were stopped.' }
+    $script:verifiedQuotePolicyVersion=[string]$preflight.policyVersion
+    Record '04P' 'PASS' "Policy and calendar structurally validated; policy SHA-256 $($preflight.policySha256); IST date $($preflight.todayIST); NSE calendar/policy $($preflight.coverage.NSE.calendar)/$($preflight.coverage.NSE.policy); BSE $($preflight.coverage.BSE.calendar)/$($preflight.coverage.BSE.policy). Source accuracy and retained-quote coverage not established."
+  } elseif (-not [string]::IsNullOrWhiteSpace($RiskPolicyPath)) {
+    throw '-RiskPolicyPath requires -QuoteRiskMode ENABLED; no services were stopped.'
+  } elseif ($QuoteRiskMode -eq 'INHERIT') {
+    Record '04P' 'READY' 'Quote-risk and calendar environment inherited as before; -CalendarPath alone does not configure the daemon.'
+  } else {
+    if ($calendarExplicit) {
+      $calendarCheck=Join-Path $IPDRepoRoot 'scripts\check-local-quote-risk-policy.mjs'
+      Need $calendarCheck 'Trading calendar preflight'
+      $calendarOutput=& $NodeExecutable $calendarCheck $IPDRepoRoot $CalendarPath
+      if ($LASTEXITCODE -ne 0) { throw 'Calendar preflight failed; no services were stopped.' }
+      try { $calendarPreflight=($calendarOutput -join "`n") | ConvertFrom-Json -ErrorAction Stop }
+      catch { throw 'Calendar preflight output was invalid; no services were stopped.' }
+      if ($calendarPreflight.calendarSha256 -ine $calendarHash) { throw 'Calendar changed during preflight; no services were stopped.' }
+      Record '04P' 'READY' "Policy disabled; selected calendar structurally valid. IST date $($calendarPreflight.todayIST); NSE $($calendarPreflight.coverage.NSE.calendar); BSE $($calendarPreflight.coverage.BSE.calendar). Source accuracy and retained-quote coverage not established."
+    } else {
+      Record '04P' 'READY' 'Policy will be disabled for this launch; the calendar is inherited from the caller.'
+    }
+  }
 
   Stage '05' 'Configure AGI depth-capture target'
   $captureDir=Split-Path -Parent $CapturePath
@@ -478,13 +660,24 @@ try {
     Record '05' 'READY' 'D-18 selector set to NSE_EQ / 1412; capture directory will be created by the existing preparation helper during an explicitly requested service workflow'
   }
 
+  if (Test-Path -LiteralPath "$CapturePath.arm") {
+    Record '05A' 'READY' 'An existing capture arm marker is present and was not changed. A restart will be blocked until it is deliberately resolved.'
+  } else {
+    Record '05A' 'PASS' 'No capture arm marker is present at the selected path.'
+  }
+
   Stage '06' 'Verify managed startup and inherited D-18 environment path'
   Assert-StartupForwardsCapture
   Record '06' 'PASS' 'Verified caller environment inheritance through managed startup and Start-IipsService; D-18 selectors are not overwritten'
 
   Stage '07-08' 'Stop/start services only through managed scripts'
   if($StartServices){
+    if (-not (Test-Path -LiteralPath (Join-Path $IPDRepoRoot '.git'))) { throw 'IPDRepoRoot must be a Git checkout; no services were stopped.' }
+    Assert-CaptureStateSafeForStart -TargetPath $CapturePath -ArmRequested ([bool]$ArmCapture)
+    Set-QuoteRiskLaunchEnvironment
     RunPs (Join-Path $WindowsSetupRoot '06-Stop-IipsServers.ps1') @('-IrrRepoRoot',$IrrRepoRoot,'-IpdRepoRoot',$IPDRepoRoot,'-LogRoot',$LogRoot,'-NoPause')
+    # A marker may have appeared during stop; fail closed rather than start an unexpectedly armed capture.
+    Assert-CaptureStateSafeForStart -TargetPath $CapturePath -ArmRequested ([bool]$ArmCapture) -AfterStop $true
     # W-06 identity resolution requires the IPD user-portfolio IPC provider; D-18 also requires the market-data daemon.
     Run-ManagedStartupWithIpcReadinessCorrection
     Record '07-08' 'PASS' 'Managed stop/start scripts completed'
@@ -494,8 +687,14 @@ try {
   $prep=Join-Path $WindowsSetupRoot '07-Prepare-DepthCapture.ps1';Need $prep 'Existing D-18 helper'
   if($StartServices){
     RunPs $prep @('-Verify','-CapturePath',$CapturePath,'-CaptureSegment','NSE_EQ','-CaptureSecurityId','1412','-Label','D-18 AGI Greenpac NSE_EQ 1412, one live quote','-MarketDataPort','8791','-LogRoot',$LogRoot,'-NoPause')
-    Assert-DaemonCredentialReadiness
-    Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership and latest daemon startup log reports CONFIGURED/CREDENTIALS_RESOLVED'
+    if ($DhanEgressMode -eq 'BLOCKED') {
+      Assert-DhanEgressBlockedStatus
+      Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership; Dhan egress is blocked and credentials are not verified.'
+    } else {
+      Assert-DaemonCredentialReadiness
+      Record '09-10' 'PASS' 'Existing helper verified PID/listener ownership and latest daemon startup log reports CONFIGURED/CREDENTIALS_RESOLVED'
+    }
+    Assert-QuoteRiskLaunchStatus
   }else{Record '09-10' 'BLOCKED' 'Daemon ownership not verified because service start was not requested'}
 
   Stage '11' 'Arm one-shot capture only when explicitly requested'
@@ -503,15 +702,20 @@ try {
     if(-not $StartServices){throw 'Arming requires -StartServices in the same invocation.'}
     RunPs $prep @('-Arm','-Verify','-CapturePath',$CapturePath,'-CaptureSegment','NSE_EQ','-CaptureSecurityId','1412','-Label','D-18 AGI Greenpac NSE_EQ 1412, one live quote','-MarketDataPort','8791','-LogRoot',$LogRoot,'-NoPause')
     Record '11' 'PASS' 'One-shot capture marker armed through existing helper'
-  }else{Record '11' 'BLOCKED' 'Not armed; pass -ArmCapture only after reviewing preflight'}
+  }elseif(Test-Path -LiteralPath "$CapturePath.arm"){Record '11' 'READY' 'Not armed by this invocation; an existing marker remains present and untouched'}
+  else{Record '11' 'BLOCKED' 'No marker present; not armed by this invocation'}
 
   Stage '12' 'Final credential, marker, calendar and session gate'
+  if ($DhanEgressMode -eq 'BLOCKED') {
+    Record '12' 'BLOCKED' 'Dhan egress is blocked; credentials were not checked and no live quote was authorized.'
+  } else {
   $expiry=Verify-Credentials
   if($AuthorizeLiveQuote){
     if(-not $StartServices -or -not $ArmCapture -or -not(Test-Path "$CapturePath.arm")){throw 'Live quote requires managed services and an armed one-shot marker.'}
     if((Get-Date).ToString('yyyy-MM-dd') -ne $AsOf){throw "AsOf $AsOf is not today's local date."}
     Record '12' 'PASS' "Final gate passed; token expiry $expiry; no NSE time-of-day restriction"
   }else{Record '12' 'BLOCKED' 'Live quote not authorized; no request sent'}
+  }
 
   Stage '13-15' 'Run the existing W06 quote/freshness measurement exactly once'
   if($AuthorizeLiveQuote){
@@ -524,6 +728,8 @@ try {
     Record '13-15' 'PASS' "W06 measurement returned; D-18 capture SHA-256 $captureHash. No retry."
   }else{Record '13-15' 'BLOCKED' 'No quote/freshness call made; -AuthorizeLiveQuote is required'}
 
+  Restore-QuoteRiskLaunchEnvironment
+  Restore-DhanEgressLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
   $transportToken = $null
   Stage '16' 'Preserve run evidence and integrity digest'
@@ -536,17 +742,19 @@ try {
   Write-Host "`nRun evidence: $runDir" -ForegroundColor Green
   exit 0
 }catch{
+  $failure = $_
+  Restore-QuoteRiskLaunchEnvironment
+  Restore-DhanEgressLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
   $transportToken = $null
-  $failure = $_
   Record $stage 'BLOCKED' $failure.Exception.Message
   try {
     Save-Evidence
   }
   catch {
-    Write-Host "  EVIDENCE SAVE ALSO FAILED — $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "  EVIDENCE SAVE ALSO FAILED - $($_.Exception.Message)" -ForegroundColor Red
   }
-  Write-Host "`nSTOPPED at $stage — $($failure.Exception.Message)" -ForegroundColor Red
+  Write-Host "`nSTOPPED at $stage - $($failure.Exception.Message)" -ForegroundColor Red
   if ($failure.InvocationInfo.ScriptLineNumber -gt 0) {
     Write-Host ("Failure location: line {0}" -f $failure.InvocationInfo.ScriptLineNumber) -ForegroundColor DarkYellow
   }

@@ -1,3 +1,5 @@
+import { isBoundQuoteRiskPolicy, type QuoteRiskPolicy } from '../../quality/quote_risk_policy.js';
+import { evaluateFreshness, type FreshnessThresholds } from '../../quality/freshness_evaluator.js';
 import { parseTradingCalendar, type TradingCalendar } from '../../quality/trading_calendar.js';
 /**
  * Institutional Investment Platform System (IIPS)
@@ -36,6 +38,8 @@ import type { DhanProviderObservedState } from './dhan_provider_state_recorder.j
 
 export interface DhanMarketDataSourceOptions {
   tradingCalendar?: TradingCalendar;
+  quoteRiskPolicy?: QuoteRiskPolicy;
+  freshnessThresholds?: FreshnessThresholds;
   client: DhanApiClient;
   instrumentRegistry: DhanInstrumentRegistry;
   /** Injected clock so envelopes and health are deterministic under test. */
@@ -51,11 +55,16 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
   private readonly instrumentRegistry: DhanInstrumentRegistry;
   private readonly now: () => Date;
   private readonly tradingCalendar?: TradingCalendar;
+  private readonly quoteRiskPolicy?: QuoteRiskPolicy;
+  private readonly freshnessThresholds?: FreshnessThresholds;
   private readonly quoteTiming: DhanQuoteTiming;
   private lastFailure: DhanFailure | null = null;
 
   constructor(options: DhanMarketDataSourceOptions) {
     this.tradingCalendar = options.tradingCalendar ? parseTradingCalendar(options.tradingCalendar) : undefined;
+    if (options.quoteRiskPolicy !== undefined && (!this.tradingCalendar || !isBoundQuoteRiskPolicy(options.quoteRiskPolicy, this.tradingCalendar))) throw new Error('QUOTE_RISK_CALENDAR_MISMATCH');
+    this.quoteRiskPolicy = options.quoteRiskPolicy;
+    this.freshnessThresholds = options.freshnessThresholds ? Object.freeze({ ...options.freshnessThresholds }) : undefined;
     this.client = options.client;
     this.instrumentRegistry = options.instrumentRegistry;
     this.now = options.now ?? (() => new Date());
@@ -151,6 +160,7 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
 
     let normalized = normalizeDhanQuoteToCanonical({
       tradingCalendar: this.tradingCalendar,
+      quoteRiskPolicy: this.quoteRiskPolicy, freshnessThresholds: this.freshnessThresholds,
       quote: selected.value,
       mapping,
       receivedAt,
@@ -163,11 +173,13 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
     // on their original paths. Legacy no-calendar behavior is unchanged.
     if (!normalized.ok && normalized.failure.code === 'STALE_DATA_SUPPRESSED' && this.tradingCalendar) {
       const tradeTime = parseDhanTradeTimeToUtcIso(selected.value.last_trade_time);
-      if (tradeTime.ok && Date.parse(tradeTime.value) > Date.parse(receivedAt)) {
+      // A timestamp that would remain invalid under the policy is not a reason to sleep.
+      const otherwiseAdmissible = !this.quoteRiskPolicy || (tradeTime.ok && !evaluateFreshness(tradeTime.value, 'D01_QUOTES', tradeTime.value, { kind: 'QUOTE', calendar: this.tradingCalendar, exchange: mapping.exchange, quoteRiskPolicy: this.quoteRiskPolicy }, this.freshnessThresholds).suppressExecution);
+      if (tradeTime.ok && otherwiseAdmissible && Date.parse(tradeTime.value) > Date.parse(receivedAt)) {
         const evaluatedAt = await deferredQuoteEvaluationTime(tradeTime.value, receivedAt, receivedMono, this.now, this.quoteTiming);
         if (evaluatedAt) {
           normalized = normalizeDhanQuoteToCanonical({
-            tradingCalendar: this.tradingCalendar, quote: selected.value, mapping, receivedAt,
+            tradingCalendar: this.tradingCalendar, quoteRiskPolicy: this.quoteRiskPolicy, freshnessThresholds: this.freshnessThresholds, quote: selected.value, mapping, receivedAt,
             evaluatedAt, mode: query.asOf ? 'PIT' : 'SNAPSHOT',
           });
         }

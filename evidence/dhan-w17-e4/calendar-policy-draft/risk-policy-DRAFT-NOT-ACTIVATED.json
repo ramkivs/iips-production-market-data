@@ -1,0 +1,718 @@
+{
+  "schemaVersion": 1,
+  "id": "DRAFT-NOT-ACTIVATED-2026-12-07-31",
+  "version": "2026-12-07-DRAFT",
+  "calendarSha256": "9f2b20704a5f6f67c9f5eb4ffd028c68a6d04e67a23a41e5ccb940c07004ccf7",
+  "days": [
+    {
+      "exchange": "NSE",
+      "date": "2026-12-07",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-07T09:15:00+05:30",
+          "closesAt": "2026-12-07T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-07T15:38:00+05:30",
+          "closesAt": "2026-12-07T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-08",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-08T09:15:00+05:30",
+          "closesAt": "2026-12-08T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-08T15:38:00+05:30",
+          "closesAt": "2026-12-08T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-09",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-09T09:15:00+05:30",
+          "closesAt": "2026-12-09T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-09T15:38:00+05:30",
+          "closesAt": "2026-12-09T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-10",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-10T09:15:00+05:30",
+          "closesAt": "2026-12-10T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-10T15:38:00+05:30",
+          "closesAt": "2026-12-10T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-11",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-11T09:15:00+05:30",
+          "closesAt": "2026-12-11T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-11T15:38:00+05:30",
+          "closesAt": "2026-12-11T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-12",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-13",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-14",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-14T09:15:00+05:30",
+          "closesAt": "2026-12-14T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-14T15:38:00+05:30",
+          "closesAt": "2026-12-14T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-15",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-15T09:15:00+05:30",
+          "closesAt": "2026-12-15T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-15T15:38:00+05:30",
+          "closesAt": "2026-12-15T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-16",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-16T09:15:00+05:30",
+          "closesAt": "2026-12-16T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-16T15:38:00+05:30",
+          "closesAt": "2026-12-16T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-17",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-17T09:15:00+05:30",
+          "closesAt": "2026-12-17T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-17T15:38:00+05:30",
+          "closesAt": "2026-12-17T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-18",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-18T09:15:00+05:30",
+          "closesAt": "2026-12-18T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-18T15:38:00+05:30",
+          "closesAt": "2026-12-18T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-19",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-20",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-21",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-21T09:15:00+05:30",
+          "closesAt": "2026-12-21T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-21T15:38:00+05:30",
+          "closesAt": "2026-12-21T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-22",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-22T09:15:00+05:30",
+          "closesAt": "2026-12-22T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-22T15:38:00+05:30",
+          "closesAt": "2026-12-22T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-23",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-23T09:15:00+05:30",
+          "closesAt": "2026-12-23T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-23T15:38:00+05:30",
+          "closesAt": "2026-12-23T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-24",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-24T09:15:00+05:30",
+          "closesAt": "2026-12-24T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-24T15:38:00+05:30",
+          "closesAt": "2026-12-24T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-25",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-26",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-27",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-28",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-28T09:15:00+05:30",
+          "closesAt": "2026-12-28T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-28T15:38:00+05:30",
+          "closesAt": "2026-12-28T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-29",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-29T09:15:00+05:30",
+          "closesAt": "2026-12-29T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-29T15:38:00+05:30",
+          "closesAt": "2026-12-29T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-30",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-30T09:15:00+05:30",
+          "closesAt": "2026-12-30T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-30T15:38:00+05:30",
+          "closesAt": "2026-12-30T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "NSE",
+      "date": "2026-12-31",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-31T09:15:00+05:30",
+          "closesAt": "2026-12-31T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-31T15:38:00+05:30",
+          "closesAt": "2026-12-31T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-07",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-07T09:15:00+05:30",
+          "closesAt": "2026-12-07T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-07T15:38:00+05:30",
+          "closesAt": "2026-12-07T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-08",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-08T09:15:00+05:30",
+          "closesAt": "2026-12-08T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-08T15:38:00+05:30",
+          "closesAt": "2026-12-08T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-09",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-09T09:15:00+05:30",
+          "closesAt": "2026-12-09T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-09T15:38:00+05:30",
+          "closesAt": "2026-12-09T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-10",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-10T09:15:00+05:30",
+          "closesAt": "2026-12-10T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-10T15:38:00+05:30",
+          "closesAt": "2026-12-10T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-11",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-11T09:15:00+05:30",
+          "closesAt": "2026-12-11T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-11T15:38:00+05:30",
+          "closesAt": "2026-12-11T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-12",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-13",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-14",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-14T09:15:00+05:30",
+          "closesAt": "2026-12-14T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-14T15:38:00+05:30",
+          "closesAt": "2026-12-14T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-15",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-15T09:15:00+05:30",
+          "closesAt": "2026-12-15T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-15T15:38:00+05:30",
+          "closesAt": "2026-12-15T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-16",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-16T09:15:00+05:30",
+          "closesAt": "2026-12-16T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-16T15:38:00+05:30",
+          "closesAt": "2026-12-16T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-17",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-17T09:15:00+05:30",
+          "closesAt": "2026-12-17T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-17T15:38:00+05:30",
+          "closesAt": "2026-12-17T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-18",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-18T09:15:00+05:30",
+          "closesAt": "2026-12-18T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-18T15:38:00+05:30",
+          "closesAt": "2026-12-18T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-19",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-20",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-21",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-21T09:15:00+05:30",
+          "closesAt": "2026-12-21T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-21T15:38:00+05:30",
+          "closesAt": "2026-12-21T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-22",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-22T09:15:00+05:30",
+          "closesAt": "2026-12-22T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-22T15:38:00+05:30",
+          "closesAt": "2026-12-22T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-23",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-23T09:15:00+05:30",
+          "closesAt": "2026-12-23T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-23T15:38:00+05:30",
+          "closesAt": "2026-12-23T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-24",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-24T09:15:00+05:30",
+          "closesAt": "2026-12-24T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-24T15:38:00+05:30",
+          "closesAt": "2026-12-24T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-25",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-26",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-27",
+      "status": "CLOSED",
+      "riskIntervals": [],
+      "blockedObservations": []
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-28",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-28T09:15:00+05:30",
+          "closesAt": "2026-12-28T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-28T15:38:00+05:30",
+          "closesAt": "2026-12-28T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-29",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-29T09:15:00+05:30",
+          "closesAt": "2026-12-29T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-29T15:38:00+05:30",
+          "closesAt": "2026-12-29T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-30",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-30T09:15:00+05:30",
+          "closesAt": "2026-12-30T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-30T15:38:00+05:30",
+          "closesAt": "2026-12-30T15:45:00+05:30"
+        }
+      ]
+    },
+    {
+      "exchange": "BSE",
+      "date": "2026-12-31",
+      "status": "OPEN",
+      "riskIntervals": [
+        {
+          "opensAt": "2026-12-31T09:15:00+05:30",
+          "closesAt": "2026-12-31T16:00:00+05:30"
+        }
+      ],
+      "blockedObservations": [
+        {
+          "opensAt": "2026-12-31T15:38:00+05:30",
+          "closesAt": "2026-12-31T15:45:00+05:30"
+        }
+      ]
+    }
+  ]
+}

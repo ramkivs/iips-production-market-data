@@ -1,3 +1,4 @@
+import { parseQuoteRiskPolicy, type QuoteRiskPolicy } from '../../quality/quote_risk_policy.js';
 import type { DhanQuoteTiming } from './dhan_quote_timing.js';
 import { parseTradingCalendar, type TradingCalendar } from '../../quality/trading_calendar.js';
 /**
@@ -975,6 +976,8 @@ export interface DhanStateRestoreReport {
 export interface DhanMarketDataServiceOptions {
   /** Explicit offline calendar; absent means legacy elapsed-time mode, not guessed sessions. */
   tradingCalendar?: TradingCalendar;
+  /** Programmatic opt-in only; no daemon or environment activation is provided. */
+  quoteRiskPolicy?: { readonly policy: unknown; readonly calendarBytes: Uint8Array };
   client: DhanApiClient;
   securityMaster: SecurityMaster;
   instrumentRegistry: DhanInstrumentRegistry;
@@ -1028,6 +1031,7 @@ export interface DhanMarketDataServiceOptions {
  */
 export class DhanMarketDataService {
   private readonly tradingCalendar?: TradingCalendar;
+  private readonly quoteRiskPolicy?: QuoteRiskPolicy;
   private readonly source: DhanMarketDataSource;
   private readonly historical: DhanHistoricalAdapter;
   private readonly resolution: DhanInstrumentResolutionService;
@@ -1069,6 +1073,9 @@ export class DhanMarketDataService {
 
   constructor(options: DhanMarketDataServiceOptions) {
     this.tradingCalendar = options.tradingCalendar ? parseTradingCalendar(options.tradingCalendar) : undefined;
+    if (options.quoteRiskPolicy !== undefined && !this.tradingCalendar) throw new Error('QUOTE_RISK_CALENDAR_REQUIRED');
+    if (options.quoteRiskPolicy !== undefined && (!options.quoteRiskPolicy || typeof options.quoteRiskPolicy !== 'object')) throw new Error('INVALID_QUOTE_RISK_POLICY');
+    this.quoteRiskPolicy = options.quoteRiskPolicy !== undefined ? parseQuoteRiskPolicy(options.quoteRiskPolicy.policy, options.quoteRiskPolicy.calendarBytes, this.tradingCalendar!) : undefined;
     this.client = options.client;
     this.instrumentRegistry = options.instrumentRegistry;
     this.now = options.now ?? (() => new Date());
@@ -1095,6 +1102,7 @@ export class DhanMarketDataService {
     };
     this.source = new DhanMarketDataSource({
       tradingCalendar: this.tradingCalendar,
+      quoteRiskPolicy: this.quoteRiskPolicy, freshnessThresholds: this.freshnessThresholds,
       client: options.client,
       instrumentRegistry: options.instrumentRegistry,
       now: this.now,
@@ -1107,8 +1115,8 @@ export class DhanMarketDataService {
     });
     this.resolution = new DhanInstrumentResolutionService(options.securityMaster, options.instrumentRegistry);
     this.cache = options.cache ?? new DhanBoundedCache<CanonicalEnvelope<MarketQuotePayload>>(256);
-    this.cache.setTradingCalendar(this.tradingCalendar);
-    // W-23: restore now that the cache and calendar exist. Restoring AFTER setTradingCalendar
+    this.cache.bindToService(this.tradingCalendar, this.quoteRiskPolicy, this.freshnessThresholds);
+    // W-23: restore now that the cache and calendar exist. Restoring AFTER bindToService
     // matters: re-classification of a restored entry must use the same session policy a live
     // entry would, or a restored quote could be judged on a different basis than a fetched one.
     this.stateRestoreReport = this.restoreRetainedState();
@@ -1657,7 +1665,7 @@ export class DhanMarketDataService {
     }
     const scope: DhanSecurityScope = { companyId: request.companyId, exchangeSegment: request.exchangeSegment, isin: request.securityIdentity.isin, series: request.securityIdentity.series };
     const key = dhanQuoteCacheKey(scope);
-    const freshnessResult = freshnessStatus(request.domain, this.cache.peek(key, evaluatedAt), evaluatedAt, this.refreshStatus.get(key) ?? unknown, this.tradingCalendar ? { kind: 'QUOTE', calendar: this.tradingCalendar, exchange: request.exchangeSegment === 'NSE_EQ' ? 'NSE' : 'BSE' } : undefined, this.freshnessThresholds);
+    const freshnessResult = freshnessStatus(request.domain, this.cache.peek(key, evaluatedAt), evaluatedAt, this.refreshStatus.get(key) ?? unknown, this.tradingCalendar ? { kind: 'QUOTE', calendar: this.tradingCalendar, exchange: request.exchangeSegment === 'NSE_EQ' ? 'NSE' : 'BSE', quoteRiskPolicy: this.quoteRiskPolicy } : undefined, this.freshnessThresholds);
     if (traceContext) {
       const actionId = traceContext.actionId;
       const workId = generateWorkId();
