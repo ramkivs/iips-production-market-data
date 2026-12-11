@@ -2,16 +2,24 @@
 
 **Status: OBSERVED, PARTIALLY VERIFIED. W-17 remains NOT VENDOR-QUALIFIED.**
 
-## Current governance status — accepted and effective 2026-12-07
+## Current personal-use status — updated 2026-12-11
+
+The owner's [personal evidence status](../../docs/integration/DHAN-W17-PERSONAL-EVIDENCE-STATUS-2026-12-11.md) records R1, R2-V and the INFY C10 comparison as complete for their specifically accepted scopes. **Live `RISK_TIME` is the only outstanding check in that personal-use scope.** Broader historical and provider-wide claims remain outside it, not silently passed.
+
+## Current R1 status — updated 2026-12-11
+
+**R1 is complete for the bounded INFY / NSE_EQ daily 25–27 November 2026 scope and is not an outstanding gate for that scope.** See the [R1 completion reconciliation](../../docs/integration/DHAN-W17-R1-COMPLETION-RECONCILIATION-2026-12-11.md). The original governance list below is preserved as its 7 December historical state; later evidence and owner acceptance supersede its statement that R1 was unmeasured. Broader claims and other gates retain the limitations described in the reconciliation.
+
+## Historical governance status — accepted and effective 2026-12-07
 
 The Principal accepted the complete corrected W-17 / E4 qualification-governance reconciliation, including all eight decisions in its §7. The accepted, effective governance record is:
 
 - `docs/integration/DHAN-W17-QUALIFICATION-GOVERNANCE-RECONCILIATION-ACCEPTANCE-2026-12-07.md`
 - `evidence/dhan-w17-e4/qualification-governance-reconciliation-2026-12-07.json`
 
-The adopted proposal and its pre-acceptance machine twin remain preserved at their `...-PROPOSED-2026-12-07` paths. The reconciliation is **ACCEPTED / EFFECTIVE**, but vendor qualification remains **`NOT_VENDOR_QUALIFIED`** and promotion is withheld. Active evidence gates are **R1, R2-V, R2-I, and broader-window C10**. No vendor request or qualification execution is authorized by the acceptance.
+The adopted proposal and its pre-acceptance machine twin remain preserved at their `...-PROPOSED-2026-12-07` paths. The reconciliation is **ACCEPTED / EFFECTIVE**, but vendor qualification remains **`NOT_VENDOR_QUALIFIED`** and promotion is withheld. Its original gate list was R1, R2-V, R2-I and broader-window C10; R1 was subsequently completed for the bounded INFY scope as noted above. The remaining gates depend on the broader historical claim and on the separately accepted local limitations. No vendor request or qualification execution is authorized by the original acceptance.
 
-**R2-I offline evidence work:** [source reconciliation tracker](corporate-actions/infy-dividend-2024-nse-source/R2-I-OFFLINE-EVIDENCE-TRACKER-2026-12-07.md) and its [machine-readable audit](corporate-actions/infy-dividend-2024-nse-source/OFFLINE-SOURCE-AUDIT-2026-12-07.json) document the outstanding 30/31 May 2024 ZIP discrepancy, original API-response gap and bounded basis/action findings. These are additive evidence records, not a governance change, qualifying result, or vendor-execution authorization.
+**R2-I offline evidence work (outside the accepted personal scope):** [source reconciliation tracker](corporate-actions/infy-dividend-2024-nse-source/R2-I-OFFLINE-EVIDENCE-TRACKER-2026-12-07.md) and its [machine-readable audit](corporate-actions/infy-dividend-2024-nse-source/OFFLINE-SOURCE-AUDIT-2026-12-07.json) document the unresolved 30/31 May 2024 ZIP discrepancy, original API-response gap and bounded basis/action findings for a broader dividend-adjusted claim. This is not an additional pending task within the accepted personal scope.
 
 > **Current state lives elsewhere.** This runbook describes how to *prepare and run* an
 > observation. The actual W-17 E4 execution outcome — attempt 1 (transport failure),
