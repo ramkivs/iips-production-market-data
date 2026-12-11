@@ -1,5 +1,7 @@
 # W-17 R1 paired capture — single-user, local non-production scope
 
+> **Later status:** R1 passed for the INFY/NSE daily 25–27 November 2026 window and is not an outstanding gate for that scope. See the [completion reconciliation](../../docs/integration/DHAN-W17-R1-COMPLETION-RECONCILIATION-2026-12-11.md). The preparation and open-status language below records the earlier state; do not repeat the completed pair.
+
 This is preparation and validation tooling, not permission to run a capture. **`--execute` can make up to two daemon historical requests, which can reach the vendor.** Use it only after the owner separately authorizes the exact window and request limits. The original Attempt 3 was consumed and must not be repeated. No capture was run as part of this offline change.
 
 ## Process continuity and build evidence
@@ -23,8 +25,8 @@ The local transport bearer is not included in the artifacts, and existing secret
 
 The wrapper's local static tests do not prove Windows behavior; the mocked Windows PowerShell tests must pass on the target platform before considering its use. The separate existing secure preflight prompt remains unchanged. A child error or interrupted run is not permission to repeat a request.
 
-## Current status and next steps
+## Historical preparation status and subsequent result
 
-The continuity checks and local build-evidence treatment were changed offline for the owner's explicitly single-user, local non-production scope. No daemon was restarted, no credentials were read for a capture, and no vendor request was made. R1 remains **OPEN**, and W-17 remains **`NOT_VENDOR_QUALIFIED`**; a test of the tooling is not an R1 observation. R2-V, R2-I and broader C10 remain separate.
+The continuity checks and local build-evidence treatment were initially changed offline for the owner's single-user, local non-production scope. A subsequent separately executed R1 pair **passed** for INFY/NSE daily 25–27 November 2026 and the owner accepted that bounded evidence. No repeat is needed for that scope; see the completion reconciliation above. The original offline preparation made no vendor request, and tooling tests alone were not an R1 observation.
 
-Next, prepare the exact INFY window, calendar and capture prerequisites and obtain the owner's separate authorization for any future observations. A successful R1 pair alone neither establishes complete C10 reconciliation nor qualifies the vendor.
+R2-V, R2-I and broader C10 are separate questions, subject to their own bounded acceptances and limitations. The R1 pass alone neither establishes complete C10 reconciliation nor qualifies the provider; W-17 remains **`NOT_VENDOR_QUALIFIED`** for broader claims.

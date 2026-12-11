@@ -1,5 +1,7 @@
 # DHAN W-17 / E4 — Qualification Governance Reconciliation: Principal Acceptance and Effective Record
 
+> **Later personal-use status (11 December):** R1, the Thyrocare R2-V observation and the INFY C10 comparison have been completed and accepted for their bounded local scopes. Live `RISK_TIME` is the sole outstanding check within that personal scope. See the [current status](DHAN-W17-PERSONAL-EVIDENCE-STATUS-2026-12-11.md). The 7 December matrix and eight decisions below are preserved as the historical record, not a current statement that those accepted scoped checks remain unmeasured.
+
 **Recorded / effective:** 2026-12-07 (UTC)
 **Status:** **ACCEPTED — EFFECTIVE**
 **Authority:** Sole Principal / Product Owner / Program Authority — @ramkivs

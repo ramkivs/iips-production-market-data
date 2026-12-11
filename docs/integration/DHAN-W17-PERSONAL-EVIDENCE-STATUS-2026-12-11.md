@@ -1,0 +1,20 @@
+# Personal-use Dhan evidence status — 11 December 2026
+
+**Current scope:** the owner's single-user, local, non-production application and the bounded observations identified below. The owner directed that the completed checks not be listed as outstanding and that the only outstanding check in this personal scope be the live `RISK_TIME` observation. This is a current-status reconciliation, not a change to the underlying historical results.
+
+| Check | Current personal-scope disposition | Evidence and limits |
+|---|---|---|
+| R1 — historical repeat-read | **COMPLETE / PASS** | INFY / NSE_EQ, daily, 25–27 November 2026. Two uncached reads of the same window produced independently checked capture/content digests and the second reported `UNCHANGED`. [Review](../../evidence/dhan-w17-e4/R1-C10-R2-OFFLINE-REVIEW-2026-12-08.md); [owner acceptance](../../evidence/dhan-w17-e4/INFY-LOCAL-QUALIFICATION-OWNER-ACCEPTANCE.md). No repeat is needed for that scope. |
+| R2-V — historical adjustment | **COMPLETE / LOCALLY ACCEPTED** | The owner accepted the Thyrocare/NSE short-window bonus-like observation for personal non-production use. The original strict comparison and its small rounding-tolerance discrepancy remain unchanged; vendor-wide mechanism and rounding are not established. [Reconciliation](../../evidence/dhan-w17-e4/r2v-thyrocare-short-local-ae43a5f1f421425297d89b876c78e1b6/RECONCILIATION.md). No repeat is needed for the accepted scope. |
+| C10 — daily record comparison | **COMPLETE / LOCALLY ACCEPTED** | All OHLCV fields for every INFY/NSE daily record for 25–27 November 2026 matched the retained NSE rows. The owner accepted the comparison, source-provenance and identity limitations for local use. The owner confirmed NSE origin and subsequently reported systematic download for the non-production ten-year historical engine, with D114 involvement believed but not independently established for these particular November files. [Owner acceptance](../../evidence/dhan-w17-e4/INFY-LOCAL-QUALIFICATION-OWNER-ACCEPTANCE.md); [review](../../evidence/dhan-w17-e4/R1-C10-R2-OFFLINE-REVIEW-2026-12-08.md). No repeat is needed for the accepted scope. |
+| Live `RISK_TIME` | **OUTSTANDING — runtime observation not yet demonstrated** | The 11 December post-close freshness reads reported cache misses; the attempt was inconclusive, not a pass or failure. Synthetic tests are separate. A retained pre-close observation and a post-close read on the same scope are needed to observe this behavior at runtime. |
+
+## Scope boundaries and historical records
+
+The owner also accepted the six-holding quote sample for a narrow personal-use purpose. Its results are bounded operator-reported observations, not evidence that every future quote or portfolio holding will be correct. Do not infer provider-wide live qualification from this record. The application qualification label and freshness/suppression rules are unchanged.
+
+INFY dividend-specific adjustment (R2-I), long-horizon adjusted returns, other instruments, windows, routes, and any provider-wide or stricter historical qualification are **outside this personal acceptance**, not additional pending tasks within it and not claimed as passed. They would require separate evidence and a decision if later brought into scope. The original stricter C10 criteria and pre-frozen R2-V comparator have not been retroactively passed. Published `NOT_VENDOR_QUALIFIED` status remains unchanged for broader claims.
+
+The earlier 7 December governance decision and machine-readable twin are preserved as historical records. Their then-open R1/R2-V/C10 statuses are superseded for the specific accepted scopes above; they do not make those checks pending again. `RISK_TIME` is the sole outstanding check **within this stated personal-use scope**, not a declaration that all other software risks, dependencies or untested behaviors are resolved.
+
+No new vendor request, service restart, configuration change, code change, or automatic runtime qualification follows from this record.
