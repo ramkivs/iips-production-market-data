@@ -116,13 +116,27 @@ export function validateDhanHistoricalRequest(
 
   const fromMs = Date.parse(`${request.fromDate}T00:00:00.000Z`);
   const toMs = Date.parse(`${request.toDate}T00:00:00.000Z`);
-  if (Number.isNaN(fromMs) || Number.isNaN(toMs)) {
-    return dhanFailure('INVALID_DATE_RANGE', 'fromDate/toDate are not parseable calendar dates', {
+  // Date.parse normalizes some impossible dates (for example February 30) rather
+  // than rejecting them. Round-trip both UTC calendar dates before calculating a
+  // window or constructing the vendor's exclusive daily end.
+  if (
+    Number.isNaN(fromMs) || Number.isNaN(toMs) ||
+    new Date(fromMs).toISOString().slice(0, 10) !== request.fromDate ||
+    new Date(toMs).toISOString().slice(0, 10) !== request.toDate
+  ) {
+    return dhanFailure('INVALID_DATE_RANGE', 'fromDate/toDate must be valid calendar dates', {
       field: 'fromDate/toDate',
     });
   }
   if (fromMs > toMs) {
     return dhanFailure('INVALID_DATE_RANGE', 'fromDate must not be after toDate', { field: 'fromDate' });
+  }
+  // The daily vendor request sends the following UTC date as its exclusive end.
+  // The day after 9999-12-31 no longer fits the YYYY-MM-DD wire format.
+  if (request.toDate === '9999-12-31') {
+    return dhanFailure('INVALID_DATE_RANGE', 'toDate cannot be converted to a four-digit exclusive end date', {
+      field: 'toDate',
+    });
   }
 
   const spanDays = Math.round((toMs - fromMs) / 86400000) + 1;
