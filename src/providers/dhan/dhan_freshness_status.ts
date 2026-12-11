@@ -25,6 +25,8 @@ export interface FreshnessStatus {
   readonly basis?: 'SESSION_TIME' | 'RISK_TIME' | 'COMPLETED_TRADING_DAYS';
   readonly sessionState?: 'OPEN' | 'CLOSED';
   readonly calendarVersion?: string;
+  /** W-33 canonical SHA-256 of the loaded calendar contract, when reported. */
+  readonly calendarDigest?: string;
   readonly completedTradingDays?: number;
   readonly quotePolicyMode?: 'DISABLED' | 'BOUNDED_RISK_CONFIGURED';
   /** Version of the optional quote-policy extension; absence is not proof of disabled policy. */
@@ -350,6 +352,13 @@ export function validateDhanFreshnessStatus(raw: unknown): FreshnessStatus | nul
     calendarVersion = raw.calendarVersion;
   }
 
+  let calendarDigest: string | undefined;
+  if (raw.calendarDigest !== undefined) {
+    if (typeof raw.calendarDigest !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(raw.calendarDigest) ||
+        raw.calendarMode !== 'SESSION_CALENDAR_CONFIGURED' || calendarVersion === undefined) return null;
+    calendarDigest = raw.calendarDigest;
+  }
+
   let completedTradingDays: number | undefined;
   if (raw.completedTradingDays !== undefined) {
     if (
@@ -458,6 +467,7 @@ export function validateDhanFreshnessStatus(raw: unknown): FreshnessStatus | nul
     ...(basis !== undefined ? { basis } : {}),
     ...(sessionState !== undefined ? { sessionState } : {}),
     ...(calendarVersion !== undefined ? { calendarVersion } : {}),
+    ...(calendarDigest !== undefined ? { calendarDigest } : {}),
     ...(completedTradingDays !== undefined ? { completedTradingDays } : {}),
     ...(calendarIssue !== undefined ? { calendarIssue } : {}),
     ...(quotePolicyMode !== undefined ? { quotePolicyMode } : {}),
