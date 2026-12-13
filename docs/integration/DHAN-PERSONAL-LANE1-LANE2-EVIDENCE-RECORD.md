@@ -38,11 +38,17 @@ The owner approved inclusion of the aggregate **65/65** historical mapping resul
 - **M5/M6 and consumer work:** W-29 quote boundary, W-30/W-31 consumers, W-32, W-33 and W-35 revision binding have implementation and targeted offline test evidence; an earlier isolated consumer selection passed 60 tests. W-34 full report integration was deferred. This is not a claim of full runtime or vendor qualification.
 - **W-17:** previously accepted personal observations remain limited to their stated viewing/comparison or historical purposes, not authorization to reuse them for valuation or claim provider-wide qualification. The RISK_TIME freshness-clock observation remained outstanding in that personal scope. No repeat of accepted samples is required.
 
+## W-23 local saved-state observation
+
+- The owner ran a read-only local diagnostics check against the running daemon and reported `enabled: false`, `restoreStatus: DISABLED`, zero quote entries restored, zero unavailable quote entries dropped, zero refresh entries restored, and `observedStateRestored: false`. The check reported no vendor request or restart. The owner-host output was supplied in conversation; this review did not independently access the host.
+- This means retained market-data state was disabled for that daemon start; no market-data cache, freshness or observed provider state was restored by W-23. It does **not** say the stored portfolio was deleted, that prices are zero, or that saving/restoration failed when enabled. A complete enabled save-and-restart test has not been established.
+- In an isolated IPD snapshot, 37 synthetic W-23 persistence and W-09 diagnostics tests passed, including a test that the diagnostics read makes no vendor call. The Windows PowerShell check itself received a static syntax check here, but was not executed on a Windows host by the reviewer. Enabling persistence is a separate personal-use choice and would require its own configuration and appropriate checks; no new quote is needed merely to inspect the present state.
+
 ## Outstanding / optional Windows work
 
 | Area | Evidence already available | What remains or is optional |
 | --- | --- | --- |
-| W-23 retained state | Owner reports a successful managed stop/start. Synthetic persistence tests exist. | The restart alone does not establish restoration of retained cache, freshness and observed state. A safe local diagnostic check can be prepared; do not assume an empty or disabled store is a failure. |
+| W-23 retained state | Owner reports a successful managed stop/start, followed by local diagnostics reporting persistence DISABLED and no state restored. Synthetic persistence and diagnostics tests passed. | Disabled persistence is not a failed restore or portfolio loss. Decide whether retaining market-data state across restart is useful; an enabled save/restart test remains unverified. |
 | W-28 | Historical 65/65 comparison and matching current disk-file hash/startup count above. | Exact authenticated runtime-registry equivalence has not been established. Additional work is conditional on the owner's needs, not an instruction to repeat the completed comparison. |
 | W-30 | Idle screen, merged UI corrections, and focused offline test evidence. | Decide whether an on-screen estimate meets the owner's requirements; do not equate it with a saved W-33 assessment or initiate quotes without the owner's choice. |
 | W-33 | Source/build evidence above; safeguards implemented for the separate assessment path. | Establish applicable loaded calendar configuration and runtime prerequisites before treating that assessment as ready. |
