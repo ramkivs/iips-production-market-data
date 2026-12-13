@@ -1,0 +1,28 @@
+# W-33 year-end calendar: offline personal-use review
+
+## Scope and conclusion
+
+This review examines the public `.8` calendar proposal and its interaction with W-33. It does not activate a calendar, modify or restart a service, request a quote, contact a vendor, or verify exchange notices. The owner makes the personal-use decision; this record does not impose a separate reviewer or formal production acceptance.
+
+**Conclusion:** `.8` is a useful year-end draft, not evidence that its dates or session details are currently correct. Do not activate it as-is solely because it parses or has complete-looking rows. Before relying on it, check the relevant exchange notices and the intended session scope, consider the material limitations below, and choose how to maintain and configure the selected snapshot. Confirm the relevant runtime prerequisites separately. A matching fingerprint shows content agreement, not source accuracy or price eligibility.
+
+## What exists
+
+- Base: `calendars/ipd-equity-2026.v2026-12-03.7.json`. Its stated continuous coverage ends on 2026-12-04 for NSE and 2026-11-19 for BSE. Isolated later holiday rows do not extend continuous coverage.
+- Draft: `evidence/dhan-w17-e4/calendar-proposal-2026-12-07/proposed-equity-calendar.json`. Its version is `2026-12-07.8-PROPOSAL-NOT-ACTIVATED`. It preserves the 111 base day objects and adds 66, with one explicit row per exchange per day from 2026-11-01 through 2026-12-31. No 2027 coverage is supplied. Read the adjacent README for the detailed source register and caveats.
+- Draft raw-file SHA-256: `9f2b20704a5f6f67c9f5eb4ffd028c68a6d04e67a23a41e5ccb940c07004ccf7`; base raw-file SHA-256: `f8e214e48a39d5ddb366b16bacab3bb0f81ab57e67ea287b19ce846e443abb56`. Using the clean IPD cb71 parser and digest implementation on these repository files produced canonical contract digests `sha256:c92fe77377be4cfb36b0f6ffcc318180d1ecd10ab0c9516b4d7c7330c2154650` and `sha256:9f30203a11e6207101606eb046565b6ac9c1f6c34691d2af98808caea9d6d150` respectively. These are calculated from repository files, **not** running-process attestations, and differ in purpose from the raw-file hashes.
+
+## Important limitations
+
+1. **Schedules are not observed trades.** The draft's source-review cutoff is 2026-12-07. The README says future weekdays are scheduled by model, ordinary weekends are assumed closed except evidenced exceptions, the BSE notice review was not exhaustive, and later exchange notices or exceptional sessions could change the result. Cited source bytes were not saved or hashed for the new draft. This review did not independently retrieve or verify them.
+2. **A market session is not security-specific trading.** The model covers possible exchange-wide trading, including closing-auction matching and post-close periods, not an assurance that a particular security can trade or that a retained price is a trade or official close. The modeled 15:38 auction start is an earliest possible matching time, not proof matching occurred. Special openings, security halts, eligibility and other exceptions are not all representable.
+3. **The freshness clock is not always elapsed clock time.** Excluding a break can pause IPD's session-time age. A synthetic test on the proposal shows a 15:29-to-15:51 interval counted as 9 session minutes although 22 minutes elapsed. This behavior can matter to IPD consumers and is not automatically conservative. It does not mean W-33 accepts that example: W-33 separately requires matching, open session evidence, applies a 15-minute elapsed-age ceiling (and any stricter provider limit), and rejects inconsistent freshness-age evidence. Other consumers must not be assumed to have those W-33 guards.
+4. **A draft label is not a technical lock.** The parser checks structural properties but does not enforce proposal status or source evidence. If explicitly configured, the draft can be accepted as a calendar. Therefore do not infer that an unreviewed file is blocked merely by its name or metadata.
+5. **Coverage and digest are bounded.** Missing or unknown intervening calendar days fail closed in the tested evaluator. The current draft has no 2027 rows. The W-33 calendar digest compares the loaded IPD snapshot with IRR's separately read snapshot; equal digests do not prove correct dates, loaded process identity, complete action coverage, or a good quote.
+6. **Other W-33 protections remain applicable.** The saved-assessment path already checks identity/venue, freshness and temporal ordering, session boundaries, and applicable corporate-action evidence; stale or unavailable quotes and relevant unadjusted prices are withheld. This calendar review does not replace those protections or prove actual runtime readiness. The daily portfolio view is a separate path.
+
+## Offline verification
+
+Against an isolated clean IPD `cb71d5b5f629aecbe51988bb61e013827e02abea` snapshot, the draft generator's `--check` passed and **42/42** focused synthetic calendar/base-regression tests passed under Node 24. Against IRR `bef0f27f60d17815b6166599e3a6d4fedf16ebfc`, **17/17** W-33 quote-valuation policy tests passed with synthetic inputs. The tests include digest mismatch, age, session-boundary, identity and corporate-action refusals. They are not a full suite, exchange-source verification, Windows deployment test, live quote or proof of a current market session.
+
+Potential follow-up is an owner-directed review of relevant exchange notices and a decision on session scope before preparing a versioned calendar; any narrower session model also needs regression tests because changing sessions affects the session-time clock. Any eventual configuration or restart is a separate action. No new live vendor request is authorized by this review.
