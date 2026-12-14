@@ -167,6 +167,63 @@ describe('DHAN-D3A normalization regression (synthetic)', () => {
     assert.ok(!wrongSegment.ok);
   });
 
+  it('W20-01: absent instrument records vendor-returned keys on failure.field only (message/code unchanged)', () => {
+    const quote = validQuote();
+    const dtoOf = (block: Record<string, DhanQuoteDto>) => ({ status: 'success', data: { NSE_EQ: block } });
+    const returnedKeysOf = (field: string | undefined): string[] => {
+      assert.ok(field, 'failure.field must be present');
+      const marker = 'returnedKeys=';
+      const idx = field.indexOf(marker);
+      assert.ok(idx >= 0, `field must carry returnedKeys: ${field}`);
+      const raw = field.slice(idx + marker.length);
+      return raw === '' ? [] : raw.split(',');
+    };
+
+    // Handoff case: requested id absent, one other key returned.
+    const missing = selectDhanQuote(dtoOf({ '1234': quote }), 'NSE_EQ', '14667');
+    assert.ok(!missing.ok);
+    assert.strictEqual(missing.failure.code, 'INSTRUMENT_NOT_IN_RESPONSE');
+    // Message is byte-identical to the pre-diagnostic text (it is browser-visible downstream).
+    assert.strictEqual(
+      missing.failure.message,
+      'Dhan response contains no quote for the requested instrument in segment NSE_EQ'
+    );
+    assert.ok(missing.failure.field?.endsWith('returnedKeys=1234'), missing.failure.field);
+    // The requested id itself must not be listed among the returned keys
+    // (the `data.NSE_EQ.14667` prefix names the requested instrument, as before).
+    assert.deepStrictEqual(returnedKeysOf(missing.failure.field), ['1234']);
+    assert.ok(!returnedKeysOf(missing.failure.field).includes('14667'));
+    assert.ok(!missing.failure.message.includes('1234'), 'returned keys must never reach message');
+
+    // Bounded: numeric-only, at most 64 keys, each at most 20 chars.
+    const cappedBlock: Record<string, DhanQuoteDto> = { 'not-numeric': quote };
+    for (let i = 0; i < 70; i++) cappedBlock[String(2000 + i)] = quote;
+    const capped = selectDhanQuote(dtoOf(cappedBlock), 'NSE_EQ', '14667');
+    assert.ok(!capped.ok);
+    const cappedKeys = returnedKeysOf(capped.failure.field);
+    assert.strictEqual(cappedKeys.length, 64);
+    assert.ok(cappedKeys.every((k) => /^[0-9]+$/.test(k) && k.length <= 20), cappedKeys.join(','));
+
+    const filtered = selectDhanQuote(dtoOf({ '1234': quote, 'not-numeric': quote, '12,34': quote }), 'NSE_EQ', '14667');
+    assert.ok(!filtered.ok);
+    assert.deepStrictEqual(returnedKeysOf(filtered.failure.field), ['1234']);
+    const empty = selectDhanQuote(dtoOf({ 'not-numeric': quote }), 'NSE_EQ', '14667');
+    assert.ok(!empty.ok);
+    assert.deepStrictEqual(returnedKeysOf(empty.failure.field), []);
+
+    const longKey = '9'.repeat(25);
+    const truncated = selectDhanQuote(dtoOf({ '1234': quote, [longKey]: quote }), 'NSE_EQ', '14667');
+    assert.ok(!truncated.ok);
+    assert.deepStrictEqual(returnedKeysOf(truncated.failure.field), ['1234', '9'.repeat(20)]);
+
+    // Missing-segment branch is unchanged: no keys exist to report.
+    const noBlock = selectDhanQuote(dtoOf({ '1234': quote }), 'BSE_EQ', '1234');
+    assert.ok(!noBlock.ok);
+    assert.strictEqual(noBlock.failure.code, 'INSTRUMENT_NOT_IN_RESPONSE');
+    assert.strictEqual(noBlock.failure.message, 'Dhan response contains no block for segment BSE_EQ');
+    assert.strictEqual(noBlock.failure.field, 'data.BSE_EQ');
+  });
+
   it('D3A-08: stale quote inside the AD-12 concession band is emitted with STALE quality', () => {
     // 20 min old vs 15 min nominal threshold -> STALE, not suppressed.
     const result = normalize(validQuote({ last_trade_time: '25/09/2026 15:10:00' }));
