@@ -1,0 +1,12 @@
+--- a/frontend/server/investment/cli/generate-investment-artifacts.ts
++++ b/frontend/server/investment/cli/generate-investment-artifacts.ts
+@@ -548,6 +548,9 @@
+     if (args.quoteValuation) {
+       const context = await buildCompanyPriceContext(args.issuer, args.exchange, args.listingId, {
+         ...deps.priceContext,
++        // The CLI calls the builder directly, so forward its server-owned environment to W-29.
++        // An explicitly injected quote environment (including {}) or transport remains authoritative.
++        quoteDeps: { ...deps.priceContext?.quoteDeps, env: deps.priceContext?.quoteDeps?.env ?? env },
+         // Use the exact identity snapshot used by the resolver above; never re-resolve against a different file set.
+         loadSources: () => ({ available: true, sources }),
+         today: () => asOf,

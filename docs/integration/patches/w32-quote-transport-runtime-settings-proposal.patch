@@ -1,0 +1,95 @@
+--- a/frontend/server/investment/companyPriceContext.ts
++++ b/frontend/server/investment/companyPriceContext.ts
+@@ -421,0 +422,6 @@
++  // W-29 deliberately does not read ambient settings by itself. Supply the server's
++  // environment at this HTTP composition boundary, retaining explicit test overrides.
++  const requestDeps: CompanyPriceContextDependencies = {
++    ...deps,
++    quoteDeps: { ...deps.quoteDeps, env: deps.quoteDeps?.env ?? process.env },
++  };
+@@ -423 +429 @@
+-    const body = await buildCompanyPriceContext(route.issuerId, '__INVALID_VENUE__', null, deps);
++    const body = await buildCompanyPriceContext(route.issuerId, '__INVALID_VENUE__', null, requestDeps);
+@@ -427 +433 @@
+-  const body = await buildCompanyPriceContext(route.issuerId, route.exchange, route.listingId, deps);
++  const body = await buildCompanyPriceContext(route.issuerId, route.exchange, route.listingId, requestDeps);
+--- a/frontend/server/investment/companyPriceContext.test.ts
++++ b/frontend/server/investment/companyPriceContext.test.ts
+@@ -5 +5 @@
+-import { afterEach, describe, expect, it } from 'vitest';
++import { afterEach, describe, expect, it, vi } from 'vitest';
+@@ -162,0 +163 @@
++  vi.unstubAllEnvs();
+@@ -176,0 +178,72 @@
++  it('uses the handler server environment for the quote boundary without disclosing credentials', async () => {
++    const observations: { path: string; body: unknown }[] = [];
++    vi.stubEnv('IIPS_MARKET_DATA_BASE_URL', 'http://127.0.0.1:8791');
++    vi.stubEnv('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'synthetic-server-only-token');
++    const call = await serve({
++      loadSources: () => ({ available: true, sources: identitySources([NSE_LISTING]) }),
++      quoteDeps: { fetchImpl: quoteDeps('CURRENT', observations).fetchImpl },
++      qualifyIpd: async (isin, exchange) => syntheticIpdQualify(isin, exchange),
++      resolveIpdIdentity: async (companyId, exchange, securityId) => syntheticIpdResolve(companyId, exchange, securityId),
++      today: () => '2026-12-11',
++    });
++    const result = await call(`/api/investment/company/${encodeURIComponent(ISSUER_ID)}/price-context`);
++    expect(result.body.identityState).toBe('RESOLVED');
++    expect(result.body.quote.outcome).toBe('CURRENT');
++    expect(result.body.quoteCoverage).toMatchObject({ requestedCount: 1, displayedPriceCount: 1 });
++    expect(observations.filter((o) => o.path.endsWith('/quotes'))).toHaveLength(1);
++    expect(observations.filter((o) => o.path.endsWith('/freshness'))).toHaveLength(1);
++    expect(JSON.stringify(result.body)).not.toContain('synthetic-server-only-token');
++  });
++
++  it('respects an explicitly empty environment and never attempts a quote', async () => {
++    const observations: { path: string; body: unknown }[] = [];
++    vi.stubEnv('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'synthetic-ambient-token');
++    const call = await serve({
++      loadSources: () => ({ available: true, sources: identitySources([NSE_LISTING]) }),
++      quoteDeps: { env: {}, fetchImpl: quoteDeps('CURRENT', observations).fetchImpl },
++      qualifyIpd: async (isin, exchange) => syntheticIpdQualify(isin, exchange),
++      resolveIpdIdentity: async (companyId, exchange, securityId) => syntheticIpdResolve(companyId, exchange, securityId),
++      today: () => '2026-12-11',
++    });
++    const result = await call(`/api/investment/company/${encodeURIComponent(ISSUER_ID)}/price-context`);
++    expect(result.body.quote.outcome).toBe('UNAVAILABLE');
++    expect(result.body.quote.unavailable).toMatchObject({ code: 'NOT_CONFIGURED', notAttempted: true });
++    expect(observations).toEqual([]);
++    expect(JSON.stringify(result.body)).not.toContain('synthetic-ambient-token');
++  });
++
++  it('does not dispatch when the handler environment has a malformed transport token', async () => {
++    const observations: { path: string; body: unknown }[] = [];
++    vi.stubEnv('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'synthetic invalid token');
++    const call = await serve({
++      loadSources: () => ({ available: true, sources: identitySources([NSE_LISTING]) }),
++      quoteDeps: { fetchImpl: quoteDeps('CURRENT', observations).fetchImpl },
++      qualifyIpd: async (isin, exchange) => syntheticIpdQualify(isin, exchange),
++      resolveIpdIdentity: async (companyId, exchange, securityId) => syntheticIpdResolve(companyId, exchange, securityId),
++      today: () => '2026-12-11',
++    });
++    const result = await call(`/api/investment/company/${encodeURIComponent(ISSUER_ID)}/price-context`);
++    expect(result.body.quote.unavailable).toMatchObject({ code: 'NOT_CONFIGURED', notAttempted: true });
++    expect(observations).toEqual([]);
++    expect(JSON.stringify(result.body)).not.toContain('synthetic invalid token');
++  });
++
++  it('does not dispatch on ambiguous or wrong-venue identity with server settings present', async () => {
++    const observations: { path: string; body: unknown }[] = [];
++    vi.stubEnv('IIPS_MARKET_DATA_TRANSPORT_TOKEN', 'synthetic-ambient-token');
++    const call = await serve({
++      loadSources: () => ({ available: true, sources: identitySources() }),
++      quoteDeps: { fetchImpl: quoteDeps('CURRENT', observations).fetchImpl },
++      qualifyIpd: async (isin, exchange) => syntheticIpdQualify(isin, exchange),
++      resolveIpdIdentity: async (companyId, exchange, securityId) => syntheticIpdResolve(companyId, exchange, securityId),
++      today: () => '2026-12-11',
++    });
++    const ambiguous = await call(`/api/investment/company/${encodeURIComponent(ISSUER_ID)}/price-context`);
++    expect(ambiguous.body.identityState).toBe('AMBIGUOUS');
++    expect(ambiguous.body.quote).toBeNull();
++    const invalid = await call(`/api/investment/company/${encodeURIComponent(ISSUER_ID)}/price-context?exchange=INVALID`);
++    expect(invalid.body.identityState).toBe('WRONG_VENUE');
++    expect(invalid.body.quote).toBeNull();
++    expect(observations).toEqual([]);
++  });
++
