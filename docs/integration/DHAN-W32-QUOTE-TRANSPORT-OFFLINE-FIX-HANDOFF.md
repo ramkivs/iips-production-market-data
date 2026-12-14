@@ -1,5 +1,7 @@
 # W-32 company price: quote-transport wiring — offline fix handoff
 
+> **Update:** [IRR #780](https://github.com/ramkivs/iips-review-recovered/pull/780) merged as `e86d9ddb445807a4f72d4dd5496ccccfb37fb41e` and supersedes the older candidate below. Do **not** apply the older candidate patch: unlike the merged implementation it can request quotes automatically on page visits. See [the merge review](DHAN-W32-PR780-MERGE-REVIEW.md) for the tested scope and a separate W-33 follow-up. Merging is not deployment.
+
 ## Outcome and scope
 
 An isolated review of IRR `8ded3d7109c74c08700edc2e767c2e9f9cc550b9` reproduces a W-32 quote-transport composition defect. The relevant four files have the same Git blob identities as the previously reviewed IRR `bef0f27f60d17815b6166599e3a6d4fedf16ebfc`. This is source and synthetic-test evidence, not independent attestation of any running Windows process.
