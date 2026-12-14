@@ -24,6 +24,10 @@ The proposed one-line behavior change passes the CLI's own environment to the qu
 
 Use a disposable IRR checkout at the stated merge and build/install its pinned dependencies. Apply the proposal patch there. Copy `patches/w33-cli-transport-proposal.review.test.ts` to `frontend/server/investment/cli/w33CliTransport.review.test.ts`; copy `patches/w33-combined.vitest.config.mjs` and `patches/w33-review-sqlite-shim.mjs` into `frontend/`. Run from `frontend/`: `vitest run --config w33-combined.vitest.config.mjs --pool=forks --maxWorkers=1 --minWorkers=1`; run `tsx --test ../iips-platform/tests/investment/w33QuoteValuation.test.ts` for the policy suite. Do not point these tests at real files, credentials, services or provider endpoints. The earlier unfixed-baseline probe is not part of the after-fix suite.
 
+## Company assessment page presentation
+
+A separately requested usability and visual-consistency brief, including the confirmed coverage-percentage display defect, is documented in [the company assessment presentation handoff](DHAN-IRR-COMPANY-ASSESSMENT-PRESENTATION-HANDOFF.md). It is separate from this CLI wiring fix and preserves the existing quote and identity safeguards.
+
 ## Still separate before a real valuation
 
 1. Decide whether and how to deliver the code change; it is not running on the owner's host. Review/retest the actual target version before application.
