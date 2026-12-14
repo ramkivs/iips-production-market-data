@@ -204,10 +204,18 @@ export function selectDhanQuote(
   }
   const quote = segmentBlock[securityId];
   if (!quote) {
+    // W20 diagnostic: retain bounded vendor-returned keys for internal investigation.
+    // Keep them in field, not the browser-visible message; the existing field prefix
+    // still identifies the requested instrument.
+    const returnedKeys = Object.keys(segmentBlock)
+      .filter((k) => /^[0-9]+$/.test(k)) // Dhan security ids are numeric; drop anything else
+      .slice(0, 64) // bounded
+      .map((k) => k.slice(0, 20)) // bounded per key
+      .join(',');
     return dhanFailure(
       'INSTRUMENT_NOT_IN_RESPONSE',
       `Dhan response contains no quote for the requested instrument in segment ${segment}`,
-      { field: `data.${segment}.${securityId}` }
+      { field: `data.${segment}.${securityId} returnedKeys=${returnedKeys}` }
     );
   }
   return dhanOk(quote);
