@@ -1,3 +1,4 @@
+import { isDhanCancelled, setDhanCancellationCheck } from './dhan_operation_cancellation.js';
 import { parseTradingCalendar, type TradingCalendar, type EquityExchange } from '../../quality/trading_calendar.js';
 /**
  * Institutional Investment Platform System (IIPS)
@@ -19,7 +20,7 @@ import { CanonicalEnvelope } from '../../contracts/envelope.js';
 import { MarketQuotePayload } from '../../contracts/d01_quotes.js';
 import { isBoundQuoteRiskPolicy, type QuoteRiskPolicy } from '../../quality/quote_risk_policy.js';
 import { evaluateFreshness, type FreshnessThresholds } from '../../quality/freshness_evaluator.js';
-import { DhanResult, DhanFailureCode } from './dhan_failures.js';
+import { DhanResult, DhanFailureCode, dhanFailure } from './dhan_failures.js';
 import { DhanHistoricalNormalizationResult } from './dhan_historical_adapter.js';
 import type { DhanHistoricalProvenance } from './dhan_historical_provenance.js';
 import { DhanExchangeSegment } from './dhan_dto.js';
@@ -321,17 +322,25 @@ export class DhanConcurrencyLimiter {
     if (!Number.isInteger(maxInFlight) || maxInFlight <= 0) throw new Error('maxInFlight must be a positive integer');
   }
 
-  public async acquire(): Promise<boolean> {
+  public async acquire(signal?: AbortSignal): Promise<boolean> {
+    if (isDhanCancelled(signal)) return false;
     if (this.inFlight < this.maxInFlight) {
       this.inFlight++;
       return true;
     }
     if (this.waiters.length >= this.maxQueue) return false; // controlled rejection, no unbounded queue
     return new Promise<boolean>((resolvePromise) => {
-      this.waiters.push(() => {
+      const abort = () => {
+        const index = this.waiters.indexOf(grant);
+        if (index !== -1) { this.waiters.splice(index, 1); resolvePromise(false); }
+      };
+      const grant = () => {
+        signal?.removeEventListener('abort', abort);
         this.inFlight++;
         resolvePromise(true);
-      });
+      };
+      this.waiters.push(grant);
+      signal?.addEventListener('abort', abort, { once: true });
     });
   }
 
@@ -348,27 +357,72 @@ export class DhanConcurrencyLimiter {
 
 // ── Duplicate-request coalescing ─────────────────────────────────────────────
 
-/**
- * Coalesces concurrent identical requests into one shared execution.
- * Different keys never share. A caller cannot cancel the shared request
- * for others: the shared promise always runs to completion.
- */
+/** Opaque provenance is owned by a shared-work generation, not a caller's lifetime. */
+export interface DhanCoalescedWorkIdentity {
+  readonly workId: string;
+  readonly producerActionId: string;
+}
+
+/** Shared work is cancelled only when its final interested caller leaves. */
 export class DhanRequestCoalescer {
-  private readonly inFlight = new Map<string, Promise<unknown>>();
+  private readonly inFlight = new Map<string, {
+    controller: AbortController; promise: Promise<unknown>; interested: Set<{ signal?: AbortSignal }>; settled: boolean;
+    identity?: DhanCoalescedWorkIdentity;
+  }>();
 
-  public run<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const existing = this.inFlight.get(key);
-    if (existing) return existing as Promise<T>;
-    const promise = fn().finally(() => {
-      this.inFlight.delete(key);
+  public run<T>(key: string, fn: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal,
+    work?: { identity: DhanCoalescedWorkIdentity; onJoin: (identity: DhanCoalescedWorkIdentity | undefined, producer: boolean) => void }): Promise<T> {
+    if (isDhanCancelled(signal)) return Promise.reject(new Error('QUOTE_OPERATION_CANCELLED'));
+    let entry = this.inFlight.get(key);
+    const producer = !entry;
+    if (!entry) {
+      const controller = new AbortController();
+      const created = { controller, interested: new Set<{ signal?: AbortSignal }>(), settled: false,
+        promise: undefined as unknown as Promise<unknown>, identity: work?.identity };
+      setDhanCancellationCheck(controller.signal, () => {
+        const cancelled = ![...created.interested].some(caller => !isDhanCancelled(caller.signal));
+        if (cancelled && !controller.signal.aborted) controller.abort();
+        return cancelled;
+      });
+      entry = created;
+      this.inFlight.set(key, created);
+      created.promise = Promise.resolve().then(() => fn(controller.signal)).finally(() => {
+        created.settled = true;
+        if (this.inFlight.get(key) === created) this.inFlight.delete(key);
+      });
+    }
+    const current = entry;
+    try { work?.onJoin(current.identity, producer); }
+    catch (error) {
+      if (producer) {
+        if (this.inFlight.get(key) === current) this.inFlight.delete(key);
+        current.controller.abort();
+        void current.promise.catch(() => {});
+      }
+      return Promise.reject(error);
+    }
+    const caller = { signal };
+    current.interested.add(caller);
+    return new Promise<T>((resolve, reject) => {
+      let done = false;
+      const finish = () => {
+        if (done) return false;
+        done = true;
+        signal?.removeEventListener('abort', abort);
+        current.interested.delete(caller);
+        if (!current.settled && current.interested.size === 0) {
+          if (this.inFlight.get(key) === current) this.inFlight.delete(key);
+          current.controller.abort();
+        }
+        return true;
+      };
+      const abort = () => { if (finish()) reject(new Error('QUOTE_OPERATION_CANCELLED')); };
+      signal?.addEventListener('abort', abort, { once: true });
+      current.promise.then(value => { if (finish()) resolve(value as T); }, error => { if (finish()) reject(error); });
     });
-    this.inFlight.set(key, promise);
-    return promise;
   }
 
-  public get pendingCount(): number {
-    return this.inFlight.size;
-  }
+  public get pendingCount(): number { return this.inFlight.size; }
 }
 
 // ── Retry policy (bounded; permanent failures never retried) ─────────────────
@@ -388,6 +442,7 @@ export interface RetryOptions {
   baseDelayMs?: number; // default 100
   sleep?: (ms: number) => Promise<void>;
   rng?: () => number; // jitter source, default Math.random
+  signal?: AbortSignal;
 }
 
 export async function withBoundedRetry<T>(
@@ -399,14 +454,42 @@ export async function withBoundedRetry<T>(
   const sleep = options.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const rng = options.rng ?? Math.random;
 
+  const signal = options.signal;
+  const cancelled = () => dhanFailure('TIMEOUT', 'Quote operation cancelled');
+  const run = async (): Promise<DhanResult<T>> => {
+    if (isDhanCancelled(signal)) return cancelled();
+    if (!signal) return fn();
+    let abort: (() => void) | undefined;
+    const cancellation = new Promise<DhanResult<T>>(resolve => {
+      abort = () => resolve(cancelled());
+      signal.addEventListener('abort', abort, { once: true });
+    });
+    try { return await Promise.race([fn(), cancellation]); }
+    finally { if (abort) signal.removeEventListener('abort', abort); }
+  };
   let attempt = 0;
-  let result = await fn();
-  while (!result.ok && attempt < maxAttempts - 1 && isTransientFailure(result.failure.code, result.failure.httpStatus)) {
+  let result = await run();
+  // An upstream 429 is an explicit stop, even though rate limiting may be transient.
+  // There is no established reset time; never conceal it behind automatic retries.
+  while (!isDhanCancelled(signal) && !result.ok && result.failure.httpStatus !== 429 && attempt < maxAttempts - 1 && isTransientFailure(result.failure.code, result.failure.httpStatus)) {
     attempt++;
     const backoff = baseDelayMs * 2 ** (attempt - 1);
     const jitter = rng() * backoff * 0.5;
-    await sleep(backoff + jitter);
-    result = await fn();
+    if (signal) {
+      let abort: (() => void) | undefined;
+      const cancellation = new Promise<void>(resolve => {
+        abort = () => resolve();
+        signal.addEventListener('abort', abort, { once: true });
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const delay = options.sleep ? sleep(backoff + jitter) : new Promise<void>(resolve => { timer = setTimeout(resolve, backoff + jitter); });
+      try { await Promise.race([delay, cancellation]); }
+      finally {
+        if (timer) clearTimeout(timer);
+        if (abort) signal.removeEventListener('abort', abort);
+      }
+    } else await sleep(backoff + jitter);
+    result = await run();
   }
   return result;
 }
@@ -431,7 +514,7 @@ export interface DhanRefreshOrchestratorOptions {
   concurrency: DhanConcurrencyLimiter;
   coalescer: DhanRequestCoalescer;
   /** Provider fetch, already instrument-resolved; returns canonical envelope or deterministic failure. */
-  fetchQuote: (scope: DhanSecurityScope) => Promise<DhanResult<CanonicalEnvelope<MarketQuotePayload>>>;
+  fetchQuote: (scope: DhanSecurityScope, signal?: AbortSignal) => Promise<DhanResult<CanonicalEnvelope<MarketQuotePayload>>>;
   now?: () => Date;
 }
 
@@ -460,7 +543,9 @@ export class DhanRefreshOrchestrator {
     this.now = options.now ?? (() => new Date());
   }
 
-  public async refresh(scopes: readonly DhanSecurityScope[]): Promise<RefreshOutcome[]> {
+  public async refresh(scopes: readonly DhanSecurityScope[], signal?: AbortSignal,
+    work?: { identity: DhanCoalescedWorkIdentity; onJoin: (identity: DhanCoalescedWorkIdentity | undefined, producer: boolean) => void;
+      onStore?: (identity: DhanCoalescedWorkIdentity, envelope: CanonicalEnvelope<MarketQuotePayload>) => void }): Promise<RefreshOutcome[]> {
     if (this.stopped) throw new Error('DhanRefreshOrchestrator: stopped');
     const nowIso = this.now().toISOString();
     const outcomes: RefreshOutcome[] = [];
@@ -475,22 +560,28 @@ export class DhanRefreshOrchestrator {
           outcomes.push({ status: 'SKIPPED_FRESH', scope, cacheState: 'CURRENT' });
           return;
         }
-        const outcome = await this.coalescer.run(key, async () => {
+        let outcome: RefreshOutcome;
+        try { outcome = await this.coalescer.run(key, async (workSignal) => {
+          if (isDhanCancelled(workSignal)) return { status: 'FAILURE', scope, code: 'TIMEOUT', priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
           if (!this.limiter.tryAcquire()) {
             return { status: 'FAILURE', scope, code: 'RATE_LIMITED' as DhanFailureCode, priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
           }
-          const acquired = await this.concurrency.acquire();
+          const acquired = await this.concurrency.acquire(workSignal);
           if (!acquired) {
-            return { status: 'FAILURE', scope, code: 'TRANSPORT_FAILURE' as DhanFailureCode, priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
+            return { status: 'FAILURE', scope, code: (isDhanCancelled(workSignal) ? 'TIMEOUT' : 'TRANSPORT_FAILURE') as DhanFailureCode, priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
           }
           try {
-            const result = await withBoundedRetry(() => this.fetchQuote(scope));
+            const result = await withBoundedRetry(() => this.fetchQuote(scope, workSignal), { signal: workSignal });
+            if (isDhanCancelled(workSignal)) return { status: 'FAILURE', scope, code: 'TIMEOUT', priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
             if (result.ok) {
               // A returned observation may be newer than the pre-fetch cache check.
               // Reclassify at the real post-fetch clock, not at request start.
               const classified = this.cache.classify(result.value, this.now().toISOString());
               if (classified.state === 'UNAVAILABLE') return { status: 'FAILURE', scope, code: 'STALE_DATA_SUPPRESSED', priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
               this.cache.set(key, result.value);
+              // Publish provenance in the same synchronous turn as cache insertion,
+              // before any coalesced or cache-hit caller can observe the entry.
+              work?.onStore?.(work.identity, result.value);
               return {
                 status: 'SUCCESS',
                 scope,
@@ -508,7 +599,9 @@ export class DhanRefreshOrchestrator {
           } finally {
             this.concurrency.release(); // timeout/cancellation/failure all release the slot
           }
-        });
+        }, signal, work); } catch {
+          outcome = { status: 'FAILURE', scope, code: signal?.aborted ? 'TIMEOUT' : 'TRANSPORT_FAILURE', priorPreserved: cached.state !== 'MISS' };
+        }
         outcomes.push(outcome);
       })
     );

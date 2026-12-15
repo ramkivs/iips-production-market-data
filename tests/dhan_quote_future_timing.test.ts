@@ -229,7 +229,7 @@ test('malformed payload remains rejected before any wait', async () => {
   finally { f.service.stop(); }
 });
 
-test('HTTP timeout does not create another provider call while shared work finishes', async () => {
+test('HTTP timeout abandons orphaned work; a later caller starts new work', async () => {
   let release!: () => void; let entered!: () => void;
   const gate = new Promise<void>(r => { release = r; });
   const started = new Promise<void>(r => { entered = r; });
@@ -247,7 +247,7 @@ test('HTTP timeout does not create another provider call while shared work finis
     assert.equal(res.status, 504); assert.equal(f.calls(), 1);
     release();
     const completed = await f.service.getQuote(request);
-    assert.equal(completed.ok, true); assert.equal(f.calls(), 1);
+    assert.equal(completed.ok, true); assert.equal(f.calls(), 2);
   } finally { release(); await new Promise<void>(resolve => server.close(() => resolve())); f.service.stop(); }
 });
 
