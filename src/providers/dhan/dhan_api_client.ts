@@ -93,6 +93,10 @@ export interface DhanHttpRequest {
   headers: Record<string, string>;
   body?: string;
   timeoutMs: number;
+  /** Cancels queued or in-flight egress when the client deadline expires. */
+  signal?: AbortSignal;
+  /** Internal send-boundary observation; never includes request data. */
+  onRequestStart?: () => void;
 }
 
 export interface DhanHttpResponse {
@@ -106,6 +110,7 @@ export interface DhanHttpResponse {
  * client to be exercised deterministically without network access or credentials.
  */
 export interface DhanHttpTransport {
+  readonly tracksRequestStart?: boolean;
   send(request: DhanHttpRequest): Promise<DhanHttpResponse>;
 }
 
@@ -653,20 +658,25 @@ export class DhanApiClient {
       };
 
       const startedAt = this.now();
+      let sendStartedAt = startedAt;
+      let dispatched = !this.transport.tracksRequestStart;
+      request.onRequestStart = () => {
+        dispatched = true;
+        sendStartedAt = this.now();
+        this.vendorRequestsTotal += 1;
+      };
       let response: DhanHttpResponse;
       try {
-        if (!(this.transport instanceof PreAccessNoNetworkTransport)) {
-          this.vendorRequestsTotal += 1;
-        }
-        response = await this.withTimeout(this.transport.send(request), this.config.timeoutMs);
+        if (dispatched && !(this.transport instanceof PreAccessNoNetworkTransport)) this.vendorRequestsTotal += 1;
+        response = await this.sendWithTimeout(request);
       } catch (err: unknown) {
         const finishedAt = this.now();
         const latencyMs = Math.max(0, finishedAt - startedAt);
         const at = new Date(finishedAt).toISOString();
-        // A transport failure still crossed the wire: the request was built and sent.
-        // Capture it so the absence of a response is provable rather than asserted.
-        this.captureHttpExchange(pathSuffix, request, options, {
-          startedAt,
+        // The real transport reports its actual send boundary. Do not create exchange
+        // evidence for a request rejected or cancelled while still in the queue.
+        if (dispatched) this.captureHttpExchange(pathSuffix, request, options, {
+          startedAt: sendStartedAt,
           finishedAt,
           response: null,
           error: err,
@@ -703,7 +713,7 @@ export class DhanApiClient {
       // IPD's interpretation of the response rather than the response itself, and a
       // non-JSON body (which parsing destroys) is often the most valuable evidence.
       this.captureHttpExchange(pathSuffix, request, options, {
-        startedAt,
+        startedAt: sendStartedAt,
         finishedAt,
         response,
         error: null,
@@ -1279,10 +1289,12 @@ export class DhanApiClient {
     };
 
     const startedAt = this.now();
+    let dispatched = !this.transport.tracksRequestStart;
+    request.onRequestStart = () => { dispatched = true; this.vendorRequestsTotal += 1; };
     let response: DhanHttpResponse;
     try {
-      this.vendorRequestsTotal += 1;
-      response = await this.withTimeout(this.transport.send(request), this.config.timeoutMs);
+      if (dispatched) this.vendorRequestsTotal += 1;
+      response = await this.sendWithTimeout(request);
     } catch (err: unknown) {
       const finishedAt = this.now();
       const latencyMs = Math.max(0, finishedAt - startedAt);
@@ -1306,11 +1318,11 @@ export class DhanApiClient {
         err instanceof DhanTransportTimeoutError ? 'TIMEOUT' : 'TRANSPORT_FAILURE';
       const observedState = this.stateRecorder.recordFailure({ category, at, latencyMs });
       return {
-        outcome: 'FAILED_TRANSPORT',
-        probeAttempted: true,
-        probeCount: 1,
+        outcome: dispatched ? 'FAILED_TRANSPORT' : 'NOT_ATTEMPTED_NOT_READY',
+        probeAttempted: dispatched,
+        probeCount: dispatched ? 1 : 0,
         failureCategory: category,
-        latencyMs,
+        latencyMs: dispatched ? latencyMs : null,
         checkedAt: at,
         observedState,
       };
@@ -1409,13 +1421,22 @@ export class DhanApiClient {
     return dhanFailure('HTTP_ERROR', `Dhan returned a non-success HTTP status (${status})`, { httpStatus: status });
   }
 
-  private withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  private sendWithTimeout(request: DhanHttpRequest): Promise<DhanHttpResponse> {
+    const controller = new AbortController();
+    const timeoutMs = request.timeoutMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new DhanTransportTimeoutError()), timeoutMs);
+      timer = setTimeout(() => { controller.abort(); reject(new DhanTransportTimeoutError()); }, timeoutMs);
     });
-    return Promise.race([promise, timeout]).finally(() => {
+    let operation: Promise<DhanHttpResponse>;
+    try {
+      operation = this.transport.send({ ...request, signal: controller.signal });
+    } catch (error) {
       if (timer) clearTimeout(timer);
-    }) as Promise<T>;
+      return Promise.reject(error);
+    }
+    return Promise.race([operation, timeout]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
   }
 }

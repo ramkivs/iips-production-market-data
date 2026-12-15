@@ -825,6 +825,7 @@ export async function startMarketDataDaemon(
       const persisted = service.persistRetainedState();
       lastPersistOutcome = persisted.outcome;
       service.stop();
+      if (providerTransport instanceof DhanServerHttpsTransport) providerTransport.close();
       if (!server.listening) {
         resolveShutdown();
         return;

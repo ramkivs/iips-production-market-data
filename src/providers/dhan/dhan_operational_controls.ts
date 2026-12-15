@@ -401,7 +401,9 @@ export async function withBoundedRetry<T>(
 
   let attempt = 0;
   let result = await fn();
-  while (!result.ok && attempt < maxAttempts - 1 && isTransientFailure(result.failure.code, result.failure.httpStatus)) {
+  // An upstream 429 is an explicit stop, even though rate limiting may be transient.
+  // There is no established reset time; never conceal it behind automatic retries.
+  while (!result.ok && result.failure.httpStatus !== 429 && attempt < maxAttempts - 1 && isTransientFailure(result.failure.code, result.failure.httpStatus)) {
     attempt++;
     const backoff = baseDelayMs * 2 ** (attempt - 1);
     const jitter = rng() * backoff * 0.5;
