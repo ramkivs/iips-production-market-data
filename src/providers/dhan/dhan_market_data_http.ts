@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks';
+import { setDhanCancellationCheck } from './dhan_operation_cancellation.js';
 /**
  * Institutional Investment Platform System (IIPS)
  * Dhan Market-Data HTTP Transport (DHAN-P5 / Stage 1) — server-to-server, authenticated
@@ -102,6 +104,7 @@ export const MARKET_DATA_ROUTES = {
 
 export const MARKET_DATA_MAX_REQUEST_BYTES = 16 * 1024;
 export const MARKET_DATA_REQUEST_TIMEOUT_MS = 10_000;
+const QUOTE_DEADLINE_HEADER = 'x-ipd-deadline-ms';
 
 export type MarketDataTransportFailureCode =
   | DhanFailureCode
@@ -735,14 +738,41 @@ export function createMarketDataHttpServer(options: MarketDataHttpOptions): Serv
         };
       }
 
-      // Bounded execution: a hung handler must not hold the connection forever.
-      const result = await Promise.race([
-        path === MARKET_DATA_ROUTES.quotes
-          ? service.getQuote(quoteRequest as QuoteRequest, traceCtx)
-          : service.getHistorical(parsed as HistoricalServiceRequest, traceCtx),
-        new Promise<'TIMEOUT'>((resolvePromise) => setTimeout(() => resolvePromise('TIMEOUT'), timeoutMs)),
-      ]);
+      // Each HTTP caller owns one interest in coalesced quote work. On disconnect or
+      // server deadline, release that interest; other callers keep their work alive.
+      const operation = new AbortController();
+      let operationTimeoutMs = timeoutMs;
+      if (path === MARKET_DATA_ROUTES.quotes && req.headers[QUOTE_DEADLINE_HEADER] !== undefined) {
+        const rawDeadline = req.headers[QUOTE_DEADLINE_HEADER];
+        if (typeof rawDeadline !== 'string' || !/^[0-9]{1,16}$/.test(rawDeadline) || !Number.isSafeInteger(Number(rawDeadline))) {
+          sendError(res, 400, 'MALFORMED_REQUEST', 'invalid quote deadline'); return;
+        }
+        operationTimeoutMs = Math.max(0, Math.min(timeoutMs, Number(rawDeadline) - Date.now()));
+      }
+      const deadline = performance.now() + operationTimeoutMs;
+      setDhanCancellationCheck(operation.signal, () => performance.now() >= deadline);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let onClose: (() => void) | undefined;
+      const finished = new Promise<'TIMEOUT' | 'DISCONNECTED'>(resolvePromise => {
+        onClose = () => { operation.abort(); resolvePromise('DISCONNECTED'); };
+        res.once('close', onClose);
+        if (res.destroyed) onClose();
+        timer = setTimeout(() => { operation.abort(); resolvePromise('TIMEOUT'); }, operationTimeoutMs);
+      });
+      let result: Awaited<ReturnType<typeof service.getQuote>> | Awaited<ReturnType<typeof service.getHistorical>> | 'TIMEOUT' | 'DISCONNECTED';
+      try {
+        result = await Promise.race([
+          path === MARKET_DATA_ROUTES.quotes
+            ? service.getQuote(quoteRequest as QuoteRequest, traceCtx, operation.signal)
+            : service.getHistorical(parsed as HistoricalServiceRequest, traceCtx),
+          finished,
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (onClose) res.removeListener('close', onClose);
+      }
 
+      if (result === 'DISCONNECTED') return;
       if (result === 'TIMEOUT') {
         sendError(res, 504, 'REQUEST_TIMEOUT', 'request exceeded the bounded execution time');
         return;
@@ -928,6 +958,7 @@ export class MarketDataTransportClient {
     if (preflight) return { ok: false, failure: preflight };
 
     let response: Response;
+    const quoteDeadline = path === MARKET_DATA_ROUTES.quotes ? String(Math.floor(Date.now() + this.timeoutMs)) : undefined;
     try {
       response = await this.fetchImpl(`${this.baseUrl}${path}`, {
         method,
@@ -936,6 +967,7 @@ export class MarketDataTransportClient {
           ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
           authorization: `Bearer ${this.token}`,
           ...(extraHeaders ?? {}),
+          ...(quoteDeadline ? { [QUOTE_DEADLINE_HEADER]: quoteDeadline } : {}),
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         redirect: 'error',

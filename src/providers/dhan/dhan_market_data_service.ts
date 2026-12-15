@@ -1134,13 +1134,13 @@ export class DhanMarketDataService {
       concurrency,
       coalescer,
       now: this.now,
-      fetchQuote: async (scope: DhanSecurityScope) => {
+      fetchQuote: async (scope: DhanSecurityScope, signal?: AbortSignal) => {
         try {
           const envelope = await this.source.fetchSnapshot({
             companyId: scope.companyId,
             domain: 'D01_QUOTES',
             parameters: { exchangeSegment: scope.exchangeSegment, isin: scope.isin, series: scope.series },
-          });
+          }, signal);
           return { ok: true as const, value: envelope };
         } catch (err) {
           const failure = (err as { failure?: DhanFailure }).failure;
@@ -1241,7 +1241,7 @@ export class DhanMarketDataService {
    * CACHE_HIT or SUCCESS → REQUEST_END. Provenance copy-on-serve preserves
    * cached immutability. No trace header is sent to Dhan.
    */
-  public async getQuote(request: QuoteRequest, traceContext?: TraceContext): Promise<QuoteResponse> {
+  public async getQuote(request: QuoteRequest, traceContext?: TraceContext, signal?: AbortSignal): Promise<QuoteResponse> {
     const startMs = Date.now();
     this.quoteRequests += 1;
 
@@ -1520,7 +1520,7 @@ export class DhanMarketDataService {
       attemptRecorded = true;
     }
 
-    const outcomes = await this.orchestrator.refresh([scope]);
+    const outcomes = await this.orchestrator.refresh([scope], signal);
     const outcome = outcomes[0]!;
 
     if (trace && attemptRecorded) {

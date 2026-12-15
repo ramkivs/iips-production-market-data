@@ -131,7 +131,7 @@ export class DhanServerHttpsTransport implements DhanHttpTransport {
       const start = () => {
         // If the event loop was suspended, the slot timer may run before an overdue
         // abort timer. Never dispatch an already-expired request in that race.
-        if (signal.aborted || performance.now() >= deadline) throw new DhanTransportTimeoutError();
+        if (signal.aborted || performance.now() >= deadline || request.mayStart?.() === false) throw new DhanTransportTimeoutError();
         request.onRequestStart?.();
         return this.fetchImpl(targetUrl.toString(), {
           method: request.method,

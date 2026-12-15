@@ -1,3 +1,4 @@
+import { isDhanCancelled } from './dhan_operation_cancellation.js';
 /**
  * Institutional Investment Platform System (IIPS)
  * Dhan API Client Foundation (DHAN-D1)
@@ -97,6 +98,8 @@ export interface DhanHttpRequest {
   signal?: AbortSignal;
   /** Internal send-boundary observation; never includes request data. */
   onRequestStart?: () => void;
+  /** Synchronous deadline check at the actual egress boundary. */
+  mayStart?: () => boolean;
 }
 
 export interface DhanHttpResponse {
@@ -207,6 +210,7 @@ export interface DhanApiClientOptions {
 }
 
 export interface DhanExecuteOptions {
+  readonly signal?: AbortSignal;
   /**
    * Internal composition hook allowing higher-level adapters (quote / historical)
    * to complete vendor payload validation before recording a successful interaction.
@@ -448,7 +452,7 @@ export class DhanApiClient {
     } catch {
       return dhanFailure('MALFORMED_INSTRUMENT_MAPPING', 'Dhan quote security ID is not a valid safe positive integer');
     }
-    const call = await this.executeJsonPost(DHAN_MARKET_QUOTE_PATH, body, { deferSuccessRecording: true });
+    const call = await this.executeJsonPost(DHAN_MARKET_QUOTE_PATH, body, { deferSuccessRecording: true, signal: options?.signal });
     if (!call.ok) return call;
 
     const parsed = parseDhanMarketQuoteResponse(call.value.json);
@@ -630,6 +634,7 @@ export class DhanApiClient {
     let rereadAttempted = false;
 
     for (;;) {
+      if (isDhanCancelled(options?.signal)) return dhanFailure('TIMEOUT', 'Quote operation cancelled');
       const nowMs = this.now();
       const resolved = await this.resolveReadyCredentials(nowMs, rereadAttempted);
       if (!resolved.ok) {
@@ -642,6 +647,7 @@ export class DhanApiClient {
         return resolved;
       }
 
+      if (isDhanCancelled(options?.signal)) return dhanFailure('TIMEOUT', 'Quote operation cancelled');
       const credentials = resolved.value;
       const request: DhanHttpRequest = {
         method: 'POST',
@@ -668,7 +674,7 @@ export class DhanApiClient {
       let response: DhanHttpResponse;
       try {
         if (dispatched && !(this.transport instanceof PreAccessNoNetworkTransport)) this.vendorRequestsTotal += 1;
-        response = await this.sendWithTimeout(request);
+        response = await this.sendWithTimeout(request, options?.signal);
       } catch (err: unknown) {
         const finishedAt = this.now();
         const latencyMs = Math.max(0, finishedAt - startedAt);
@@ -1421,22 +1427,31 @@ export class DhanApiClient {
     return dhanFailure('HTTP_ERROR', `Dhan returned a non-success HTTP status (${status})`, { httpStatus: status });
   }
 
-  private sendWithTimeout(request: DhanHttpRequest): Promise<DhanHttpResponse> {
+  private sendWithTimeout(request: DhanHttpRequest, operationSignal?: AbortSignal): Promise<DhanHttpResponse> {
     const controller = new AbortController();
+    const signal = operationSignal ? AbortSignal.any([controller.signal, operationSignal]) : controller.signal;
+    if (signal.aborted || isDhanCancelled(operationSignal)) return Promise.reject(new DhanTransportTimeoutError());
     const timeoutMs = request.timeoutMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => { controller.abort(); reject(new DhanTransportTimeoutError()); }, timeoutMs);
     });
+    let abort: (() => void) | undefined;
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      abort = () => reject(new DhanTransportTimeoutError());
+      signal.addEventListener('abort', abort, { once: true });
+    });
     let operation: Promise<DhanHttpResponse>;
     try {
-      operation = this.transport.send({ ...request, signal: controller.signal });
+      operation = this.transport.send({ ...request, signal, mayStart: () => !isDhanCancelled(operationSignal) });
     } catch (error) {
       if (timer) clearTimeout(timer);
+      if (abort) signal.removeEventListener('abort', abort);
       return Promise.reject(error);
     }
-    return Promise.race([operation, timeout]).finally(() => {
+    return Promise.race([operation, timeout, cancelled]).finally(() => {
       if (timer) clearTimeout(timer);
+      if (abort) signal.removeEventListener('abort', abort);
     });
   }
 }
