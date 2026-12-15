@@ -1069,10 +1069,8 @@ export class DhanMarketDataService {
   private stateRestoreReport: DhanStateRestoreReport;
   /** W-24: bounded diagnostic ring — oldest eviction, never persisted. */
   private readonly diagnosticRing: DhanDiagnosticRing;
-  /** W-24: active work tracking for coalesced requests (key → workId + producer). */
-  private readonly activeWork = new Map<string, { workId: string; producerActionId: string }>();
-  /** W-24: original producer per cache key (persists across requests for cache-hit correlation). */
-  private readonly originalProducerByKey = new Map<string, string>();
+  /** W-24: tie producer metadata to the exact cached observation, not a reusable key. */
+  private readonly originalProducerByEnvelope = new WeakMap<object, string>();
 
   constructor(options: DhanMarketDataServiceOptions) {
     this.tradingCalendar = options.tradingCalendar ? parseTradingCalendar(options.tradingCalendar) : undefined;
@@ -1189,7 +1187,7 @@ export class DhanMarketDataService {
   private withTraceProvenance(
     envelope: CanonicalEnvelope<MarketQuotePayload>,
     traceContext: TraceContext,
-    correlationActionId: string
+    correlationActionId: string | undefined
   ): CanonicalEnvelope<MarketQuotePayload> {
     // Copy-on-serve immutability: never mutate cached provenance.
     return Object.freeze({
@@ -1197,23 +1195,9 @@ export class DhanMarketDataService {
       provenance: Object.freeze({
         ...envelope.provenance,
         traceId: traceContext.actionId,
-        correlationId: correlationActionId,
+        ...(correlationActionId !== undefined ? { correlationId: correlationActionId } : {}),
       }),
     });
-  }
-
-  private resolveWorkIdForScope(key: string, actionId: string): { workId: string; isProducer: boolean; producerActionId: string } {
-    const existing = this.activeWork.get(key);
-    if (existing) {
-      return { workId: existing.workId, isProducer: false, producerActionId: existing.producerActionId };
-    }
-    const workId = generateWorkId();
-    this.activeWork.set(key, { workId, producerActionId: actionId });
-    return { workId, isProducer: true, producerActionId: actionId };
-  }
-
-  private releaseWorkForScope(key: string): void {
-    this.activeWork.delete(key);
   }
 
   /** Deterministic lifecycle. */
@@ -1275,20 +1259,16 @@ export class DhanMarketDataService {
       });
     };
 
-    if (trace) {
-      this.recordW24Event({
-        operation,
-        event: 'REQUEST_ADMITTED',
-        actionId,
-        workId,
-        attemptId,
-        outcome: 'UNKNOWN',
-        failureCategory: null,
-        durationMs: 0,
-      });
-    }
+    let admitted = false;
+    const recordAdmitted = (): void => {
+      if (!trace || admitted) return;
+      admitted = true;
+      this.recordW24Event({ operation, event: 'REQUEST_ADMITTED', actionId, workId,
+        attemptId, outcome: 'UNKNOWN', failureCategory: null, durationMs: 0 });
+    };
 
     if (!this.running) {
+      recordAdmitted();
       const failure = dhanFailure('PROVIDER_STATUS_FAILURE', 'service not started').failure;
       if (trace) {
         this.recordW24Event({
@@ -1305,6 +1285,7 @@ export class DhanMarketDataService {
       return { ok: false, failure };
     }
     if (!request || typeof request.companyId !== 'string' || !request.companyId.trim()) {
+      recordAdmitted();
       const failure = dhanFailure('MISSING_REQUIRED_FIELD', 'companyId is required', { field: 'companyId' }).failure;
       if (trace) {
         this.recordW24Event({
@@ -1321,6 +1302,7 @@ export class DhanMarketDataService {
       return { ok: false, failure };
     }
     if (!request.securityIdentity || !isD114SecurityIdentity(request.securityIdentity)) {
+      recordAdmitted();
       const failure = dhanFailure('MISSING_REQUIRED_FIELD', 'a valid canonical D114 securityIdentity (ISIN:<isin>:<series>) is required', { field: 'securityIdentity' }).failure;
       if (trace) {
         this.recordW24Event({
@@ -1337,6 +1319,7 @@ export class DhanMarketDataService {
       return { ok: false, failure };
     }
     if (request.exchangeSegment !== undefined && request.exchangeSegment !== 'NSE_EQ' && request.exchangeSegment !== 'BSE_EQ') {
+      recordAdmitted();
       const failure = dhanFailure('MALFORMED_RESPONSE', 'unsupported exchangeSegment', { field: 'exchangeSegment' }).failure;
       if (trace) {
         this.recordW24Event({
@@ -1357,6 +1340,7 @@ export class DhanMarketDataService {
     const segment = request.exchangeSegment ?? 'NSE_EQ';
     const mapping = this.resolution.resolveExactIdentity(request.companyId, segment, identity);
     if (!mapping.ok) {
+      recordAdmitted();
       if (trace) {
         this.recordW24Event({
           operation,
@@ -1381,10 +1365,10 @@ export class DhanMarketDataService {
     const key = dhanQuoteCacheKey(scope);
     // A retained entry is not necessarily usable. Recheck every cache read at the
     // point of return, including a transition to UNAVAILABLE after a refresh or peek.
-    const rejectUnavailableCache = (releaseWork: boolean): QuoteResponse => {
+    const rejectUnavailableCache = (): QuoteResponse => {
       const failure = dhanFailure('STALE_DATA_SUPPRESSED', 'cached quote is unavailable at response time').failure;
       if (trace) {
-        if (releaseWork) this.releaseWorkForScope(key);
+        recordAdmitted();
         this.recordW24Event({
           operation,
           event: 'REQUEST_END',
@@ -1399,72 +1383,18 @@ export class DhanMarketDataService {
       return { ok: false, failure };
     };
 
-    // W-24: work assignment (deferred REQUEST_ADMITTED to use final workId)
-    // For early failures before key, REQUEST_ADMITTED already recorded with placeholder workId.
-    // For main path with key, we need to ensure REQUEST_ADMITTED shares final workId — so we
-    // re-record logically: if trace and we already recorded REQUEST_ADMITTED with placeholder,
-    // we have a mismatch. Fix by clearing the premature record and re-issuing with correct workId.
-    // Simpler: we deferred REQUEST_ADMITTED to here — but early path already did it.
-    // Handle by updating workId consistency below.
-    let producerActionId = actionId;
-    let isProducer = true;
+    let producerActionId: string | undefined = actionId;
     if (trace) {
-      const existing = this.activeWork.get(key);
-      if (existing) {
-        // Joiner: share workId/attemptId of producer? For coalesced, all share one attemptId.
-        // Use existing workId and producer's attemptId? Keep per-request attemptId as existing work's attemptId for simplicity.
-        workId = existing.workId;
-        // For coalesced, we want one attemptId across all — reuse producer's attemptId stored via activeWork is not enough.
-        // Instead, we keep per-request attemptId but record WORK_JOIN with existing workId.
-        producerActionId = existing.producerActionId;
-        isProducer = false;
-        // Patch the already-recorded REQUEST_ADMITTED event's workId: we can't edit ring, so we ensure
-        // future events use correct workId and test asserts all events share workId — but REQUEST_ADMITTED
-        // was already emitted with placeholder workId, causing test failure. Fix: we now emit REQUEST_ADMITTED
-        // here for the main-path case instead of at top, so we need to suppress the earlier one.
-        // We do that by not emitting at top for keyed path and emitting now.
-        // To achieve, we will remove the top REQUEST_ADMITTED for keyed path and emit now.
-        // Since top already emitted, we need to adjust: remove top emission for keyed path by
-        // moving REQUEST_ADMITTED emission to after work determination. We'll handle by
-        // checking if we already emitted — we can just overwrite workId variable and the test
-        // will still see mismatch for REQUEST_ADMITTED. So we need to restructure: don't emit at top.
-        // For now, correct by re-issuing: the earlier REQUEST_ADMITTED is wrong, but we can
-        // at least make WORK_START share same as future events; the test failure of workId mismatch
-        // will persist until we fix top emission. We fix below by moving top emission.
-        this.recordW24Event({
-          operation,
-          event: 'WORK_JOIN',
-          actionId,
-          workId,
-          attemptId,
-          outcome: 'UNKNOWN',
-          failureCategory: null,
-          durationMs: 0,
-        });
-      } else {
-        this.activeWork.set(key, { workId, producerActionId: actionId });
-        this.recordW24Event({
-          operation,
-          event: 'WORK_START',
-          actionId,
-          workId,
-          attemptId,
-          outcome: 'UNKNOWN',
-          failureCategory: null,
-          durationMs: 0,
-        });
-      }
-
       // Only a currently usable entry can enter the traced cache-hit path.
       const peeked = this.cache.peek(key, this.now().toISOString());
       if ((peeked.state === 'CURRENT' || peeked.state === 'STALE') && peeked.entry) {
         // Re-evaluate while touching the LRU: freshness may change after the peek.
         const entry = this.cache.get(key, this.now().toISOString());
-        if (entry.state === 'UNAVAILABLE') return rejectUnavailableCache(true);
+        if (entry.state === 'UNAVAILABLE') return rejectUnavailableCache();
         if ((entry.state === 'CURRENT' || entry.state === 'STALE') && entry.entry) {
-          const cachedTraceId = (entry.entry.provenance as unknown as { traceId?: string })?.traceId;
           const cachedCorrelationId = (entry.entry.provenance as unknown as { correlationId?: string })?.correlationId;
-          producerActionId = cachedTraceId ?? cachedCorrelationId ?? this.originalProducerByKey.get(key) ?? actionId;
+          producerActionId = cachedCorrelationId ?? this.originalProducerByEnvelope.get(entry.entry);
+          recordAdmitted();
           this.recordW24Event({
             operation,
             event: 'CACHE_HIT',
@@ -1478,7 +1408,6 @@ export class DhanMarketDataService {
           this.quoteCacheHits += 1;
           this.refreshStatus.set(key, { outcome: 'SUCCESS', lastFailure: null } as RefreshStatus);
           const traced = this.withTraceProvenance(entry.entry, { traceVersion: '1', actionId }, producerActionId);
-          this.releaseWorkForScope(key);
           this.recordW24Event({
             operation,
             event: 'REQUEST_END',
@@ -1495,32 +1424,37 @@ export class DhanMarketDataService {
       }
     }
 
-    // W-24: wrap fetchQuote to generate attemptId per egress handoff and record events
+    // Work identity is assigned by the coalescer to the actual shared generation.
+    // Individual callers, including a cancelled producer, cannot retire that identity.
     let attemptRecorded = false;
-    const originalFetchQuote = this.orchestrator as unknown as { fetchQuote?: unknown };
-    // We replace orchestrator's fetchQuote behavior by temporarily patching the orchestrator's internal
-    // fetchQuote is captured at construction; we need to instrument via service-level tracking.
-    // Approach: record ATTEMPT_START before refresh and ATTEMPT_END after, using measured duration.
-    // For untraced path, no W-24 events.
     let attemptStartMs = 0;
-    if (trace && !this.cache.peek(key, this.now().toISOString()).entry) {
-      // Only if not already hit (peeked above showed MISS), we expect a vendor attempt
-      attemptStartMs = Date.now();
-      // Use the already-generated attemptId for this vendor handoff
-      this.recordW24Event({
-        operation,
-        event: 'ATTEMPT_START',
-        actionId,
-        workId,
-        attemptId,
-        outcome: 'UNKNOWN',
-        failureCategory: null,
-        durationMs: 0,
-      });
-      attemptRecorded = true;
-    }
-
-    const outcomes = await this.orchestrator.refresh([scope], signal);
+    const outcomes = await this.orchestrator.refresh([scope], signal, {
+      identity: { workId, producerActionId: actionId },
+      onStore: (identity, envelope) => {
+        this.originalProducerByEnvelope.set(envelope, identity.producerActionId);
+      },
+      onJoin: (identity, producer) => {
+        if (identity) {
+          workId = identity.workId;
+          producerActionId = identity.producerActionId;
+        } else {
+          // A custom coalescer entry without metadata cannot establish a producer.
+          producerActionId = undefined;
+        }
+        recordAdmitted();
+        if (trace) {
+          this.recordW24Event({ operation, event: producer ? 'WORK_START' : 'WORK_JOIN',
+            actionId, workId, attemptId, outcome: 'UNKNOWN', failureCategory: null, durationMs: 0 });
+          if (!this.cache.peek(key, this.now().toISOString()).entry) {
+            attemptStartMs = Date.now();
+            this.recordW24Event({ operation, event: 'ATTEMPT_START', actionId, workId,
+              attemptId, outcome: 'UNKNOWN', failureCategory: null, durationMs: 0 });
+            attemptRecorded = true;
+          }
+        }
+      },
+    });
+    recordAdmitted(); // cache hits and callers cancelled before joining
     const outcome = outcomes[0]!;
 
     if (trace && attemptRecorded) {
@@ -1551,11 +1485,9 @@ export class DhanMarketDataService {
     });
     if (this.refreshStatus.size > 256) this.refreshStatus.delete(this.refreshStatus.keys().next().value!);
 
-    if (trace) this.releaseWorkForScope(key);
-
     if (outcome.status === 'SKIPPED_FRESH' || outcome.status === 'SUCCESS') {
       const entry = this.cache.get(dhanQuoteCacheKey(scope), this.now().toISOString());
-      if (entry.state === 'UNAVAILABLE') return rejectUnavailableCache(false);
+      if (entry.state === 'UNAVAILABLE') return rejectUnavailableCache();
       if ((entry.state === 'CURRENT' || entry.state === 'STALE') && entry.entry) {
         if (!trace && outcome.status === 'SKIPPED_FRESH') this.quoteCacheHits += 1;
         let envelope = entry.entry;
@@ -1563,12 +1495,10 @@ export class DhanMarketDataService {
           // For fresh SUCCESS, original producer is this action (or coalesced producer)
           // For SKIPPED_FRESH, we already handled cache hit above, but if we reach here via
           // orchestrator's SKIPPED_FRESH, original producer came from cached envelope
-          const cachedTraceId = (entry.entry.provenance as unknown as { traceId?: string })?.traceId;
-          const finalProducer = outcome.status === 'SKIPPED_FRESH' && cachedTraceId ? cachedTraceId : isProducer ? actionId : producerActionId;
-          // Remember original producer for future cache-hit correlation (since cached envelope itself has no traceId)
-          if (outcome.status === 'SUCCESS') {
-            this.originalProducerByKey.set(key, finalProducer);
-          }
+          const cachedCorrelationId = (entry.entry.provenance as unknown as { correlationId?: string })?.correlationId;
+          const finalProducer = outcome.status === 'SKIPPED_FRESH'
+            ? cachedCorrelationId ?? this.originalProducerByEnvelope.get(entry.entry)
+            : producerActionId;
           envelope = this.withTraceProvenance(entry.entry, { traceVersion: '1', actionId }, finalProducer);
           this.recordW24Event({
             operation,

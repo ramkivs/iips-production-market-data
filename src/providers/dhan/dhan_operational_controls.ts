@@ -357,18 +357,28 @@ export class DhanConcurrencyLimiter {
 
 // ── Duplicate-request coalescing ─────────────────────────────────────────────
 
+/** Opaque provenance is owned by a shared-work generation, not a caller's lifetime. */
+export interface DhanCoalescedWorkIdentity {
+  readonly workId: string;
+  readonly producerActionId: string;
+}
+
 /** Shared work is cancelled only when its final interested caller leaves. */
 export class DhanRequestCoalescer {
   private readonly inFlight = new Map<string, {
     controller: AbortController; promise: Promise<unknown>; interested: Set<{ signal?: AbortSignal }>; settled: boolean;
+    identity?: DhanCoalescedWorkIdentity;
   }>();
 
-  public run<T>(key: string, fn: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  public run<T>(key: string, fn: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal,
+    work?: { identity: DhanCoalescedWorkIdentity; onJoin: (identity: DhanCoalescedWorkIdentity | undefined, producer: boolean) => void }): Promise<T> {
     if (isDhanCancelled(signal)) return Promise.reject(new Error('QUOTE_OPERATION_CANCELLED'));
     let entry = this.inFlight.get(key);
+    const producer = !entry;
     if (!entry) {
       const controller = new AbortController();
-      const created = { controller, interested: new Set<{ signal?: AbortSignal }>(), settled: false, promise: undefined as unknown as Promise<unknown> };
+      const created = { controller, interested: new Set<{ signal?: AbortSignal }>(), settled: false,
+        promise: undefined as unknown as Promise<unknown>, identity: work?.identity };
       setDhanCancellationCheck(controller.signal, () => {
         const cancelled = ![...created.interested].some(caller => !isDhanCancelled(caller.signal));
         if (cancelled && !controller.signal.aborted) controller.abort();
@@ -382,6 +392,15 @@ export class DhanRequestCoalescer {
       });
     }
     const current = entry;
+    try { work?.onJoin(current.identity, producer); }
+    catch (error) {
+      if (producer) {
+        if (this.inFlight.get(key) === current) this.inFlight.delete(key);
+        current.controller.abort();
+        void current.promise.catch(() => {});
+      }
+      return Promise.reject(error);
+    }
     const caller = { signal };
     current.interested.add(caller);
     return new Promise<T>((resolve, reject) => {
@@ -524,7 +543,9 @@ export class DhanRefreshOrchestrator {
     this.now = options.now ?? (() => new Date());
   }
 
-  public async refresh(scopes: readonly DhanSecurityScope[], signal?: AbortSignal): Promise<RefreshOutcome[]> {
+  public async refresh(scopes: readonly DhanSecurityScope[], signal?: AbortSignal,
+    work?: { identity: DhanCoalescedWorkIdentity; onJoin: (identity: DhanCoalescedWorkIdentity | undefined, producer: boolean) => void;
+      onStore?: (identity: DhanCoalescedWorkIdentity, envelope: CanonicalEnvelope<MarketQuotePayload>) => void }): Promise<RefreshOutcome[]> {
     if (this.stopped) throw new Error('DhanRefreshOrchestrator: stopped');
     const nowIso = this.now().toISOString();
     const outcomes: RefreshOutcome[] = [];
@@ -558,6 +579,9 @@ export class DhanRefreshOrchestrator {
               const classified = this.cache.classify(result.value, this.now().toISOString());
               if (classified.state === 'UNAVAILABLE') return { status: 'FAILURE', scope, code: 'STALE_DATA_SUPPRESSED', priorPreserved: cached.state !== 'MISS' } as RefreshOutcome;
               this.cache.set(key, result.value);
+              // Publish provenance in the same synchronous turn as cache insertion,
+              // before any coalesced or cache-hit caller can observe the entry.
+              work?.onStore?.(work.identity, result.value);
               return {
                 status: 'SUCCESS',
                 scope,
@@ -575,7 +599,7 @@ export class DhanRefreshOrchestrator {
           } finally {
             this.concurrency.release(); // timeout/cancellation/failure all release the slot
           }
-        }, signal); } catch {
+        }, signal, work); } catch {
           outcome = { status: 'FAILURE', scope, code: signal?.aborted ? 'TIMEOUT' : 'TRANSPORT_FAILURE', priorPreserved: cached.state !== 'MISS' };
         }
         outcomes.push(outcome);

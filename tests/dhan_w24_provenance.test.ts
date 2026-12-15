@@ -142,3 +142,146 @@ describe('W-24 D01 provenance', () => {
     }
   });
 });
+
+/** Deterministic synthetic fetches: each call can be released independently. */
+function deferredService() {
+  const ring = new DhanDiagnosticRing(1024);
+  const pending: Array<() => void> = [];
+  const client = {
+    getConfig: () => ({ readiness: 'PRE_ACCESS_CREDENTIALS_UNAVAILABLE' }),
+    getObservedState: () => ({ authLatched: false, lastFailure: null, lastSuccessAt: null, lastLatencyMs: null }),
+    getStateRecorder: () => ({ recordSuccess: () => {}, recordFailure: () => {} }),
+    fetchMarketQuotes: async () => {
+      await new Promise<void>(resolve => pending.push(resolve));
+      return { ok: true as const, value: { dto: dto(), metrics: { latencyMs: 0 } } };
+    },
+  } as unknown as DhanApiClient;
+  const svc = new DhanMarketDataService({ client, securityMaster: stubSM(), instrumentRegistry: stubReg(), diagnosticRing: ring,
+    now: () => new Date('2026-11-26T10:00:00.000Z') });
+  svc.start();
+  return { svc, ring, pending };
+}
+const quoteRequest = { companyId: 'COMP_INFY', exchangeSegment: 'NSE_EQ' as const, securityIdentity: IDENTITY };
+const makeTrace = () => ({ traceVersion: '1' as const, actionId: generateTraceId() });
+const flushTasks = async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
+
+for (const cancelledCaller of ['producer', 'joiner'] as const) {
+  it(`keeps shared producer and work identity when the ${cancelledCaller} cancels`, async () => {
+    const { svc, ring, pending } = deferredService();
+    const a = makeTrace(), b = makeTrace(), c = makeTrace(), d = makeTrace();
+    const ac = new AbortController(), bc = new AbortController();
+    try {
+      const first = svc.getQuote(quoteRequest, a, ac.signal);
+      const second = svc.getQuote(quoteRequest, b, bc.signal);
+      await flushTasks();
+      assert.equal(pending.length, 1);
+      if (cancelledCaller === 'producer') ac.abort(); else bc.abort();
+      const cancelled = await (cancelledCaller === 'producer' ? first : second);
+      assert.equal(cancelled.ok, false);
+      const third = svc.getQuote(quoteRequest, c);
+      await flushTasks();
+      assert.equal(pending.length, 1, 'the later caller must join the still-interested fetch');
+      pending[0]!();
+      const survivor = await (cancelledCaller === 'producer' ? second : first);
+      const thirdResult = await third;
+      for (const result of [survivor, thirdResult]) {
+        assert.equal(result.ok, true);
+        if (result.ok) assert.equal(result.envelope.provenance.correlationId, a.actionId);
+      }
+      if (thirdResult.ok) assert.equal(thirdResult.envelope.provenance.traceId, c.actionId);
+      const events = ring.list();
+      const start = events.find(e => e.actionId === a.actionId && e.event === 'WORK_START');
+      const join = events.find(e => e.actionId === c.actionId && e.event === 'WORK_JOIN');
+      assert.ok(start); assert.ok(join); assert.equal(join.workId, start.workId);
+      for (const id of [a.actionId, b.actionId, c.actionId]) {
+        const own = events.filter(e => e.actionId === id);
+        assert.ok(own.length > 0);
+        for (const event of own) assert.equal(event.workId, start.workId);
+      }
+      const cached = await svc.getQuote(quoteRequest, d);
+      assert.equal(cached.ok, true);
+      if (cached.ok) assert.equal(cached.envelope.provenance.correlationId, a.actionId);
+      assert.equal(pending.length, 1, 'cache hit must not cause another fetch');
+    } finally { pending.forEach(resolve => resolve()); svc.stop(); }
+  });
+}
+
+it('a fully abandoned generation cannot contaminate or retire a replacement generation', async () => {
+  const { svc, ring, pending } = deferredService();
+  const a = makeTrace(), b = makeTrace(), c = makeTrace(), d = makeTrace();
+  const ac = new AbortController(), bc = new AbortController();
+  try {
+    const first = svc.getQuote(quoteRequest, a, ac.signal);
+    const second = svc.getQuote(quoteRequest, b, bc.signal);
+    await flushTasks(); assert.equal(pending.length, 1);
+    ac.abort(); bc.abort();
+    // Join the replacement immediately, before the abandoned callers unwind.
+    const third = svc.getQuote(quoteRequest, c);
+    await flushTasks(); assert.equal(pending.length, 2);
+    assert.equal((await first).ok, false); assert.equal((await second).ok, false);
+    pending[0]!(); // abandoned producer completes late
+    await flushTasks();
+    const fourth = svc.getQuote(quoteRequest, d);
+    await flushTasks(); assert.equal(pending.length, 2);
+    pending[1]!();
+    const [thirdResult, fourthResult] = await Promise.all([third, fourth]);
+    for (const result of [thirdResult, fourthResult]) {
+      assert.equal(result.ok, true);
+      if (result.ok) assert.equal(result.envelope.provenance.correlationId, c.actionId);
+    }
+    const startA = ring.list().find(e => e.actionId === a.actionId && e.event === 'WORK_START');
+    const startC = ring.list().find(e => e.actionId === c.actionId && e.event === 'WORK_START');
+    const joinD = ring.list().find(e => e.actionId === d.actionId && e.event === 'WORK_JOIN');
+    assert.ok(startA); assert.ok(startC); assert.ok(joinD);
+    assert.notEqual(startA.workId, startC.workId); assert.equal(joinD.workId, startC.workId);
+  } finally { pending.forEach(resolve => resolve()); svc.stop(); }
+});
+
+it('an untraced producer remains the producer for traced joiners and cache hits', async () => {
+  const { svc, pending } = deferredService();
+  const b = makeTrace(), c = makeTrace();
+  try {
+    const first = svc.getQuote(quoteRequest);
+    const second = svc.getQuote(quoteRequest, b);
+    await flushTasks(); assert.equal(pending.length, 1);
+    pending[0]!();
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+    assert.equal(firstResult.ok, true); assert.equal(secondResult.ok, true);
+    if (!secondResult.ok) return;
+    const producer = secondResult.envelope.provenance.correlationId;
+    assert.ok(producer); assert.notEqual(producer, b.actionId);
+    const cached = await svc.getQuote(quoteRequest, c);
+    assert.equal(cached.ok, true);
+    if (cached.ok) assert.equal(cached.envelope.provenance.correlationId, producer);
+  } finally { pending.forEach(resolve => resolve()); svc.stop(); }
+});
+
+it('does not invent a producer for a cached observation whose producer is unknown', async () => {
+  const { DhanBoundedCache, dhanQuoteCacheKey } = await import('../src/providers/dhan/dhan_operational_controls.js');
+  const source = deferredService();
+  try {
+    const pending = source.svc.getQuote(quoteRequest);
+    await flushTasks(); source.pending[0]!();
+    const observation = await pending;
+    assert.equal(observation.ok, true);
+    if (!observation.ok) return;
+    const cache = new DhanBoundedCache<typeof observation.envelope>(4);
+    const svc = new DhanMarketDataService({ client: fakeApiClient(), securityMaster: stubSM(), instrumentRegistry: stubReg(), cache,
+      now: () => new Date('2026-11-26T10:00:00.000Z') });
+    svc.start();
+    try {
+      // A traceId by itself identifies a consumer, not necessarily the producer.
+      const traceOnly = { ...observation.envelope,
+        provenance: { ...observation.envelope.provenance, traceId: generateTraceId() } };
+      cache.set(dhanQuoteCacheKey({ companyId: quoteRequest.companyId, exchangeSegment: quoteRequest.exchangeSegment,
+        isin: IDENTITY.isin, series: IDENTITY.series }), traceOnly);
+      const action = makeTrace();
+      const result = await svc.getQuote(quoteRequest, action);
+      assert.equal(result.ok, true);
+      if (result.ok) {
+        assert.equal(result.envelope.provenance.traceId, action.actionId);
+        assert.equal(result.envelope.provenance.correlationId, undefined);
+      }
+    } finally { svc.stop(); }
+  } finally { source.pending.forEach(resolve => resolve()); source.svc.stop(); }
+});
