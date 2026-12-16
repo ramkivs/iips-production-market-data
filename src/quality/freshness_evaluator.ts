@@ -47,6 +47,7 @@ export interface FreshnessEvaluationResult {
   calendarVersion?: string;
   completedTradingDays?: number;
   calendarIssue?: 'INVALID_CALENDAR' | 'MISSING_COVERAGE' | 'INVALID_OBSERVATION';
+  observationIssue?: 'INVALID_INSTANT' | 'FUTURE_OBSERVATION' | 'INVALID_CONTEXT' | 'CLOSED_SESSION_DAY' | 'OUTSIDE_SESSION' | 'INVALID_DAILY_CLOSE';
   quality: QualityState;
   nominalThresholdSeconds: number;
   staleConcessionActive: boolean;
@@ -111,24 +112,26 @@ export function evaluateFreshness(
   let sessionEvidence: Partial<FreshnessEvaluationResult> = {};
   if (session) {
     const basis = session.kind === 'QUOTE' ? 'SESSION_TIME' : 'COMPLETED_TRADING_DAYS';
-    const invalid = (calendarIssue: NonNullable<FreshnessEvaluationResult['calendarIssue']>): FreshnessEvaluationResult => ({
+    const invalid = (calendarIssue: NonNullable<FreshnessEvaluationResult['calendarIssue']>, observationIssue?: FreshnessEvaluationResult['observationIssue']): FreshnessEvaluationResult => ({
       ageSeconds: Infinity, quality: 'UNAVAILABLE', nominalThresholdSeconds: threshold,
       staleConcessionActive: false, suppressExecution: true, basis, calendarIssue,
       calendarVersion: session.calendar?.version,
+      ...(observationIssue ? { observationIssue } : {}),
     });
-    if (!explicitInstant(timestamp) || !explicitInstant(evaluationTime) || dataTimeMs > evalTimeMs ||
-        !['NSE', 'BSE'].includes(session.exchange) ||
-        (session.kind === 'QUOTE' ? domain !== 'D01_QUOTES' : domain !== 'D02_OHLCV')) return invalid('INVALID_OBSERVATION');
+    if (!explicitInstant(timestamp) || !explicitInstant(evaluationTime)) return invalid('INVALID_OBSERVATION', 'INVALID_INSTANT');
+    if (dataTimeMs > evalTimeMs) return invalid('INVALID_OBSERVATION', 'FUTURE_OBSERVATION');
+    if (!['NSE', 'BSE'].includes(session.exchange) ||
+        (session.kind === 'QUOTE' ? domain !== 'D01_QUOTES' : domain !== 'D02_OHLCV')) return invalid('INVALID_OBSERVATION', 'INVALID_CONTEXT');
     let calendar;
     try { calendar = parseTradingCalendar(session.calendar); } catch { return invalid('INVALID_CALENDAR'); }
     const from = istDate(dataTimeMs), to = istDate(evalTimeMs);
     const days = new Map(calendar.days.filter(d => d.exchange === session.exchange).map(d => [d.date, d]));
     const observed = days.get(from);
     if (!observed || observed.status === 'UNKNOWN') return invalid('MISSING_COVERAGE');
-    if (observed.status !== 'OPEN') return invalid('INVALID_OBSERVATION');
-    if (session.kind === 'QUOTE' && !observed.sessions.some(s => Date.parse(s.opensAt) <= dataTimeMs && dataTimeMs <= Date.parse(s.closesAt))) return invalid('INVALID_OBSERVATION');
+    if (observed.status !== 'OPEN') return invalid('INVALID_OBSERVATION', 'CLOSED_SESSION_DAY');
+    if (session.kind === 'QUOTE' && !observed.sessions.some(s => Date.parse(s.opensAt) <= dataTimeMs && dataTimeMs <= Date.parse(s.closesAt))) return invalid('INVALID_OBSERVATION', 'OUTSIDE_SESSION');
     if (session.kind === 'DAILY_CLOSE' && (!session.completed || session.observationDate !== from ||
-        Date.parse(observed.sessions[observed.sessions.length - 1].closesAt) > evalTimeMs)) return invalid('INVALID_OBSERVATION');
+        Date.parse(observed.sessions[observed.sessions.length - 1].closesAt) > evalTimeMs)) return invalid('INVALID_OBSERVATION', 'INVALID_DAILY_CLOSE');
     ageSeconds = 0;
     let completedTradingDays = 0;
     // Visit EVERY date, including weekends: missing rows are unknown, never inferred closed.

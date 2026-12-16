@@ -33,7 +33,7 @@ import { parseDhanTradeTimeToUtcIso, selectDhanQuote } from './dhan_dto.js';
 import { DhanFailure, DhanProviderError } from './dhan_failures.js';
 import { DhanInstrumentRegistry } from './dhan_instrument_map.js';
 import { normalizeDhanQuoteToCanonical } from './dhan_normalizer.js';
-import { defaultDhanQuoteTiming, deferredQuoteEvaluationTime, type DhanQuoteTiming } from './dhan_quote_timing.js';
+import { defaultDhanQuoteTiming, deferredQuoteEvaluation, type DhanQuoteTiming } from './dhan_quote_timing.js';
 import type { DhanProviderObservedState } from './dhan_provider_state_recorder.js';
 
 export interface DhanMarketDataSourceOptions {
@@ -176,12 +176,17 @@ export class DhanMarketDataSource implements MarketDataSource<MarketQuotePayload
       // A timestamp that would remain invalid under the policy is not a reason to sleep.
       const otherwiseAdmissible = !this.quoteRiskPolicy || (tradeTime.ok && !evaluateFreshness(tradeTime.value, 'D01_QUOTES', tradeTime.value, { kind: 'QUOTE', calendar: this.tradingCalendar, exchange: mapping.exchange, quoteRiskPolicy: this.quoteRiskPolicy }, this.freshnessThresholds).suppressExecution);
       if (tradeTime.ok && otherwiseAdmissible && Date.parse(tradeTime.value) > Date.parse(receivedAt)) {
-        const evaluatedAt = await deferredQuoteEvaluationTime(tradeTime.value, receivedAt, receivedMono, this.now, this.quoteTiming);
-        if (evaluatedAt) {
+        const wait = await deferredQuoteEvaluation(tradeTime.value, receivedAt, receivedMono, this.now, this.quoteTiming);
+        if (wait.evaluatedAt !== null) {
+          const evaluatedAt = wait.evaluatedAt;
           normalized = normalizeDhanQuoteToCanonical({
             tradingCalendar: this.tradingCalendar, quoteRiskPolicy: this.quoteRiskPolicy, freshnessThresholds: this.freshnessThresholds, quote: selected.value, mapping, receivedAt,
             evaluatedAt, mode: query.asOf ? 'PIT' : 'SNAPSHOT',
           });
+        } else if (!normalized.ok && normalized.failure.message.includes('FUTURE_OBSERVATION')) {
+          // Fixed taxonomy only: never include identifiers, prices, raw timestamps or clocks.
+          normalized = { ok: false, failure: { ...normalized.failure,
+            message: `${normalized.failure.message} Wait: ${wait.reason}.` } };
         }
       }
     }

@@ -327,7 +327,7 @@ export function normalizeDhanQuoteToCanonical(
       freshness.policyIssue
         ? `Dhan quote freshness unavailable: ${freshness.policyIssue}; execution suppressed`
         : freshness.calendarIssue
-        ? `Dhan quote freshness unavailable: ${freshness.calendarIssue}; execution suppressed`
+        ? `Dhan quote freshness unavailable: ${freshness.calendarIssue}${freshness.observationIssue ? ` (${freshness.observationIssue})` : ''}; execution suppressed`
         : `Dhan quote age ${Math.round(freshness.ageSeconds)}s exceeds twice the D01 freshness threshold; execution suppressed`,
       { field: 'last_trade_time' }
     );

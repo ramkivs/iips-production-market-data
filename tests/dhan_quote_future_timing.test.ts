@@ -9,7 +9,7 @@ import { createMarketDataHttpServer, MarketDataTransportClient } from '../src/pr
 import { DhanInMemoryStateStore } from '../src/providers/dhan/dhan_state_store.js';
 import { validateEnvelopeStructure } from '../src/contracts/envelope.js';
 import { DhanMarketDataService } from '../src/providers/dhan/dhan_market_data_service.js';
-import { deferredQuoteEvaluationTime, defaultDhanQuoteTiming } from '../src/providers/dhan/dhan_quote_timing.js';
+import { deferredQuoteEvaluation, deferredQuoteEvaluationTime, defaultDhanQuoteTiming } from '../src/providers/dhan/dhan_quote_timing.js';
 import { parseTradingCalendar, type TradingCalendar } from '../src/quality/trading_calendar.js';
 import { generateTraceId } from '../src/providers/dhan/dhan_trace.js';
 
@@ -102,18 +102,60 @@ test('future lead greater than one second is rejected without waiting or extra r
   finally { f.service.stop(); }
 });
 
-for (const [label, sleep] of [
-  ['timer wakes early', async (ms: number, f: Controls) => f.advance(ms - 1)],
-  ['wall clock runs backward', async (ms: number, f: Controls) => f.advance(-10, ms)],
-  ['wall clock jumps forward', async (ms: number, f: Controls) => f.advance(ms + 100, ms)],
-  ['monotonic clock runs backward', async (ms: number, f: Controls) => f.advance(ms, -1)],
-  ['scheduler is delayed past the bound', async (ms: number, f: Controls) => f.advance(1001)],
-  ['timer fails', async () => { throw new Error('synthetic timer failure'); }],
+test('early wake waits the remainder of the SAME response, without another quote', async () => {
+  let n = 0;
+  const f = fixture({ sleep: async (ms, c) => { n++; c.advance(n === 1 ? ms - 1 : ms); } });
+  try {
+    const result = await f.service.getQuote(request);
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.envelope.provenance.asOf, asOf);
+      assert.equal(result.envelope.provenance.receivedAt, new Date(received).toISOString());
+      assert.equal(result.envelope.provenance.evaluatedAt, asOf);
+    }
+    assert.deepEqual(f.sleeps, [473, 1]);
+    assert.equal(f.calls(), 1);
+  } finally { f.service.stop(); }
+});
+
+test('failed future wait exposes a safe reason through the service', async () => {
+  const f = fixture({ trade: '08/12/2026 14:55:46' });
+  try {
+    const result = await f.service.getQuote(request);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.failure.code, 'STALE_DATA_SUPPRESSED');
+      assert.match(result.failure.message, /FUTURE_OBSERVATION/);
+      assert.match(result.failure.message, /FUTURE_LEAD_EXCEEDS_LIMIT/);
+      assert.doesNotMatch(result.failure.message, /1333|COMP_INFY|08\/12\/2026/);
+    }
+    assert.equal(f.calls(), 1);
+  } finally { f.service.stop(); }
+});
+
+test('a repeatedly early or frozen timer cannot loop indefinitely', async () => {
+  let wall = received, mono = 0;
+  const slow = await deferredQuoteEvaluation(asOf, new Date(received).toISOString(), 0,
+    () => new Date(wall), { monotonicNow: () => mono, sleep: async () => { wall += 1; mono += 1; } });
+  assert.equal(slow.evaluatedAt, null);
+  assert.equal(slow.reason, 'WAIT_ATTEMPT_LIMIT');
+  wall = received; mono = 0;
+  const frozen = await deferredQuoteEvaluation(asOf, new Date(received).toISOString(), 0,
+    () => new Date(wall), { monotonicNow: () => mono, sleep: async () => {} });
+  assert.equal(frozen.reason, 'CLOCK_NO_PROGRESS');
+});
+
+for (const [label, sleep, reason] of [
+  ['wall clock runs backward', async (ms: number, f: Controls) => f.advance(-10, ms), 'CLOCK_REGRESSED'],
+  ['wall clock jumps forward', async (ms: number, f: Controls) => f.advance(ms + 100, ms), 'CLOCK_DISAGREEMENT'],
+  ['monotonic clock runs backward', async (ms: number, f: Controls) => f.advance(ms, -1), 'CLOCK_REGRESSED'],
+  ['scheduler is delayed past the bound', async (ms: number, f: Controls) => f.advance(1001), 'WAIT_LIMIT_EXCEEDED'],
+  ['timer fails', async () => { throw new Error('synthetic timer failure'); }, 'WAIT_FAILED'],
 ] as const) {
   test(`${label}: fail closed without retry`, async () => {
     const f = fixture({ sleep });
     try { const result = await f.service.getQuote(request); assert.equal(result.ok, false);
-      if (!result.ok) assert.equal(result.failure.code, 'STALE_DATA_SUPPRESSED');
+      if (!result.ok) { assert.equal(result.failure.code, 'STALE_DATA_SUPPRESSED'); assert.match(result.failure.message, new RegExp(reason)); }
       assert.equal(f.calls(), 1); assert.deepEqual(f.sleeps, [473]); }
     finally { f.service.stop(); }
   });
@@ -127,7 +169,9 @@ for (const [label, cal, issue] of [
   test(`${label} still fails after the wait`, async () => {
     const f = fixture({ cal });
     try { const result = await f.service.getQuote(request); assert.equal(result.ok, false);
-      if (!result.ok) { assert.equal(result.failure.code, 'STALE_DATA_SUPPRESSED'); assert.match(result.failure.message, new RegExp(issue)); }
+      if (!result.ok) { assert.equal(result.failure.code, 'STALE_DATA_SUPPRESSED'); assert.match(result.failure.message, new RegExp(issue));
+        if (label === 'outside session') assert.match(result.failure.message, /OUTSIDE_SESSION/);
+        if (label === 'closed session') assert.match(result.failure.message, /CLOSED_SESSION_DAY/); }
       assert.equal(f.calls(), 1); assert.deepEqual(f.sleeps, [473]); }
     finally { f.service.stop(); }
   });
@@ -292,4 +336,55 @@ test('loopback transport consumer accepts deferred provenance without rewriting 
     }
     assert.equal(f.calls(), 1);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); f.service.stop(); }
+});
+
+test('loopback consumer receives future-timing reason without an extra request', async () => {
+  const f = fixture({ trade: '08/12/2026 14:55:46' });
+  const server = createMarketDataHttpServer({ service: f.service, token: 'synthetic-local-test-token-12345', host: '127.0.0.1', env: {} });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const client = new MarketDataTransportClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      'synthetic-local-test-token-12345', { env: {} });
+    const result = await client.getQuote(request);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.failure.code, 'STALE_DATA_SUPPRESSED');
+      assert.match(result.failure.message, /FUTURE_OBSERVATION/);
+      assert.match(result.failure.message, /FUTURE_LEAD_EXCEEDS_LIMIT/);
+    }
+    assert.equal(f.calls(), 1);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); f.service.stop(); }
+});
+
+test('several early wakes, exact boundary, invalid clock and later regression', async () => {
+  let wall = received, mono = 0, calls = 0;
+  const result = await deferredQuoteEvaluation(asOf, new Date(received).toISOString(), 0,
+    () => new Date(wall), { monotonicNow: () => mono, sleep: async ms => {
+      calls++; const advance = calls < 3 ? Math.floor(ms / 2) : ms;
+      wall += advance; mono += advance;
+    } });
+  assert.equal(result.evaluatedAt, asOf); assert.equal(calls, 3);
+  wall = received; mono = 0;
+  const boundary = await deferredQuoteEvaluation(new Date(received + 1000).toISOString(), new Date(received).toISOString(), 0,
+    () => new Date(wall), { monotonicNow: () => mono, sleep: async ms => { wall += ms; mono += ms; } });
+  assert.equal(boundary.evaluatedAt, new Date(received + 1000).toISOString());
+  const invalid = await deferredQuoteEvaluation(asOf, new Date(received).toISOString(), 0,
+    () => new Date(NaN), { monotonicNow: () => 0, sleep: async () => {} });
+  assert.equal(invalid.reason, 'CLOCK_INVALID');
+  wall = received; mono = 0; calls = 0;
+  const regressed = await deferredQuoteEvaluation(asOf, new Date(received).toISOString(), 0,
+    () => new Date(wall), { monotonicNow: () => mono, sleep: async () => {
+      calls++; if (calls === 1) { wall += 100; mono += 100; } else { wall--; mono++; }
+    } });
+  assert.equal(regressed.reason, 'CLOCK_REGRESSED');
+});
+
+
+test('clock is rechecked even if normalization reaches the future timestamp without sleeping', async () => {
+  let reads = 0;
+  const outcome = await deferredQuoteEvaluation(asOf, new Date(received).toISOString(), 0,
+    () => new Date(received + (++reads === 1 ? 500 : 499)),
+    { monotonicNow: () => 500, sleep: async () => { throw new Error('unexpected sleep'); } });
+  assert.equal(outcome.reason, 'CLOCK_REGRESSED');
+  assert.equal(reads, 2);
 });
