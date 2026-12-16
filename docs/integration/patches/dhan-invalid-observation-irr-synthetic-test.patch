@@ -1,0 +1,64 @@
+--- a/frontend/server/investment/portfolioValuationTransport.incident.test.ts
++++ b/frontend/server/investment/portfolioValuationTransport.incident.test.ts
+@@ -353,3 +353,61 @@
+     expect((view.rows as unknown[]).length).toBe(3);
+   });
+ });
++
++describe('offline IPD candidate → IRR valuation error detail', () => {
++  it.each([
++    { name: 'future lead over limit', trade: '08/12/2026 14:55:46', session: 'OPEN', expected: 'FUTURE_LEAD_EXCEEDS_LIMIT' },
++    { name: 'closed day', trade: '08/12/2026 14:55:44', session: 'CLOSED', expected: 'CLOSED_SESSION_DAY' },
++    { name: 'outside session', trade: '08/12/2026 14:55:44', session: 'EARLY_CLOSE', expected: 'OUTSIDE_SESSION' },
++    { name: 'frozen clock after early wake', trade: '08/12/2026 14:55:45', session: 'FROZEN', expected: 'CLOCK_NO_PROGRESS' },
++  ])('$name reaches the actual report without a vendor request', async ({ trade, session, expected }) => {
++    const { DhanInstrumentRegistry, DhanMarketDataService, createMarketDataHttpServer, parseTradingCalendar } =
++      await import('iips-production-market-data/dhan-server');
++    const id = IDENTITIES[1]!;
++    const identity = { securityId: id.securityId, isin: 'INE009A01021', series: 'EQ', isinAuthority: 'NON_AUTHORITATIVE' };
++    const registry = new DhanInstrumentRegistry();
++    registry.registerAll([{ companyId: id.companyId, exchange: 'NSE', symbol: 'SYNTHETIC', exchangeSegment: 'NSE_EQ',
++      isin: identity.isin, securityId: identity.securityId, dhanSecurityId: '1333', mappingProvenance: 'SYNTHETIC_PRE_ACCESS_FIXTURE' }]);
++    const day = session === 'CLOSED'
++      ? { exchange: 'NSE', date: '2026-12-08', status: 'CLOSED', source: 'synthetic', sessions: [] }
++      : { exchange: 'NSE', date: '2026-12-08', status: 'OPEN', source: 'synthetic', sessions: [{
++        opensAt: '2026-12-08T03:45:00Z', closesAt: session === 'EARLY_CLOSE' ? '2026-12-08T09:25:43Z' : '2026-12-08T10:00:00Z',
++      }] };
++    const calendar = parseTradingCalendar({ schemaVersion: 1, id: 'synthetic', version: 'fixture', reviewedBy: 'fixture', days: [day] });
++    let calls = 0;
++    const recorder = { recordSuccess: () => {}, recordFailure: () => {}, restoreObservedState: () => ({ restored: true, priorAuthLatched: false }) };
++    const client = { getConfig: () => ({ readiness: 'PRE_ACCESS_CREDENTIALS_UNAVAILABLE' }),
++      getObservedState: () => ({ authLatched: false, lastFailure: null, lastSuccessAt: null, lastLatencyMs: null,
++        lastAuthOutcome: 'UNKNOWN', consecutiveAuthFailures: 0 }), getStateRecorder: () => recorder,
++      fetchMarketQuotes: async () => { calls++; return { ok: true, value: { metrics: { latencyMs: 0 }, dto: {
++        status: 'success', data: { NSE_EQ: { '1333': { last_price: 100, ohlc: { open: 99, high: 101, low: 98, close: 100 },
++          volume: 100, net_change: 1, last_trade_time: trade } } },
++      } } }; },
++    };
++    const service = new DhanMarketDataService({ client: client as never, instrumentRegistry: registry,
++      securityMaster: { getIdentity: () => identity, isEligible: () => true } as never, tradingCalendar: calendar,
++      now: () => new Date('2026-12-08T09:25:44.527Z'), quoteTiming: { monotonicNow: () => 10000, sleep: async () => {} },
++    });
++    service.start();
++    const server = createMarketDataHttpServer({ service, token: TOKEN, host: '127.0.0.1', env: {} });
++    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
++    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
++    try {
++      const result = await call({}, {
++        readPortfolio: async () => ({ revision: 5, provenanceDigest: '17b2b2833268222310c21f7b685d0ca5e595ebd6a62bda7f118a9c0c6b84781f',
++          capturedAt: '2026-11-22T10:16:40Z', holdings: [holding(id)] }),
++        createReaders: ({ readId }) => createInProcessValuationReaders({ readId,
++          transport: { ok: true, config: { baseUrl, token: TOKEN, timeoutMs: 5000, configured: true } } }),
++      });
++      expect(result.status).toBe(200);
++      const body = result.json();
++      const rows = (body.view as { rows: { valuation: { status: string; readError: { code: string; message: string } } }[] }).rows;
++      expect(rows).toHaveLength(1);
++      expect(rows[0]!.valuation.readError.code).toBe('STALE_DATA_SUPPRESSED');
++      expect(rows[0]!.valuation.readError.message).toContain(expected);
++      expect(calls).toBe(1);
++    } finally {
++      await new Promise<void>(resolve => server.close(() => resolve())); service.stop();
++    }
++  });
++});
