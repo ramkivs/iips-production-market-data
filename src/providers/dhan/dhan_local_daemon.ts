@@ -401,6 +401,12 @@ export function loadGovernedP7InstrumentRegistry(explicitManifestPath?: string):
       series?: string;
       mapping?: DhanInstrumentMapping;
     }>;
+    ownerLocalDraft?: {
+      status?: unknown;
+      replacedNseMappings?: unknown;
+      requiresIpdLoader?: unknown;
+      preservedBseAliases?: unknown;
+    };
   };
   if (!Array.isArray(parsed.records)) {
     return registry;
@@ -415,6 +421,40 @@ export function loadGovernedP7InstrumentRegistry(explicitManifestPath?: string):
   // (e.g. EQ_INFY_IN|BSE_EQ|ISIN:INE009A01021:EQ -> dhanSecurityId 500209).
   // Pure, deterministic, fail-closed; the published manifest evidence is never altered.
   const canonicalByIsin = canonicalListingSeriesByIsin(parsed.records);
+
+  // A narrowly generated EQ -> BE draft must not silently change an existing
+  // BSE alias just because the NSE record changed. Preserve only BSE EQ aliases
+  // explicitly captured from the baseline, bound to the exact BSE mapping and
+  // the new, unique NSE BE row. Ordinary P7 manifests keep their old behavior.
+  if (parsed.ownerLocalDraft !== undefined) {
+    const draft = parsed.ownerLocalDraft;
+    if (!draft || draft.status !== 'DRAFT_NOT_DEPLOYED_NOT_EXCHANGE_VERIFIED' ||
+        draft.replacedNseMappings !== 2 || draft.requiresIpdLoader !== 'NSE_BE_PRESERVE_BSE_EQ_V1' ||
+        !Array.isArray(draft.preservedBseAliases) ||
+        draft.preservedBseAliases.length > 2) {
+      throw new Error('Invalid owner-local P7 draft aliases');
+    }
+    const seen = new Set<string>();
+    for (const value of draft.preservedBseAliases) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid owner-local P7 draft alias');
+      const alias = value as Record<string, unknown>;
+      if (typeof alias.isin !== 'string' || !/^[A-Z0-9]{12}$/.test(alias.isin) ||
+          typeof alias.companyId !== 'string' || !alias.companyId.trim() ||
+          typeof alias.securityId !== 'string' || typeof alias.dhanSecurityId !== 'string' ||
+          alias.series !== 'EQ' || seen.has(alias.isin) || canonicalByIsin.get(alias.isin) !== 'BE') {
+        throw new Error('Invalid owner-local P7 draft alias');
+      }
+      const nse = parsed.records.filter((r) => r.disposition === 'QUALIFIED' && r.exchange === 'NSE' &&
+        r.isin === alias.isin && r.series === 'BE' && r.mapping?.companyId === alias.companyId &&
+        r.mapping?.exchangeSegment === 'NSE_EQ' && r.mapping?.securityId === `ISIN:${alias.isin}:BE`);
+      const bse = parsed.records.filter((r) => r.disposition === 'QUALIFIED' && r.exchange === 'BSE' &&
+        r.isin === alias.isin && r.mapping?.companyId === alias.companyId && r.mapping?.exchangeSegment === 'BSE_EQ' &&
+        r.mapping?.securityId === alias.securityId && r.mapping?.dhanSecurityId === alias.dhanSecurityId);
+      if (nse.length !== 1 || bse.length !== 1) throw new Error('Invalid owner-local P7 draft alias');
+      seen.add(alias.isin);
+      canonicalByIsin.set(alias.isin, 'EQ');
+    }
+  }
 
   for (const record of parsed.records) {
     if (record.disposition === 'QUALIFIED' && record.mapping) {
