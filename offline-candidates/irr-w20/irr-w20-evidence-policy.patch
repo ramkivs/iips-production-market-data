@@ -1,0 +1,635 @@
+--- a/tools/windows/market-open-2026-12-13/20-MARKET-OPEN-2026-12-13-ROUNDS.ps1
++++ b/tools/windows/market-open-2026-12-13/20-MARKET-OPEN-2026-12-13-ROUNDS.ps1
+@@ -57,6 +57,8 @@
+ param(
+   [ValidateNotNullOrEmpty()][string]$IrrRoot = 'C:\tmp\iips-review-recovered',
+   [ValidateNotNullOrEmpty()][string]$EvidenceRoot = 'G:\IIPS-Evidence',
++  # Explicit data domain for the current-listing evidence; inherited by each W20 round.
++  [string]$DataRoot = '',
+   [string]$PortfolioId = '',
+   # Bounded by the CEILING, not by an arbitrary constant. The earlier (1,5) was a number I
+   # picked when a run was expected to be 3 rounds; it refused a legitimate 8-round run with a
+@@ -142,6 +144,17 @@
+ 
+ # `$frontend` must exist before Gate -1 probes the resolver, which runs in the frontend tree.
+ $frontend = Join-Path $IrrRoot 'frontend'
++
++# This runner is a separate process from the app. Require an explicit data domain rather
++# than falling back to the frontend cwd and silently ignoring the listing control.
++if (-not [string]::IsNullOrWhiteSpace($DataRoot)) {
++  $env:IIPS_DATA_DIR = $DataRoot
++}
++if ([string]::IsNullOrWhiteSpace($env:IIPS_DATA_DIR)) {
++  Write-Host '[FAIL] Supply -DataRoot or set IIPS_DATA_DIR for current-listing evidence. No market data requested.'
++  exit 1
++}
++
+ 
+ # ---------------------------------------------------------------------------------------------
+ # Gate -1: the transport credential, WITHOUT EVER PRINTING IT.
+--- a/frontend/server/investment/cli/w20-gate.ts
++++ b/frontend/server/investment/cli/w20-gate.ts
+@@ -10,7 +10,7 @@
+  *   shipped route uses: `createPortfolioValuationSources` (the D03 v2 IPC list + owner-binding
+  *   precondition), `createInProcessValuationReaders` (one quote + one freshness per identity, no
+  *   retry, no refresh — the W-29 boundary), and `measurePositionValuation` (the engine). The only
+- *   thing added is the call to the gate.
++ *   thing added is the call to the gate. The shared current-listing policy governs every dispatch.
+  *
+  * THE POINT: SPLIT THE MEASUREMENT FROM THE POLICY DECISION
+  *   A measurement is expensive and irreversible within the 900 s window. θM is a policy number
+@@ -44,10 +44,12 @@
+   evaluateMonetaryCoverageGate,
+   type W20MonetaryCoverageGateOutput,
+ } from '../w20MonetaryCoverageGate.js';
+-import { measurePositionValuation, type PositionValuationReport } from '../positionValuation.js';
++import type { PositionValuationReport } from '../positionValuation.js';
+ import { createInProcessValuationReaders } from '../portfolioValuationReaders.js';
+ import { createPortfolioValuationSources } from '../portfolioValuationSources.js';
+ import { buildW20TargetDiagnostic } from '../w20TargetDiagnostic.js';
++import { loadCurrentListingEvidence } from '../currentListingEvidence.js';
++import { measureW20WithEvidence } from '../w20ValuationEvidence.js';
+ 
+ function arg(name: string): string | null {
+   const index = process.argv.indexOf(`--${name}`);
+@@ -140,6 +142,19 @@
+   }
+   const thetaM = num('thetaM');
+   const requested = arg('portfolio');
++
++  // W20 is a separate process, not the running screen. Never silently use its cwd
++  // when the owner's current-listing data domain was not explicitly supplied.
++  if (!process.env.IIPS_DATA_DIR?.trim()) {
++    process.stderr.write('W20 requires IIPS_DATA_DIR for current-listing evidence. No market data requested.\n');
++    return 2;
++  }
++  const evidenceAsOf = new Date().toISOString();
++  const evidence = loadCurrentListingEvidence({ asOf: evidenceAsOf, env: process.env });
++  if (evidence.state !== 'USABLE') {
++    process.stderr.write(`W20 current-listing evidence is ${evidence.state}; no market data requested.\n`);
++    return 2;
++  }
+ 
+   // The SAME sources the route uses. No second selection mechanism, no new owner mechanism.
+   const sources = createPortfolioValuationSources({ env: process.env });
+@@ -206,7 +221,7 @@
+     .digest('hex')
+     .slice(0, 12)}`;
+ 
+-  const positions = portfolio.holdings.map((holding) => {
++  const storedPositions = portfolio.holdings.map((holding) => {
+     const segment = holding.governedSegment ?? storedSegmentFor(holding.storedRowExchange) ?? undefined;
+     return {
+       rowId: holding.rowId,
+@@ -221,8 +236,8 @@
+     };
+   });
+ 
+-  const readers = createInProcessValuationReaders({ readId, env: process.env });
+-  readers.beginRead(readId);
++  const baseReaders = createInProcessValuationReaders({ readId, env: process.env });
++  baseReaders.beginRead(readId);
+ 
+   const capture = {
+     portfolioId,
+@@ -231,7 +246,9 @@
+     capturedAt: portfolio.capturedAt,
+   };
+ 
+-  const measured = await measurePositionValuation(capture, positions, readers.readers);
++  const { positions, policy: evidencePolicy, readers, measured } = await measureW20WithEvidence({
++    capture, stored: storedPositions, evidence, decidedAt: evidenceAsOf, baseReaders,
++  });
+   if (!measured.ok) {
+     process.stderr.write(`engine refused: ${measured.code} — ${measured.message}\n`);
+     return 2;
+@@ -250,6 +267,7 @@
+     transportConfigured: diagnostics.transportConfigured,
+     rateLimited: diagnostics.rateLimited,
+     totals: measured.report.totals,
++    evidence: evidencePolicy.disclosure(diagnostics),
+     reportPath,
+   };
+   writeJson(join(outDir, `w20-measurement-${readId}.json`), summary);
+@@ -261,7 +279,7 @@
+     const roundArg = arg('round');
+     const round = roundArg !== null && /^[1-9][0-9]*$/.test(roundArg) && Number.isSafeInteger(Number(roundArg)) ? Number(roundArg) : null;
+     const diagnostic = buildW20TargetDiagnostic({
+-      readId, round, positions, report: measured.report, diagnostics,
++      readId, round, positions: storedPositions, requestPositions: positions, report: measured.report, diagnostics,
+       reportSha256: createHash('sha256').update(readFileSync(reportPath)).digest('hex'),
+     });
+     const diagnosticPath = join(outDir, `w20-target-diagnostic-${readId}.json`);
+@@ -285,9 +303,8 @@
+  */
+ function storedSegmentFor(exchange: string | null | undefined): 'NSE_EQ' | 'BSE_EQ' | null {
+   if (exchange === null || exchange === undefined) return null;
+-  const upper = exchange.toUpperCase();
+-  if (upper.includes('NSE')) return 'NSE_EQ';
+-  if (upper.includes('BSE')) return 'BSE_EQ';
++  if (exchange === 'NSE') return 'NSE_EQ';
++  if (exchange === 'BSE') return 'BSE_EQ';
+   return null;
+ }
+ 
+--- a/frontend/server/investment/portfolioValuationTransport.ts
++++ b/frontend/server/investment/portfolioValuationTransport.ts
+@@ -53,18 +53,8 @@
+ } from './portfolioValuationReaders';
+ import { measurePositionValuation, type PositionValuationInput } from './positionValuation';
+ import { resolveRequestedPortfolio, type SelectablePortfolio } from './portfolioValuationSelection';
+-import { validateCanonicalDhanIdentity } from '../market-data/dhanCanonicalIdentity';
+-import {
+-  buildEvidenceDisclosure,
+-  evidenceDisclosureReasonText,
+-  loadCurrentListingEvidence,
+-  selectQuoteSecurityId,
+-  withEvidenceDispatchPolicy,
+-  type CurrentListingEvidenceLoad,
+-  type EvidenceDisclosure,
+-  type EvidenceDisclosureRow,
+-  type EvidenceDispatchRecord,
+-} from './currentListingEvidence';
++import { loadCurrentListingEvidence, type CurrentListingEvidenceLoad, type EvidenceDisclosure } from './currentListingEvidence';
++import { createValuationEvidencePolicy } from './valuationEvidencePolicy';
+ 
+ /** The route path. One route, one verb. */
+ export const PORTFOLIO_VALUATION_PATH = '/api/investment/valuation';
+@@ -327,77 +317,14 @@
+     ? deps.loadCurrentListingEvidence({ asOf })
+     : loadCurrentListingEvidence({ asOf, ...(deps.env !== undefined ? { env: deps.env } : {}) });
+ 
+-  /** Per-request-identity dispatch records, re-checked with a fresh clock at every dispatch. */
+-  const evidenceRecords = new Map<string, EvidenceDispatchRecord>();
+-  /** The rows that transitioned or were withheld — the response's evidence disclosure. */
+-  const evidenceDisclosureRows: EvidenceDisclosureRow[] = [];
++  const evidencePolicy = createValuationEvidencePolicy(evidence, asOf);
+ 
+   for (const holding of portfolio.holdings) {
+     const segment = holding.governedSegment ?? storedRowSegmentFor(holding.storedRowExchange) ?? undefined;
+-    // ONE shared validated representation: the stored identity is normalized exactly as
+-    // the engine will (trim; securityId keeps the ISIN's letter case) BEFORE selection and
+-    // before the dispatch record is keyed, so the guard lookup cannot miss a scope the
+-    // engine accepts — whitespace or letter case in company/security ids included.
+-    const storedValidation = validateCanonicalDhanIdentity(
+-      {
+-        companyId: holding.companyId ?? '',
+-        securityId: holding.securityId ?? '',
+-        ...(segment === undefined ? {} : { exchangeSegment: segment }),
+-      },
+-      'quote',
+-    );
+-    const storedForSelection = storedValidation.ok ? storedValidation.securityId : (holding.securityId ?? null);
+-    const requestIdentity = selectQuoteSecurityId({
+-      storedSecurityId: storedForSelection,
+-      exchangeSegment: segment ?? null,
+-      evidence,
+-    });
+-    if (requestIdentity.kind === 'TRANSITIONED' || requestIdentity.kind === 'WITHHELD') {
+-      evidenceDisclosureRows.push({
+-        ordinal: positions.length,
+-        decision: requestIdentity.kind,
+-        reason: requestIdentity.reason,
+-        detail: evidenceDisclosureReasonText(requestIdentity.reason),
+-        securityId: requestIdentity.securityId,
+-      });
+-    }
+-    // Key the record on the FINAL validated dispatch identity — the exact representation
+-    // the engine hands the guard. Duplicate rows resolving to one identity share the
+-    // record; rows that disagree about the decision mark it conflicted (both refused).
+-    const finalValidation = validateCanonicalDhanIdentity(
+-      {
+-        companyId: holding.companyId ?? '',
+-        securityId: requestIdentity.securityId ?? '',
+-        ...(segment === undefined ? {} : { exchangeSegment: segment }),
+-      },
+-      'quote',
+-    );
+-    if (finalValidation.ok) {
+-      const key = identityKeyOf({
+-        companyId: finalValidation.companyId,
+-        securityId: finalValidation.securityId,
+-        exchangeSegment: finalValidation.exchangeSegment,
+-      });
+-      const ordinal = positions.length;
+-      const existing = evidenceRecords.get(key);
+-      if (existing === undefined) {
+-        evidenceRecords.set(key, {
+-          decision: requestIdentity,
+-          evidence,
+-          storedSecurityId: storedForSelection,
+-          exchangeSegment: segment ?? null,
+-          ordinals: [ordinal],
+-        });
+-      } else if (
+-        existing.decision.kind !== requestIdentity.kind ||
+-        existing.decision.reason !== requestIdentity.reason ||
+-        existing.decision.securityId !== requestIdentity.securityId
+-      ) {
+-        evidenceRecords.set(key, { ...existing, conflict: true, ordinals: [...existing.ordinals, ordinal] });
+-      } else {
+-        evidenceRecords.set(key, { ...existing, ordinals: [...existing.ordinals, ordinal] });
+-      }
+-    }
++    const requestIdentity = evidencePolicy.select({
++      companyId: holding.companyId, securityId: holding.securityId,
++      exchangeSegment: segment ?? null, ordinal: positions.length,
++    });
+     positions.push({
+       rowId: holding.rowId,
+       companyId: holding.companyId ?? '',
+@@ -434,9 +361,7 @@
+     deps.createReaders?.({ readId }) ??
+     createInProcessValuationReaders({ readId, ...(deps.env !== undefined ? { env: deps.env } : {}) });
+   baseReaders.beginRead(readId);
+-  const readers = withEvidenceDispatchPolicy(baseReaders, evidenceRecords, {
+-    ...(deps.now !== undefined ? { now: deps.now } : {}),
+-  });
++  const readers = evidencePolicy.wrap(baseReaders, deps.now);
+ 
+   const capture = {
+     portfolioId: selection.portfolioId,
+@@ -455,50 +380,6 @@
+   // The engine status is the valuation dimension; the boundary call supplies quote outcome and
+   // execution status separately. This keeps RATE_LIMITED and NOT_ATTEMPTED out of valuation labels.
+   const diagnostics = readers.diagnostics();
+-
+-  // Every evidence refusal — pre-dispatch OR post-read discard — must be disclosed
+-  // truthfully against EACH row sharing the identity. The FINAL result governs: a row
+-  // planned as TRANSITIONED that was withheld is rewritten to WITHHELD with the discarded
+-  // plan preserved under `planned`, so the disclosure never claims a request was used
+-  // when it was not. Duplicate holdings each get their own truthful row.
+-  const rowsByOrdinal = new Map(evidenceDisclosureRows.map((row) => [row.ordinal, row]));
+-  for (const call of diagnostics.calls) {
+-    if (typeof call.failureCode !== 'string' || !call.failureCode.startsWith('EVIDENCE_')) continue;
+-    const record = evidenceRecords.get(identityKeyOf(call));
+-    // EVIDENCE_RECORD_MISSING has no record and therefore no ordinal; that row's own
+-    // readError carries the reason.
+-    if (record === undefined) continue;
+-    for (const ordinal of record.ordinals) {
+-      const existing = rowsByOrdinal.get(ordinal);
+-      if (existing === undefined) {
+-        const row: EvidenceDisclosureRow = {
+-          ordinal,
+-          decision: 'WITHHELD',
+-          reason: call.failureCode,
+-          detail: evidenceDisclosureReasonText(call.failureCode),
+-          securityId: call.securityId,
+-        };
+-        rowsByOrdinal.set(ordinal, row);
+-        evidenceDisclosureRows.push(row);
+-      } else if (existing.decision === 'TRANSITIONED') {
+-        const replacement: EvidenceDisclosureRow = {
+-          ordinal,
+-          decision: 'WITHHELD',
+-          reason: call.failureCode,
+-          detail: evidenceDisclosureReasonText(call.failureCode),
+-          securityId: existing.securityId,
+-          planned: {
+-            decision: 'TRANSITIONED',
+-            reason: existing.reason,
+-            securityId: existing.securityId ?? '',
+-          },
+-        };
+-        evidenceDisclosureRows[evidenceDisclosureRows.indexOf(existing)] = replacement;
+-        rowsByOrdinal.set(ordinal, replacement);
+-      }
+-      // An existing WITHHELD row already states the final result — keep it.
+-    }
+-  }
+ 
+   const callsByIdentity = new Map(diagnostics.calls.map((call) => [identityKeyOf(call), call]));
+   const wired: PortfolioValuationViewRowInput[] = viewInputSkeleton.map((input, index) => {
+@@ -564,7 +445,7 @@
+       quoteDispatches: diagnostics.quoteDispatches,
+       providerRequestCount: 'UNKNOWN',
+     },
+-    evidence: buildEvidenceDisclosure({ evidence, decidedAt: asOf, rows: evidenceDisclosureRows }),
++    evidence: evidencePolicy.disclosure(diagnostics),
+   };
+ 
+   sendJson(res, 200, body);
+--- a/frontend/server/investment/w20TargetDiagnostic.ts
++++ b/frontend/server/investment/w20TargetDiagnostic.ts
+@@ -25,6 +25,8 @@
+   'MALFORMED_INSTRUMENT_MAPPING', 'CONFLICTING_INSTRUMENT_MAPPING', 'NOT_FOUND',
+   'INVALID_REQUEST', 'MISSING_REQUIRED_FIELD', 'MALFORMED_REQUEST', 'IDENTITY_UNMAPPED',
+   'IDENTITY_UNRESOLVED', 'UNAVAILABLE', 'UNRECOGNISED_OUTCOME',
++  'EVIDENCE_UNUSABLE', 'EVIDENCE_STALE', 'EVIDENCE_AMBIGUOUS', 'EVIDENCE_NOT_IN_FORCE',
++  'EVIDENCE_EXPIRED', 'EVIDENCE_CHANGED', 'EVIDENCE_RECORD_MISSING', 'EVIDENCE_RECORD_CONFLICT',
+ ]);
+ const safeCode = (value: unknown, allowed: ReadonlySet<string>): string | null =>
+   typeof value === 'string' && allowed.has(value) ? value : null;
+@@ -34,6 +36,7 @@
+   round: number | null;
+   reportSha256: string;
+   positions: readonly PositionValuationInput[];
++  requestPositions?: readonly PositionValuationInput[];
+   report: PositionValuationReport;
+   diagnostics: ValuationReaderDiagnostics;
+ }) {
+@@ -55,15 +58,20 @@
+     ],
+     targets: TARGETS.map((target) => {
+       const holdings = input.positions.filter((p) => p.companyId === target.companyId && p.securityId === target.securityId && p.exchangeSegment === target.exchangeSegment);
+-      const calls = input.diagnostics.calls.filter((c) => c.companyId === target.companyId && c.securityId === target.securityId && c.exchangeSegment === target.exchangeSegment);
+-      const rows = input.report.positions.filter((r) => holdings.some((h) => h.rowId === r.rowId) && r.securityId === target.securityId);
+-      const valid = holdings.length === 1 && rows.length === 1 && calls.length <= 1;
++      const requested = (input.requestPositions ?? input.positions).filter((p) =>
++        holdings.length === 1 && p.rowId === holdings[0]!.rowId &&
++        p.companyId === target.companyId && p.exchangeSegment === target.exchangeSegment);
++      const requestId = requested.length === 1 ? requested[0]!.securityId : null;
++      const calls = input.diagnostics.calls.filter((c) => c.companyId === target.companyId && c.securityId === requestId && c.exchangeSegment === target.exchangeSegment);
++      const rows = input.report.positions.filter((r) => holdings.some((h) => h.rowId === r.rowId) && r.securityId === requestId);
++      const valid = holdings.length === 1 && requested.length === 1 && rows.length === 1 && calls.length <= 1;
+       const row = valid ? rows[0] : undefined;
+       const call = valid ? calls[0] : undefined;
+       return {
+         ...target,
+         match: valid ? 'EXACT' : holdings.length === 0 ? 'NOT_FOUND' : 'AMBIGUOUS_OR_REPORT_MISMATCH',
+         rowId: valid && /^g[0-9]+:[0-9]+$/.test(holdings[0]!.rowId) ? holdings[0]!.rowId : null,
++        requestSecurityId: valid ? requestId : null,
+         localDispatch: call ? (call.notAttempted ? 'NOT_ATTEMPTED' : call.dispatched ? 'DISPATCHED' : 'NOT_DISPATCHED') : 'NO_CALL_RECORDED',
+         quoteOutcome: call ? safeCode(call.quoteOutcome, QUOTE_OUTCOMES) : null,
+         boundaryFailureCode: call ? safeCode(call.failureCode, ERROR_CODES) : null,
+--- a/frontend/server/investment/w20TargetDiagnostic.test.ts
++++ b/frontend/server/investment/w20TargetDiagnostic.test.ts
+@@ -52,3 +52,11 @@
+   });
+ 
+ });
++
++it('matches a changed request series through the preserved stored row identity', () => {
++  const request = { ...a, securityId: a.securityId.replace(':EQ', ':BE') };
++  const result = buildW20TargetDiagnostic({ readId: 'w20-test', round: 1, reportSha256: 'a'.repeat(64), positions: [a], requestPositions: [request],
++    report: { capture: { revision: 5, capturedAt: '2026-12-03T10:53:25Z' }, positions: [row(request as typeof a)] } as unknown as PositionValuationReport,
++    diagnostics: { calls: [call(request as typeof a)], quoteDispatches: 1, rateLimited: false } as unknown as ValuationReaderDiagnostics });
++  expect(result.targets[0]).toMatchObject({ match: 'EXACT', requestSecurityId: request.securityId, localDispatch: 'DISPATCHED' });
++});
+--- /dev/null
++++ b/frontend/server/investment/valuationEvidencePolicy.ts
+@@ -0,0 +1,126 @@
++/** Shared current-listing policy for the valuation screen and W20 runner. */
++import { validateCanonicalDhanIdentity } from '../market-data/dhanCanonicalIdentity';
++import { identityKeyOf, type ValuationReaders, type ValuationReaderDiagnostics } from './portfolioValuationReaders';
++import {
++  buildEvidenceDisclosure, evidenceDisclosureReasonText, selectQuoteSecurityId,
++  withEvidenceDispatchPolicy,
++  type CurrentListingEvidenceLoad, type EvidenceDispatchRecord, type EvidenceDisclosureRow,
++} from './currentListingEvidence';
++
++export function createValuationEvidencePolicy(evidence: CurrentListingEvidenceLoad, decidedAt: string) {
++  const evidenceRecords = new Map<string, EvidenceDispatchRecord>();
++  const evidenceDisclosureRows: EvidenceDisclosureRow[] = [];
++  function select(params: { companyId: string | null; securityId: string | null; exchangeSegment: 'NSE_EQ' | 'BSE_EQ' | null; ordinal: number }) {
++    // ONE shared validated representation: the stored identity is normalized exactly as
++    // the engine will (trim; securityId keeps the ISIN's letter case) BEFORE selection and
++    // before the dispatch record is keyed, so the guard lookup cannot miss a scope the
++    // engine accepts — whitespace or letter case in company/security ids included.
++    const storedValidation = validateCanonicalDhanIdentity(
++      {
++        companyId: params.companyId ?? '',
++        securityId: params.securityId ?? '',
++        ...(params.exchangeSegment === null ? {} : { exchangeSegment: params.exchangeSegment }),
++      },
++      'quote',
++    );
++    const storedForSelection = storedValidation.ok ? storedValidation.securityId : (params.securityId ?? null);
++    const requestIdentity = selectQuoteSecurityId({
++      storedSecurityId: storedForSelection,
++      exchangeSegment: params.exchangeSegment,
++      evidence,
++    });
++    if (requestIdentity.kind === 'TRANSITIONED' || requestIdentity.kind === 'WITHHELD') {
++      evidenceDisclosureRows.push({
++        ordinal: params.ordinal,
++        decision: requestIdentity.kind,
++        reason: requestIdentity.reason,
++        detail: evidenceDisclosureReasonText(requestIdentity.reason),
++        securityId: requestIdentity.securityId,
++      });
++    }
++    // Key the record on the FINAL validated dispatch identity — the exact representation
++    // the engine hands the guard. Duplicate rows resolving to one identity share the
++    // record; rows that disagree about the decision mark it conflicted (both refused).
++    const finalValidation = validateCanonicalDhanIdentity(
++      {
++        companyId: params.companyId ?? '',
++        securityId: requestIdentity.securityId ?? '',
++        ...(params.exchangeSegment === null ? {} : { exchangeSegment: params.exchangeSegment }),
++      },
++      'quote',
++    );
++    if (finalValidation.ok) {
++      const key = identityKeyOf({
++        companyId: finalValidation.companyId,
++        securityId: finalValidation.securityId,
++        exchangeSegment: finalValidation.exchangeSegment,
++      });
++      const ordinal = params.ordinal;
++      const existing = evidenceRecords.get(key);
++      if (existing === undefined) {
++        evidenceRecords.set(key, {
++          decision: requestIdentity,
++          evidence,
++          storedSecurityId: storedForSelection,
++          exchangeSegment: params.exchangeSegment,
++          ordinals: [ordinal],
++        });
++      } else if (
++        existing.decision.kind !== requestIdentity.kind ||
++        existing.decision.reason !== requestIdentity.reason ||
++        existing.decision.securityId !== requestIdentity.securityId
++      ) {
++        evidenceRecords.set(key, { ...existing, conflict: true, ordinals: [...existing.ordinals, ordinal] });
++      } else {
++        evidenceRecords.set(key, { ...existing, ordinals: [...existing.ordinals, ordinal] });
++      }
++    }
++    return requestIdentity;
++  }
++  function wrap(baseReaders: ValuationReaders, now?: () => Date): ValuationReaders {
++    return withEvidenceDispatchPolicy(baseReaders, evidenceRecords, now ? { now } : {});
++  }
++  function disclosure(diagnostics: ValuationReaderDiagnostics) {
++  const rowsByOrdinal = new Map(evidenceDisclosureRows.map((row) => [row.ordinal, row]));
++  for (const call of diagnostics.calls) {
++    if (typeof call.failureCode !== 'string' || !call.failureCode.startsWith('EVIDENCE_')) continue;
++    const record = evidenceRecords.get(identityKeyOf(call));
++    // EVIDENCE_RECORD_MISSING has no record and therefore no ordinal; that row's own
++    // readError carries the reason.
++    if (record === undefined) continue;
++    for (const ordinal of record.ordinals) {
++      const existing = rowsByOrdinal.get(ordinal);
++      if (existing === undefined) {
++        const row: EvidenceDisclosureRow = {
++          ordinal,
++          decision: 'WITHHELD',
++          reason: call.failureCode,
++          detail: evidenceDisclosureReasonText(call.failureCode),
++          securityId: call.securityId,
++        };
++        rowsByOrdinal.set(ordinal, row);
++        evidenceDisclosureRows.push(row);
++      } else if (existing.decision === 'TRANSITIONED') {
++        const replacement: EvidenceDisclosureRow = {
++          ordinal,
++          decision: 'WITHHELD',
++          reason: call.failureCode,
++          detail: evidenceDisclosureReasonText(call.failureCode),
++          securityId: existing.securityId,
++          planned: {
++            decision: 'TRANSITIONED',
++            reason: existing.reason,
++            securityId: existing.securityId ?? '',
++          },
++        };
++        evidenceDisclosureRows[evidenceDisclosureRows.indexOf(existing)] = replacement;
++        rowsByOrdinal.set(ordinal, replacement);
++      }
++      // An existing WITHHELD row already states the final result — keep it.
++    }
++  }
++
++    return buildEvidenceDisclosure({ evidence, decidedAt, rows: evidenceDisclosureRows });
++  }
++  return { select, wrap, disclosure };
++}
+--- /dev/null
++++ b/frontend/server/investment/w20ValuationEvidence.ts
+@@ -0,0 +1,35 @@
++/** Prepare W20's engine inputs through the same policy used by the screen. */
++import { measurePositionValuation, type PositionValuationInput } from './positionValuation';
++import type { CapturedRevisionRef } from '../market-data/dhanRevisionCoverage';
++import type { ValuationReaders } from './portfolioValuationReaders';
++import type { CurrentListingEvidenceLoad } from './currentListingEvidence';
++import { createValuationEvidencePolicy } from './valuationEvidencePolicy';
++
++export function prepareW20ValuationEvidence(
++  stored: readonly PositionValuationInput[], evidence: CurrentListingEvidenceLoad, decidedAt: string,
++) {
++  const policy = createValuationEvidencePolicy(evidence, decidedAt);
++  const positions = stored.map((position, ordinal) => ({
++    ...position,
++    securityId: policy.select({
++      companyId: position.companyId, securityId: position.securityId ?? null,
++      exchangeSegment: position.exchangeSegment ?? null, ordinal,
++    }).securityId,
++  }));
++  return { positions, policy };
++}
++
++/** The W20 measurement path: selection and dispatch guard cannot be bypassed by the caller. */
++export async function measureW20WithEvidence(params: {
++  capture: CapturedRevisionRef;
++  stored: readonly PositionValuationInput[];
++  evidence: CurrentListingEvidenceLoad;
++  decidedAt: string;
++  baseReaders: ValuationReaders;
++  now?: () => Date;
++}) {
++  const { positions, policy } = prepareW20ValuationEvidence(params.stored, params.evidence, params.decidedAt);
++  const readers = policy.wrap(params.baseReaders, params.now);
++  const measured = await measurePositionValuation(params.capture, positions, readers.readers);
++  return { positions, policy, readers, measured };
++}
+--- /dev/null
++++ b/frontend/server/investment/w20ValuationEvidence.test.ts
+@@ -0,0 +1,97 @@
++import { describe, expect, it } from 'vitest';
++import type { PositionValuationInput } from './positionValuation';
++import { measureW20WithEvidence } from './w20ValuationEvidence';
++import type { CurrentListingEvidenceLoad } from './currentListingEvidence';
++import type { ValuationReaders } from './portfolioValuationReaders';
++
++const NOW = '2026-12-17T04:15:00.000Z';
++const ISIN = 'INE415A01038'; // synthetic test; not an assertion about a real listing
++const stored: PositionValuationInput = { rowId: 'synthetic', companyId: 'SYNTHETIC', securityId: `ISIN:${ISIN}:EQ`, exchangeSegment: 'NSE_EQ', quantity: 2, storedCurrentPrice: 1, storedMarketValue: 2, storedWeightPercentage: 1, active: true };
++const capture = { portfolioId: 'SYNTHETIC', revision: 1, provenanceDigest: 'a'.repeat(64), capturedAt: NOW };
++const entry = { isin: ISIN, exchange: 'NSE' as const, series: 'BE', effectiveFrom: '2026-01-01', effectiveTo: null, evidenceRef: 'synthetic', evidenceDigest: 'a'.repeat(64) };
++const usable = (): Extract<CurrentListingEvidenceLoad, { state: 'USABLE' }> => ({ state: 'USABLE', path: '/synthetic', digest: 'b'.repeat(64), retrievedAt: '2026-12-16T00:00:00.000Z', validUntil: '2026-12-18T00:00:00.000Z', asOfDate: '2026-12-17', entries: [entry] });
++function fake(afterQuote?: () => void) {
++  const scopes: string[] = [];
++  let freshness = 0;
++  const readers: ValuationReaders = {
++    readId: 'synthetic', beginRead: () => {}, entriesByIdentity: () => new Map(),
++    readers: {
++      now: () => new Date(NOW),
++      readQuote: async scope => {
++        scopes.push(`${scope.exchangeSegment}|${scope.securityId}`); afterQuote?.();
++        return { ok: true, view: { freshness: 'SNAPSHOT', qualityState: 'GOOD', asOf: NOW, receivedAt: NOW, evaluatedAt: NOW,
++          quote: { companyId: 'SYNTHETIC', symbol: 'SYNTHETIC', exchange: 'NSE', currency: 'INR', ltp: 10, open: 10, high: 10, low: 10, previousClose: 10, volume: 0, change: 0, pctChange: 0, bid: null, ask: null },
++          securityId: scope.securityId, provenance: { sourceClassification: 'EXCHANGE', dataVersion: 'v1', lineageHash: 'abc', vendorTier: 'T1' }, providerQualification: 'SYNTHETIC_ONLY_NOT_LIVE_QUALIFIED', freshnessStatus: null, freshnessStatusFailure: null } } as never;
++      },
++      readFreshness: async () => { freshness++; return { ok: true, status: { domain: 'D01_QUOTES', cacheState: 'HIT', asOf: NOW, timestampEvidence: 'PROVIDER', receivedAt: NOW, evaluatedAt: NOW, observationEvaluatedAt: null, thresholdSeconds: 900, ageSeconds: 0, verdict: 'GOOD', staleConcessionActive: false, suppressExecution: false, eligibleForUse: true, lastRefresh: { outcome: 'SUCCESS', lastFailure: null } } as never }; },
++    },
++    diagnostics: () => ({ calls: scopes.map(s => { const [exchangeSegment, securityId] = s.split('|'); return { companyId: 'SYNTHETIC', exchangeSegment: exchangeSegment as 'NSE_EQ'|'BSE_EQ', securityId: securityId!, quoteOutcome: 'CURRENT' as const, failureCode: null, dispatched: true, notAttempted: false, freshnessRead: freshness > 0 }; }), quoteDispatches: scopes.length, transportConfigured: true, transportFailureCode: null, rateLimited: false }),
++  };
++  return { readers, scopes, freshness: () => freshness };
++}
++async function run(positions: readonly PositionValuationInput[], evidence: CurrentListingEvidenceLoad, now = () => new Date(NOW), afterQuote?: () => void) {
++  const base = fake(afterQuote);
++  const prepared = await measureW20WithEvidence({ capture, stored: positions, evidence, decidedAt: NOW, baseReaders: base.readers, now });
++  if (!prepared.measured.ok) throw new Error(prepared.measured.code);
++  return { ...prepared, base, report: prepared.measured.report, disclosure: prepared.policy.disclosure(prepared.readers.diagnostics()) };
++}
++describe('W20 shared current-listing policy, offline', () => {
++  it('uses evidenced BE, values only a GOOD observation, and never mutates the holding', async () => {
++    const r = await run([stored], usable());
++    expect(stored.securityId).toBe(`ISIN:${ISIN}:EQ`);
++    expect(r.base.scopes).toEqual([`NSE_EQ|ISIN:${ISIN}:BE`]);
++    expect(r.report.positions[0]).toMatchObject({ status: 'VALUED', securityId: `ISIN:${ISIN}:BE` });
++    expect(r.disclosure.rows[0]).toMatchObject({ decision: 'TRANSITIONED', reason: 'CURRENT_SERIES_DIFFERS' });
++  });
++  it('does not infer a BE mapping on a different venue', async () => {
++    const r = await run([{ ...stored, exchangeSegment: 'BSE_EQ' }], usable());
++    expect(r.base.scopes).toEqual([`BSE_EQ|ISIN:${ISIN}:EQ`]);
++  });
++  it('withholds ambiguous evidence without a quote or freshness call', async () => {
++    const e = usable(); const r = await run([stored], { ...e, entries: [entry, { ...entry, series: 'EQ' }] });
++    expect(r.base.scopes).toEqual([]); expect(r.base.freshness()).toBe(0);
++    expect(r.report.positions[0]).toMatchObject({ status: 'OBSERVATION_UNREADABLE', readError: { code: 'EVIDENCE_AMBIGUOUS' } });
++    expect(r.disclosure.rows[0]).toMatchObject({ decision: 'WITHHELD' });
++  });
++  it('withholds stale evidence without any call', async () => {
++    const r = await run([stored], { ...usable(), state: 'STALE', issues: [{ code: 'EVIDENCE_STALE', subject: 'FILE', detail: 'synthetic' }] });
++    expect(r.base.scopes).toEqual([]); expect(r.report.positions[0]).toMatchObject({ readError: { code: 'EVIDENCE_STALE' } });
++  });
++  it('refuses expired evidence at dispatch and discloses the withholding', async () => {
++    const r = await run([stored], usable(), () => new Date('2026-12-19T00:00:00.000Z'));
++    expect(r.base.scopes).toEqual([]); expect(r.report.positions[0]).toMatchObject({ readError: { code: 'EVIDENCE_EXPIRED' } });
++    expect(r.disclosure.rows[0]).toMatchObject({ decision: 'WITHHELD', planned: { decision: 'TRANSITIONED' } });
++  });
++  it('discards a quote if evidence expires while it is being read', async () => {
++    let now = NOW;
++    const r = await run([stored], usable(), () => new Date(now), () => { now = '2026-12-19T00:00:00.000Z'; });
++    expect(r.base.scopes).toHaveLength(1); expect(r.base.freshness()).toBe(0);
++    expect(r.report.positions[0]).toMatchObject({ status: 'OBSERVATION_UNREADABLE', readError: { code: 'EVIDENCE_EXPIRED' } });
++    expect(r.disclosure.rows[0]).toMatchObject({ decision: 'WITHHELD', planned: { decision: 'TRANSITIONED' } });
++  });
++});
++
++describe('W20 CLI evidence preflight', () => {
++  it('rejects a missing explicit data root before touching market data', async () => {
++    const { spawnSync } = await import('node:child_process');
++    const { resolve } = await import('node:path');
++    const root = resolve(__dirname, '../..');
++    const env = { ...process.env }; delete env.IIPS_DATA_DIR;
++    const p = spawnSync(process.execPath, [resolve(root, 'node_modules/tsx/dist/cli.mjs'), 'server/investment/cli/w20-gate.ts', 'run', '--out', 'unused'], { cwd: root, env, encoding: 'utf8' });
++    expect(p.status).toBe(2);
++    expect(p.stderr).toContain('requires IIPS_DATA_DIR');
++    expect(p.stderr).toContain('No market data requested');
++  });
++  it('rejects an absent evidence file before touching market data', async () => {
++    const { spawnSync } = await import('node:child_process');
++    const { mkdtempSync, rmSync } = await import('node:fs');
++    const { join, resolve } = await import('node:path');
++    const { tmpdir } = await import('node:os');
++    const dir = mkdtempSync(join(tmpdir(), 'w20-evidence-test-'));
++    try {
++      const root = resolve(__dirname, '../..');
++      const p = spawnSync(process.execPath, [resolve(root, 'node_modules/tsx/dist/cli.mjs'), 'server/investment/cli/w20-gate.ts', 'run', '--out', 'unused'], { cwd: root, env: { ...process.env, IIPS_DATA_DIR: dir }, encoding: 'utf8' });
++      expect(p.status).toBe(2); expect(p.stderr).toContain('evidence is ABSENT'); expect(p.stderr).toContain('no market data requested');
++    } finally { rmSync(dir, { recursive: true, force: true }); }
++  });
++});
