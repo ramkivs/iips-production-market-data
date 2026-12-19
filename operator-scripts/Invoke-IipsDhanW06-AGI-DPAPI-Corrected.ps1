@@ -13,6 +13,8 @@ param(
   [string]$IrrRepoRoot='C:\tmp\iips-review-recovered',
   [string]$IPDRepoRoot='H:\IIPS\iips-production-market-data',
   [string]$IrrDataDir='',
+  [string]$EquiCoreBaseUrl='http://127.0.0.1:8614',
+  [Security.SecureString]$EquiCoreTransportToken,
   [string]$W06MeasurementPath='D:\W04\stl-w10-fix\tools\windows\snapshot-to-live\04-w06-quote-freshness-measure.ps1',
   [string]$LogRoot='H:\IIPS\logs',
   [string]$EvidenceRoot='G:\IIPS-Evidence\Dhan-W06',
@@ -38,6 +40,9 @@ $results=New-Object System.Collections.Generic.List[object]
 $stage='initialization'
 $transportToken=$null
 $priorTransportToken=$null
+$equiCoreEnvApplied=$false
+$priorEquiCoreBaseUrl=$null
+$priorEquiCoreTransportToken=$null
 $operatorInjectedTransportToken=$false
 $calendarExplicit=$PSBoundParameters.ContainsKey('CalendarPath')
 $quoteRiskEnvApplied=$false
@@ -62,6 +67,50 @@ function Restore-DhanEgressLaunchEnvironment {
   [Environment]::SetEnvironmentVariable('IIPS_DHAN_EGRESS_POLICY',$script:priorDhanEgressPolicy,'Process')
   [Environment]::SetEnvironmentVariable('IIPS_DHAN_VAULT_BACKEND',$script:priorDhanVaultBackend,'Process')
   $script:dhanEgressEnvApplied = $false
+}
+
+# Child servers inherit these process variables; never pass credentials as arguments.
+function Set-EquiCoreLaunchEnvironment {
+  $token = [Environment]::GetEnvironmentVariable('IIPS_EQUICORE_TRANSPORT_TOKEN','Process')
+  $pointer = [IntPtr]::Zero
+  try {
+    if ($null -ne $EquiCoreTransportToken) {
+      $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($EquiCoreTransportToken)
+      $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+      if ([string]::IsNullOrWhiteSpace($token)) { throw 'EquiCore transport token must not be empty.' }
+    }
+    if ([string]::IsNullOrWhiteSpace($token)) {
+      Record '02Q' 'READY' 'EquiCore token not supplied; historical transport remains unconfigured. Supply -EquiCoreTransportToken (Read-Host -AsSecureString) or the server environment variable.'
+      return
+    }
+    $baseUrl = $EquiCoreBaseUrl
+    if (-not $script:PSBoundParameters.ContainsKey('EquiCoreBaseUrl') -and
+        -not [string]::IsNullOrWhiteSpace($env:IIPS_EQUICORE_BASE_URL)) {
+      $baseUrl = $env:IIPS_EQUICORE_BASE_URL
+    }
+    $uri = $null
+    if (-not [Uri]::TryCreate($baseUrl,[UriKind]::Absolute,[ref]$uri) -or
+        $uri.Scheme -notin @('http','https') -or -not [string]::IsNullOrEmpty($uri.UserInfo) -or
+        -not [string]::IsNullOrEmpty($uri.Query) -or -not [string]::IsNullOrEmpty($uri.Fragment)) {
+      throw 'EquiCore base URL must be an absolute HTTP(S) URL without credentials, query or fragment.'
+    }
+    $script:priorEquiCoreBaseUrl = [Environment]::GetEnvironmentVariable('IIPS_EQUICORE_BASE_URL','Process')
+    $script:priorEquiCoreTransportToken = [Environment]::GetEnvironmentVariable('IIPS_EQUICORE_TRANSPORT_TOKEN','Process')
+    $script:equiCoreEnvApplied = $true
+    $env:IIPS_EQUICORE_BASE_URL = $baseUrl
+    $env:IIPS_EQUICORE_TRANSPORT_TOKEN = $token
+    Record '02Q' 'READY' 'EquiCore historical transport environment configured for child servers; token redacted. Connectivity and authorization are not yet verified.'
+  } finally {
+    if ($pointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+    $token = $null
+  }
+}
+function Restore-EquiCoreLaunchEnvironment {
+  if (-not $script:equiCoreEnvApplied) { return }
+  [Environment]::SetEnvironmentVariable('IIPS_EQUICORE_BASE_URL',$script:priorEquiCoreBaseUrl,'Process')
+  [Environment]::SetEnvironmentVariable('IIPS_EQUICORE_TRANSPORT_TOKEN',$script:priorEquiCoreTransportToken,'Process')
+  $script:priorEquiCoreTransportToken = $null
+  $script:equiCoreEnvApplied = $false
 }
 
 # Preserve pre-existing capture state; arming would otherwise clear an old capture.
@@ -561,6 +610,7 @@ try {
   $env:IIPS_DHAN_DEPTH_CAPTURE_PATH=$CapturePath;$env:IIPS_DHAN_DEPTH_CAPTURE_LABEL='D-18 AGI Greenpac NSE_EQ 1412, one live quote'
   $env:IIPS_DHAN_DEPTH_CAPTURE_SEGMENT='NSE_EQ';$env:IIPS_DHAN_DEPTH_CAPTURE_SECURITY_ID='1412'
   Set-DhanEgressLaunchEnvironment
+  Set-EquiCoreLaunchEnvironment
   if (-not [string]::IsNullOrEmpty($IrrDataDir)) {
     # The same validation runs again in the managed launcher, before it starts anything.
     $rootPart = [IO.Path]::GetPathRoot($IrrDataDir)
@@ -731,6 +781,7 @@ try {
   Restore-QuoteRiskLaunchEnvironment
   Restore-DhanEgressLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
+  Restore-EquiCoreLaunchEnvironment
   $transportToken = $null
   Stage '16' 'Preserve run evidence and integrity digest'
   Save-Evidence
@@ -746,6 +797,7 @@ try {
   Restore-QuoteRiskLaunchEnvironment
   Restore-DhanEgressLaunchEnvironment
   Restore-OperatorTransportTokenEnvironment
+  Restore-EquiCoreLaunchEnvironment
   $transportToken = $null
   Record $stage 'BLOCKED' $failure.Exception.Message
   try {
