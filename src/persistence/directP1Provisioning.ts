@@ -304,6 +304,9 @@ const EXPECTED_MIGRATION_IDS = [
   // 009 is additive listing-exchange persistence: one nullable column on
   // portfolio_holdings. It changes no existing column, row or meaning.
   '009_holding_exchange',
+  // 010 is additive optional user-entered ISIN persistence: one nullable
+  // column on portfolio_holdings. It changes no existing column, row or meaning.
+  '010_holding_isin',
 ] as const;
 
 const EXPECTED_TABLE_COLUMNS: Readonly<Record<string, readonly ExpectedColumnSpec[]>> = {
@@ -366,6 +369,9 @@ const EXPECTED_TABLE_COLUMNS: Readonly<Record<string, readonly ExpectedColumnSpe
     // 009: the listing exchange the import row carried, stored verbatim
     // (NULL = the row carried no exchange; never inferred or defaulted).
     { name: 'exchange', type: 'TEXT', notnull: 0, pk: 0 },
+    // 010: optional user-entered, non-authoritative ISIN observation
+    // (NULL = no ISIN supplied; never inferred or used for identity).
+    { name: 'isin', type: 'TEXT', notnull: 0, pk: 0 },
   ],
   portfolio_restore_receipts: [
     { name: 'canonical_owner_id', type: 'TEXT', notnull: 1, pk: 1 },

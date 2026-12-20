@@ -34,6 +34,7 @@ import {
   mapManualRequest,
   mapManualHolding,
 } from '../src/persistence/manualPersonalPortfolio.js';
+import { InvalidPortfolioRequestError } from '../src/persistence/portfolio_store.js';
 import { LOCAL_PERSONAL_USE_SETTING } from '../src/ipc/localPersonalUse.js';
 
 const HOST_PLATFORM: NodeJS.Platform = process.platform === 'win32' ? 'win32' : 'linux';
@@ -331,5 +332,178 @@ describe('personal-use IPC path (host-adaptive UDS)', () => {
     assert.ok(typeof out.result?.deletedAt === 'string' && out.result.deletedAt.length > 0);
     const afterDelete = (await call(personalPath, envelope('portfolio.get', { portfolioId: 'personal-main' }))) as { outcome?: string };
     assert.equal(afterDelete.outcome, 'RESOURCE_UNAVAILABLE');
+  });
+});
+
+describe('manual personal portfolio optional ISIN persistence', () => {
+  const TEST_ISIN = 'US0000000010';
+  const TEST_ISIN_2 = 'US0000000028';
+
+  it('normalizes valid optional ISIN and omits blank/absent without altering identity state', () => {
+    const withIsin = mapManualHolding({
+      symbol: 'SYNTH1',
+      quantity: 10,
+      averageBuyPrice: 100,
+      currentPrice: 110,
+      isin: `  ${TEST_ISIN.toLowerCase()}  `,
+    }, 0);
+    assert.equal(withIsin.isin, TEST_ISIN);
+    assert.equal(withIsin.companyId, 'MANUAL:SYNTH1');
+    assert.equal(withIsin.identityStatus, 'UNRESOLVED');
+    assert.equal(withIsin.resolutionDisposition, 'MANUAL_PERSONAL_ENTRY');
+    assert.equal(withIsin.exchange, undefined);
+    assert.equal(withIsin.securityIdentity, undefined);
+
+    const withBlank = mapManualHolding({
+      symbol: 'SYNTH2',
+      quantity: 5,
+      averageBuyPrice: 50,
+      currentPrice: 60,
+      isin: '   ',
+    }, 0);
+    assert.equal('isin' in withBlank, false);
+
+    const withAbsent = mapManualHolding({
+      symbol: 'SYNTH3',
+      quantity: 1,
+      averageBuyPrice: 10,
+      currentPrice: 10,
+    }, 0);
+    assert.equal('isin' in withAbsent, false);
+  });
+
+  it('rejects malformed, bad-check-digit, and non-string ISIN values', () => {
+    assert.throws(
+      () => mapManualHolding({ symbol: 'SYNTH1', quantity: 1, averageBuyPrice: 1, currentPrice: 1, isin: 'BAD' }, 0),
+      InvalidPortfolioRequestError,
+    );
+    assert.throws(
+      () => mapManualHolding({ symbol: 'SYNTH1', quantity: 1, averageBuyPrice: 1, currentPrice: 1, isin: 'US0000000019' }, 0),
+      InvalidPortfolioRequestError,
+    );
+    assert.throws(
+      () => mapManualHolding({ symbol: 'SYNTH1', quantity: 1, averageBuyPrice: 1, currentPrice: 1, isin: 12345 }, 0),
+      InvalidPortfolioRequestError,
+    );
+  });
+
+  it('persists manual ISIN across create, save/replace, blank clear, legacy NULL row, and IPD restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ipd-manual-isin-'));
+    const dbPath = join(dir, 'ipd.sqlite');
+    const env = (op: string, payload?: unknown) => ({
+      v: 1 as const,
+      op,
+      payload,
+      requestId: `req-isin-${op}-${Math.random().toString(36).slice(2, 8)}`,
+    });
+    const target = resolveEndpointTarget(
+      { IIPS_G2_IPC_ENDPOINT: `${ENDPOINT_NAME}-isin`, IIPS_G3_LOCAL_STATE_DIR: join(dir, 'state') },
+      HOST_PLATFORM,
+    );
+    const pipePath = target.path;
+    const openServer = async (seed: boolean): Promise<{ db: DatabaseSync; handle: IpcHandle }> => {
+      const db = openRaw(dbPath);
+      if (seed) {
+        ensureMigrations(db, GATE3_MIGRATIONS);
+        seedBinding(db);
+      }
+      const handle = await listenIpc(
+        target,
+        createConnectionHandler(db, {
+          env: { ...process.env, [LOCAL_PERSONAL_USE_SETTING]: '1' },
+        }),
+        { platform: HOST_PLATFORM },
+      );
+      return { db, handle };
+    };
+
+    let server: { db: DatabaseSync; handle: IpcHandle } | undefined;
+    try {
+      server = await openServer(true);
+
+      // Create with padded lowercase ISIN + one holding without ISIN.
+      const created = (await call(
+        pipePath,
+        env('portfolio.create', {
+          portfolioId: 'isin-test',
+          portfolioName: 'ISIN Test',
+          holdings: [
+            { symbol: 'ALPHA', quantity: 10, averageBuyPrice: 100, currentPrice: 120, isin: ` ${TEST_ISIN.toLowerCase()} ` },
+            { symbol: 'BETA', quantity: 5, averageBuyPrice: 50, currentPrice: 50 },
+          ],
+        }),
+      )) as { outcome?: string; result?: { revision: number } };
+      assert.equal(created.outcome, undefined);
+      assert.equal(created.result?.revision, 1);
+
+      const get1 = (await call(pipePath, env('portfolio.get', { portfolioId: 'isin-test' }))) as {
+        result: { revision: number; holdings: Array<Record<string, unknown>> };
+      };
+      const alpha1 = get1.result.holdings.find((h) => h.symbol === 'ALPHA')!;
+      const beta1 = get1.result.holdings.find((h) => h.symbol === 'BETA')!;
+      assert.equal(alpha1.isin, TEST_ISIN);
+      assert.equal(alpha1.companyId, 'MANUAL:ALPHA');
+      assert.equal(alpha1.identityStatus, 'UNRESOLVED');
+      assert.equal(alpha1.resolutionDisposition, 'MANUAL_PERSONAL_ENTRY');
+      assert.equal(alpha1.securityIdentity, null);
+      assert.equal('exchange' in alpha1, false);
+      assert.equal('isin' in beta1, false);
+
+      // Restart IPD and verify ISIN survives restart.
+      await server.handle.stop();
+      server.db.close();
+      server = await openServer(false);
+
+      const getAfterRestart = (await call(pipePath, env('portfolio.get', { portfolioId: 'isin-test' }))) as {
+        result: { revision: number; holdings: Array<Record<string, unknown>> };
+      };
+      const alphaAfterRestart = getAfterRestart.result.holdings.find((h) => h.symbol === 'ALPHA')!;
+      assert.equal(alphaAfterRestart.isin, TEST_ISIN);
+      // Legacy row (BETA has SQL NULL isin) remains readable with key omitted.
+      assert.equal('isin' in getAfterRestart.result.holdings.find((h) => h.symbol === 'BETA')!, false);
+
+      // Save/REPLACE: update ALPHA's ISIN and clear BETA's (blank).
+      const saved = (await call(
+        pipePath,
+        env('portfolio.save', {
+          portfolioId: 'isin-test',
+          expectedRevision: 1,
+          operation: 'REPLACE',
+          holdings: [
+            { symbol: 'ALPHA', quantity: 10, averageBuyPrice: 100, currentPrice: 120, isin: TEST_ISIN_2 },
+            { symbol: 'BETA', quantity: 5, averageBuyPrice: 50, currentPrice: 50, isin: '   ' },
+          ],
+        }),
+      )) as { outcome?: string; result?: { revision: number } };
+      assert.equal(saved.outcome, undefined);
+      assert.equal(saved.result?.revision, 2);
+
+      const get2 = (await call(pipePath, env('portfolio.get', { portfolioId: 'isin-test' }))) as {
+        result: { holdings: Array<Record<string, unknown>> };
+      };
+      assert.equal(get2.result.holdings.find((h) => h.symbol === 'ALPHA')!.isin, TEST_ISIN_2);
+      assert.equal('isin' in get2.result.holdings.find((h) => h.symbol === 'BETA')!, false);
+
+      // Invalid ISIN is rejected without bumping revision.
+      const invalid = (await call(
+        pipePath,
+        env('portfolio.save', {
+          portfolioId: 'isin-test',
+          expectedRevision: 2,
+          holdings: [{ symbol: 'ALPHA', quantity: 10, averageBuyPrice: 100, currentPrice: 120, isin: 'NOT-AN-ISIN' }],
+        }),
+      )) as { outcome?: string };
+      assert.equal(invalid.outcome, 'INVALID_REQUEST');
+
+      await server.handle.stop();
+      server.db.close();
+      server = undefined;
+    } finally {
+      if (server) {
+        await server.handle.stop();
+        server.db.close();
+      }
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

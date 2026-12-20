@@ -15,10 +15,11 @@
  * both digests (provenanceDigest, per-holding lineageDigest) are computed
  * server-side; nothing caller-supplied is trusted.
  *
- * `isin`/`exchange` are deliberately NOT admitted: a manual entry is not a
- * broker observation and carries no listing evidence, so it is tracked by its
- * symbol alone. The nullable `exchange` column (migration 009) stays NULL for a
- * manual entry; silently accepting and discarding a caller value would be a lie.
+ * `isin` is accepted strictly as an optional, user-entered, non-authoritative
+ * observation (normalized uppercase ISO 6166). Blank/absent stays absent. It is
+ * never used to derive `securityIdentity`, company identity, issuer
+ * verification, exchange, or valuation eligibility. `exchange` remains
+ * deliberately NOT admitted.
  */
 import { createHash } from 'node:crypto';
 import {
@@ -28,9 +29,39 @@ import {
 } from './portfolio_store.js';
 
 const SYMBOL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._&-]{0,39}$/;
+const ISIN_PATTERN = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
 const MAX_HOLDINGS = 200;
 const MAX_QUANTITY = 1e9;
 const MAX_PRICE = 1e12;
+
+function isValidIsinCheckDigit(isin: string): boolean {
+  const digits = isin.replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let d = Number(digits[i]);
+    if (double) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+function normalizeOptionalIsin(value: unknown, index: number): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') {
+    throw new InvalidPortfolioRequestError(`holdings[${index}].isin must be a string`);
+  }
+  const normalized = value.trim().toUpperCase();
+  if (normalized.length === 0) return undefined;
+  if (!ISIN_PATTERN.test(normalized) || !isValidIsinCheckDigit(normalized)) {
+    throw new InvalidPortfolioRequestError(`holdings[${index}].isin is not a valid ISO 6166 ISIN`);
+  }
+  return normalized;
+}
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 const round4 = (value: number): number => Math.round(value * 10000) / 10000;
@@ -82,12 +113,15 @@ export function mapManualHolding(entry: unknown, index: number): HoldingInput {
       ? record.active
       : (() => { throw new InvalidPortfolioRequestError(`holdings[${index}].active must be a boolean`); })();
 
+  const isin = normalizeOptionalIsin(record.isin, index);
+
   const marketValue = round2(quantity * currentPrice);
   const lineageDigest = digest({
     symbol,
     quantity: round4(quantity),
     averageBuyPrice: round2(averageBuyPrice),
     currentPrice: round2(currentPrice),
+    ...(isin !== undefined ? { isin } : {}),
   });
   return {
     symbol,
@@ -103,6 +137,7 @@ export function mapManualHolding(entry: unknown, index: number): HoldingInput {
     lineageDigest,
     identityStatus: 'UNRESOLVED',
     resolutionDisposition: 'MANUAL_PERSONAL_ENTRY',
+    ...(isin !== undefined ? { isin } : {}),
   };
 }
 
