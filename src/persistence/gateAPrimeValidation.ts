@@ -2,6 +2,7 @@ import { migration006PortfolioRestore } from './migrations/006_portfolio_restore
 import { migration007DailySnapshotObservations } from './migrations/007_daily_snapshot_observations.js';
 import { migration008UnresolvedImportEvidence } from './migrations/008_unresolved_import_evidence.js';
 import { migration009HoldingExchange } from './migrations/009_holding_exchange.js';
+import { migration010HoldingIsin } from './migrations/010_holding_isin.js';
 /**
  * CAP-02 — Gate A′ successor read-only validation.
  *
@@ -73,6 +74,8 @@ export const DESIGNATED_MIGRATION_BLOBS = Object.freeze({
   // 009 — additive listing-exchange persistence on holdings. Appended exactly
   // as 007/008 were; the 001..008 blobs above are unchanged.
   '009_holding_exchange': '2f7efce6f2676f394f9abe6a3fbe74488fa5d1935c98099ce73961805538a884',
+  // 010 — additive optional user-entered ISIN persistence on holdings.
+  '010_holding_isin': 'd1d95ba7dfbfc484936c363c9e47ba6f0013b63517e6b3cfd1dd1ab278194401',
 });
 
 /** Kept local to the act rather than importing the IPC/startup module. */
@@ -86,6 +89,7 @@ export const GATE3_MIGRATIONS: readonly Migration[] = [
   migration007DailySnapshotObservations,
   migration008UnresolvedImportEvidence,
   migration009HoldingExchange,
+  migration010HoldingIsin,
 ];
 
 export interface GateAPrimeValidationInput {

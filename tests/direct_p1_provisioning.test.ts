@@ -357,6 +357,7 @@ describe('Direct P1 Provisioning — Runtime & Dependency Validation', () => {
       '007_daily_snapshot_observations',
       '008_unresolved_import_evidence',
       '009_holding_exchange',
+      '010_holding_isin',
     ]);
     assert.equal(report.principalLabel, 'ramki-personal-local');
     assert.equal(report.tenantId, 'ipd-personal-local');
